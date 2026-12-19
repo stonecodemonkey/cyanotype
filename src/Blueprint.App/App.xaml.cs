@@ -27,6 +27,34 @@ public partial class App : Application
         };
     }
 
+    /// <summary>
+    /// The startup check first, then the designer with what it found. Runs for tools and tests
+    /// (a blueprint file, --screenshot, --bench, --generate, --import, --install, --dump) go
+    /// straight to the designer, which finds what it needs itself.
+    /// </summary>
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+        var options = StartupOptions.Parse(e.Args);
+        bool tool = options.BlueprintFile is not null || options.Screenshot is not null || options.Bench || options.Generate is not null
+                    || options.Import is not null || options.InstallPath is not null || options.DumpPath is not null;
+        if (tool)
+        {
+            new MainWindow().Show();
+            return;
+        }
+        var check = new StartupWindow(Settings.Load());
+        check.Ready += result =>
+        {
+            var designer = new MainWindow(result);
+            MainWindow = designer;
+            designer.Show();
+            check.Close();
+        };
+        MainWindow = check;
+        check.Show();
+    }
+
     private static void Log(Exception e)
     {
         try

@@ -27,6 +27,7 @@
                       ToolTip="The surface this blueprint is for: buildings are checked against its rules, as the game checks them" />
             <Separator />
             <Button Click="ChooseLibrary_Click" ToolTip="Choose the folder your blueprint library lives in">Library folder…</Button>
+            <Button Click="AboutFactorio_Click" ToolTip="The Factorio, game data and library the designer is using">About your Factorio</Button>
             <Separator />
             <Button x:Name="GenerateButton" Click="Generate_Click" IsEnabled="False"
                     ToolTip="Dev: a 20,000-entity blueprint of random entities">Generate 20k</Button>

@@ -33,16 +33,24 @@ public sealed partial class FactorioInstall
     public static bool IsInstall(string path) =>
         Directory.Exists(Path.Combine(path, "data", "base")) && Directory.Exists(Path.Combine(path, "data", "core"));
 
-    /// <summary>Finds Factorio in the Steam libraries, or returns null (then ask the user for the folder).</summary>
-    public static FactorioInstall? Find()
+    /// <summary>
+    /// Finds Factorio: the folder the user chose before, then every Steam library, then the
+    /// standalone installer's folder (Program Files); null when none has it (then ask). Its user
+    /// data is where the game itself keeps it (see <see cref="GameCheck.UserDataOf"/>).
+    /// </summary>
+    public static FactorioInstall? Find(string? chosen = null)
     {
-        foreach (string candidate in SteamCandidates())
-        {
-            if (File.Exists(Path.Combine(candidate, "bin", "x64", "factorio.exe")) && IsInstall(candidate))
-                return new FactorioInstall(candidate);
-        }
+        var candidates = new List<string>();
+        if (chosen is not null) candidates.Add(chosen);
+        candidates.AddRange(SteamCandidates());
+        candidates.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Factorio"));
+        foreach (string candidate in candidates)
+            if (HasGame(candidate)) return new FactorioInstall(candidate, GameCheck.UserDataOf(candidate));
         return null;
     }
+
+    /// <summary>Whether a folder holds the game: its data and its program.</summary>
+    public static bool HasGame(string path) => IsInstall(path) && File.Exists(Path.Combine(path, "bin", "x64", "factorio.exe"));
 
     private static IEnumerable<string> SteamCandidates()
     {

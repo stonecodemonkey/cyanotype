@@ -9,6 +9,14 @@ public sealed class Settings
     /// <summary>The root of the blueprint library.</summary>
     public string? LibraryFolder { get; set; }
 
+    /// <summary>The Factorio folder the user chose, when it isn't where the designer looks by itself (Steam, Program Files).</summary>
+    public string? InstallFolder { get; set; }
+
+    /// <summary>When the game data last read was written, and the mods and their settings then (see GameCheck.ModsFingerprint).</summary>
+    public DateTime? DumpWritten { get; set; }
+
+    public string? DumpMods { get; set; }
+
     /// <summary>The library item last selected, shown again at start.</summary>
     public string? LastSelected { get; set; }
 

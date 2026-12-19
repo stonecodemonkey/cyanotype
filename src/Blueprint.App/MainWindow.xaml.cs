@@ -23,9 +23,12 @@ public partial class MainWindow : Window
     private BlueprintFile? _file;
     private Format.Blueprint? _blueprint;
     private bool _benchmarking;
+    private readonly StartupResult? _startup;
 
-    public MainWindow()
+    /// <param name="startup">What the startup check found (the game and its data, read); null for tool runs, which find it themselves.</param>
+    public MainWindow(StartupResult? startup = null)
     {
+        _startup = startup;
         InitializeComponent();
         DarkTitleBar.Use(this);
         _options = StartupOptions.Parse(Environment.GetCommandLineArgs().Skip(1).ToArray());
@@ -52,17 +55,26 @@ public partial class MainWindow : Window
         }
         _statusTimer.Start();
         Canvas.Focus();
-        if (_options.BlueprintFile is null && _options.Generate is null && !_options.Bench) await OpenLibraryAsync();
+        if (_options.BlueprintFile is null && _options.Generate is null && !_options.Bench) await OpenLibraryAsync(ask: _startup is null);
 
-        _install = FindInstall();
+        _install = _startup?.Install ?? FindInstall();
         if (_install is not null)
         {
             Canvas.Icons = new IconCache(_install);
             Canvas.Sprites = new SpriteCache(_install);
         }
 
-        string? dump = FindDump();
-        if (dump is not null)
+        string? dump = _startup is null ? FindDump() : null;
+        if (_startup is { } checkedAtStart)
+        {
+            _prototypes = checkedAtStart.Prototypes;
+            Message($"Factorio {GameCheck.Version(checkedAtStart.Install.InstallPath)}: {_prototypes.Placeable.Count:N0} buildings");
+            GenerateButton.IsEnabled = true;
+            BuildPalette();
+            FillSurfaceBox();
+            ResolveIcons();
+        }
+        else if (dump is not null)
         {
             Message("Loading game data…");
             var watch = Stopwatch.StartNew();
@@ -151,6 +163,9 @@ public partial class MainWindow : Window
         using (var stream = File.Create(path)) encoder.Save(stream);
         Close();
     }
+
+    private void AboutFactorio_Click(object sender, RoutedEventArgs e) =>
+        new StartupWindow(_settings, about: true, owner: this).ShowDialog();
 
     private FactorioInstall? FindInstall()
     {

@@ -41,10 +41,11 @@ public partial class MainWindow
         LibraryTree?.ItemsSource is IEnumerable<LibraryNode> roots ? roots.SelectMany(n => n.SelfAndDescendants()) : [];
 
     /// <summary>Opens the library at start: the folder from the command line, else the settings, else asks.</summary>
-    private async Task OpenLibraryAsync()
+    /// <param name="ask">Ask for a folder when none is set (the startup check has asked already).</param>
+    private async Task OpenLibraryAsync(bool ask = true)
     {
         string? folder = _options.LibraryFolder ?? _settings.LibraryFolder;
-        if (folder is null)
+        if (folder is null && ask)
         {
             MessageBox.Show(this, "Choose a folder for your blueprint library. Books become folders in it, and blueprints files.",
                 "Blueprint Designer", MessageBoxButton.OK, MessageBoxImage.Information);
