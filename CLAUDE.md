@@ -11,7 +11,7 @@ A visual Factorio blueprint designer that runs outside the game: open a blueprin
 
 ## Working with the user
 
-- Commit or push only when asked. Ask before any batch of subagent or `claude -p` runs, with a count.
+- **Local-only repo** until the app is fully functional: no remote, no push, no GitHub. Work on branches (M0 is on `m0-speed-spike`). Commit only when asked. Ask before any batch of subagent or `claude -p` runs, with a count.
 - If a suggestion would break the design, say so and why; otherwise go ahead.
 - When the user has to do something (run the app, paste a blueprint, test in game), give numbered "your turn" steps.
 - The user tests in game in fresh saves and runs Factorio 2.1 with Space Age.
@@ -21,7 +21,7 @@ A visual Factorio blueprint designer that runs outside the game: open a blueprin
 ## Rules
 
 - **Built from scratch.** Don't fork or copy code from another blueprint editor, renderer or library (FBE, Draftsman, piebro's visualizer, ...). Reading their docs to learn the format is fine; copying their code is not.
-- **Licence: PolyForm Noncommercial 1.0.0.**
+- **Licence: PolyForm Noncommercial 1.0.0**, the official text in `LICENSE.md` (unchanged; no `Required Notice:` line yet).
 - **No third-party libraries in the shipped app.** Use .NET and WPF only. Test frameworks are dev-only and never shipped.
 - **Ship no Wube files.** Sprites, the prototype dump and the locale files are read from the user's own Factorio install at run time. Never commit a game PNG, a `data-raw-dump.json`, a locale `.cfg` or anything cut from them: not in `samples/`, not in test data, not in screenshots under `docs/`. Load Space Age graphics only when the install has `data/space-age`.
 - **Keep it clearly unofficial**: no Factorio logo; the README says it is not affiliated with Wube Software and needs a copy of Factorio.

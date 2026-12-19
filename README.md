@@ -8,4 +8,4 @@ Status: M0, the speed spike: opens and draws blueprints, no editing yet. See [do
 
 Needs Windows, the .NET 10 SDK, and Factorio installed. Run with `dotnet run --project src/Blueprint.App`.
 
-Licence: PolyForm Noncommercial 1.0.0.
+Licence: [PolyForm Noncommercial 1.0.0](LICENSE.md).
