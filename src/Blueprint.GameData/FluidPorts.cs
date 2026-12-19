@@ -16,12 +16,21 @@ namespace Blueprint.GameData;
 /// <param name="Flow">Its fluid box's <c>production_type</c>: 'i' input, 'o' output, else ' '.</param>
 /// <param name="Rank">Which input (or output) box of the building it belongs to, from 0, in the prototype's order.</param>
 /// <param name="Categories">Its <c>connection_category</c>: it joins only a connection sharing one (fusion plasma
-/// doesn't join a pipe); null for the game's default, "default".</param>
+/// doesn't join a pipe); null for the game's default, "default". Heat connections are "heat" (see <see cref="Heat"/>).</param>
+/// <param name="Joined">Drawn on its own tile when something joins it (a reactor's <c>connection_patches_connected</c>,
+/// the variation for this connection); null for none.</param>
+/// <param name="Unjoined">Drawn there when nothing does (<c>connection_patches_disconnected</c>); null for none.</param>
 public sealed record FluidPort(double X, double Y, int Direction, IReadOnlyList<(double X, double Y)>? Positions,
     IReadOnlyList<SpriteLayer>[]? Covers, IReadOnlyList<SpriteLayer>[]? Picture, IReadOnlyList<SpriteLayer>[]? MirroredPicture,
-    bool AlwaysCovers, char Flow = ' ', int Rank = 0, IReadOnlyList<string>? Categories = null)
+    bool AlwaysCovers, char Flow = ' ', int Rank = 0, IReadOnlyList<string>? Categories = null,
+    IReadOnlyList<SpriteLayer>? Joined = null, IReadOnlyList<SpriteLayer>? Unjoined = null)
 {
     private static readonly string[] Default = ["default"];
+
+    /// <summary>The category of heat connections: they join only each other, never a fluid connection.</summary>
+    public const string Heat = "heat";
+
+    private static readonly string[] HeatOnly = [Heat];
 
     /// <summary>The categories it joins by (the game's default when the prototype names none).</summary>
     public IReadOnlyList<string> JoinsBy => Categories ?? Default;
@@ -122,7 +131,43 @@ public sealed record FluidPort(double X, double Y, int Direction, IReadOnlyList<
                 ports.Add(new FluidPort(x, y, direction, positions, covers, picture, mirrored, always, flow, rank, CategoriesOf(c)));
             }
         }
+        // Heat connections: a heat pipe's, reactor's or heat interface's buffer, a heat exchanger's energy source.
+        if (prototype.TryGetProperty("heat_buffer", out var buffer) && buffer.ValueKind == JsonValueKind.Object)
+            ReadHeat(buffer, prototype, ports);
+        if (energy.ValueKind == JsonValueKind.Object && energy.TryGetProperty("type", out var energyType)
+            && energyType.ValueKind == JsonValueKind.String && energyType.GetString() == "heat")
+            ReadHeat(energy, prototype, ports);
         return ports.Count > 0 ? ports : null;
+    }
+
+    /// <summary>
+    /// The heat connections of a heat buffer or heat energy source: the end piece drawn outside one
+    /// nothing joins (a heat exchanger's <c>pipe_covers</c>), and a reactor's or heating tower's patch
+    /// drawn on each, one variation per connection, joined or not.
+    /// </summary>
+    private static void ReadHeat(JsonElement source, JsonElement prototype, List<FluidPort> ports)
+    {
+        if (!source.TryGetProperty("connections", out var connections) || connections.ValueKind != JsonValueKind.Array) return;
+        var covers = FourWays(source, "pipe_covers");
+        int k = 0;
+        foreach (var c in connections.EnumerateArray())
+        {
+            int index = k++;
+            if (c.ValueKind != JsonValueKind.Object || !c.TryGetProperty("position", out var p)) continue;
+            int direction = c.TryGetProperty("direction", out var d) && d.ValueKind == JsonValueKind.Number ? d.GetInt32() : 0;
+            if (direction % 4 != 0) continue;
+            var (x, y) = Vector(p);
+            ports.Add(new FluidPort(x, y, direction, null, covers, null, null, false, ' ', 0, HeatOnly,
+                Variation(prototype, "connection_patches_connected", index), Variation(prototype, "connection_patches_disconnected", index)));
+        }
+    }
+
+    private static IReadOnlyList<SpriteLayer>? Variation(JsonElement prototype, string key, int k)
+    {
+        if (!prototype.TryGetProperty(key, out var picture)) return null;
+        var layers = new List<SpriteLayer>();
+        SpriteReader.ReadVariation(picture, k, layers);
+        return layers.Count > 0 ? layers : null;
     }
 
     /// <summary>

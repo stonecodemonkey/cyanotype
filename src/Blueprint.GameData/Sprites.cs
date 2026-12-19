@@ -102,6 +102,36 @@ public static class SpriteReader
     }
 
     /// <summary>
+    /// Variation <paramref name="k"/> (from 0) of a SpriteVariations picture: a "sheet" (or "sheets")
+    /// of variation_count frames, line_length to a row, each of its layers alike; or a list of pictures, one each.
+    /// </summary>
+    public static void ReadVariation(JsonElement e, int k, List<SpriteLayer> into)
+    {
+        if (e.ValueKind == JsonValueKind.Array)
+        {
+            if (k < e.GetArrayLength()) Read(e[k], 0, into);
+            return;
+        }
+        if (e.ValueKind != JsonValueKind.Object) return;
+        if (e.TryGetProperty("sheets", out var sheets) && sheets.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var sheet in sheets.EnumerateArray()) ReadVariation(sheet, k, into);
+            return;
+        }
+        if (e.TryGetProperty("sheet", out var one) && one.ValueKind == JsonValueKind.Object)
+        {
+            ReadVariation(one, k, into);
+            return;
+        }
+        if (e.TryGetProperty("layers", out var layers) && layers.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var part in layers.EnumerateArray()) ReadVariation(part, k, into);
+            return;
+        }
+        if (ReadLayer(e, k) is { } l) into.Add(l);
+    }
+
+    /// <summary>
     /// For a RotatedSprite or RotatedAnimation (direction_count over 1), frame 0 of the direction
     /// facing <paramref name="dir4"/>: directions run clockwise from north, and an animation keeps
     /// each direction's frame_count frames together. 0 for any other picture.

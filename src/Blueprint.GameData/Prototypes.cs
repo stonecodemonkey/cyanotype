@@ -372,7 +372,7 @@ public sealed class Prototypes
                     placeable ? EntityGraphics.ReadCircuitConnector(p, "circuit_connector_flipped") : null,
                     placeable ? FluidPort.Read(type.Name, p) : null,
                     p.TryGetProperty("fluid_boxes_off_when_no_fluid_recipe", out var off) && off.ValueKind == JsonValueKind.True,
-                    placeable && type.Name is "pipe" or "infinity-pipe" ? PipeArt.Read(p) : null,
+                    !placeable ? null : type.Name is "pipe" or "infinity-pipe" ? PipeArt.Read(p) : type.Name == "heat-pipe" ? PipeArt.ReadHeat(p) : null,
                     placeable && type.Name == "pipe-to-ground" ? FluidPort.UndergroundReach(p) : 0));
             }
         }

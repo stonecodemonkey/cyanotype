@@ -303,7 +303,7 @@ public sealed class Scene
             var (dx, dy) = joins == (PipeShapes.Up | PipeShapes.Down) ? (0, 1) : (1, 0);
             window = PipeShapes.Window(x, y, Straight(x - dx, y - dy), Straight(x + dx, y + dy));
         }
-        return info.Pipe![PipeShapes.Name(joins, window)];
+        return info.Pipe![PipeShapes.Name(joins, window)] ?? info.Pipe[PipeShapes.Name(joins, false)]; // heat pipes have no windows
 
         bool Straight(int px, int py) => pipes(px, py) is { } other && PipeJoins(px, py, other, joined) == joins;
     }
@@ -357,6 +357,13 @@ public sealed class Scene
             var (sx, sy) = FluidPort.Step(way);
             var picture = e.Mirror && port.MirroredPicture is { } mirrored ? mirrored : port.Picture;
             bool open = port.AlwaysCovers || !isOpen || !Joins(joined, x + sx, y + sy, (way + 2) % 4, port);
+            // A reactor's patch, on the connection's own tile: joined or not.
+            if ((open ? port.Unjoined : port.Joined) is { } patch)
+            {
+                double px = x + 0.5 - e.X, py = y + 0.5 - e.Y;
+                result ??= [];
+                foreach (var layer in patch) result.Add(layer with { ShiftX = layer.ShiftX + px, ShiftY = layer.ShiftY + py });
+            }
             if (picture is null && (!open || port.Covers is null)) continue;
             // From the building's position to the centre of the tile outside the connection.
             double dx = x + sx + 0.5 - e.X, dy = y + sy + 0.5 - e.Y;

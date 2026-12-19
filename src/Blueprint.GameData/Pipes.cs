@@ -28,6 +28,35 @@ public sealed class PipeArt
         }
         return pieces.Count > 0 ? new PipeArt(pieces) : null;
     }
+
+    /// <summary>
+    /// A heat pipe's pictures (<c>connection_sprites</c>): the same shapes under the heat pipe's own names
+    /// ("single", "corner_right_up"), no windows. Straight pieces and corners come in several variations; the
+    /// game picks one as a pipe is built and goes back to the first when a neighbour changes its shape (its
+    /// screenshots, 2026-12-19), so a pipe laid by hand nearly always shows the first, which is drawn here.
+    /// </summary>
+    public static PipeArt? ReadHeat(JsonElement prototype)
+    {
+        if (!prototype.TryGetProperty("connection_sprites", out var pictures) || pictures.ValueKind != JsonValueKind.Object) return null;
+        var pieces = new Dictionary<string, IReadOnlyList<SpriteLayer>>(StringComparer.Ordinal);
+        foreach (string name in PipeShapes.Names)
+        {
+            string heat = name switch
+            {
+                "straight_vertical_single" => "single",
+                "corner_up_right" => "corner_right_up",
+                "corner_up_left" => "corner_left_up",
+                "corner_down_right" => "corner_right_down",
+                "corner_down_left" => "corner_left_down",
+                _ => name,
+            };
+            if (!pictures.TryGetProperty(heat, out var picture)) continue;
+            var layers = new List<SpriteLayer>();
+            SpriteReader.ReadVariation(picture, 0, layers);
+            if (layers.Count > 0) pieces[name] = layers;
+        }
+        return pieces.Count > 0 ? new PipeArt(pieces) : null;
+    }
 }
 
 /// <summary>
