@@ -98,12 +98,14 @@ The format and game-data projects have no UI, so most of the app can be tested w
 |---|---|---|
 | **M0 spike** | Game data loads; a string opens; every entity drawn as icon plus footprint; pan and zoom | A 20,000-entity blueprint pans smoothly; decides WPF vs another canvas |
 | **M1 viewer** | Generic sprite renderer; blueprint books; quality badges | Your own blueprints look right, except connected types |
-| **M2 editor** | Palette, place, rotate, mirror, move, delete, undo; export | Every sample round-trips; an edited blueprint pastes in game |
-| **M3 connections** | Belts, undergrounds, pipes, walls, inserters, splitters | A smelter column and an overgrowth row look as they do in game |
+| **M2 editor** | Palette, place, rotate, mirror, move, delete, undo; export; belts drawn with their bends, in hand too (brought forward from M3) | Every sample round-trips; an edited blueprint pastes in game |
+| **M3 connections** | Undergrounds, pipes, walls, inserters, splitters | A smelter column and an overgrowth row look as they do in game |
 | **M4 settings** | Recipes, modules, quality, circuit wires, Ratio scripts | A wired Ratio setup made in the app works in game |
-| **M5 rails** | All 2.0 rail types, signals, stops, elevated rails | A rail blueprint looks right and pastes |
+| **M5 rails** | All 2.0 rail types, signals, stops, elevated rails; a rail planner that lays track with curves as the game's does | A rail blueprint looks right and pastes; track laid with the planner, curves included, builds in game as drawn |
 
 M0 is small and answers the biggest unknown: whether WPF draws fast enough.
+
+**The rail planner (M5)** is a chance to do better than other blueprint designers, which place rail pieces one by one and can't lay curves (noted by the user, 2026-12-19). As in the game: pick up rail, click a start, and the planner lays a chain of straight, half-diagonal and curved pieces (2.0's `straight-rail`, `half-diagonal-rail`, `curved-rail-a` and `curved-rail-b`, on their 2-tile grid and in their 16 directions) from there to the cursor, redrawn as the cursor moves; then elevated rails and ramps. Built from the game's own rail geometry, checked against the game by laying the same track in both.
 
 ## Decisions (2026-12-18)
 

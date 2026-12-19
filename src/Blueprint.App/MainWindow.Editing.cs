@@ -1,0 +1,308 @@
+using System.IO;
+using System.Text.Json.Nodes;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Threading;
+using Blueprint.Format;
+using Blueprint.GameData;
+using Blueprint.Render;
+
+namespace Blueprint.App;
+
+/// <summary>
+/// The editor: a building in hand, drawn at the cursor; placing, rotating, the pipette (Q), undo,
+/// and saving each change back to the library file a second after it is made.
+/// </summary>
+public partial class MainWindow
+{
+    /// <summary>How long after the last change the blueprint is written back to its file.</summary>
+    private static readonly TimeSpan SaveDelay = TimeSpan.FromSeconds(1);
+
+    private EditHistory? _history;
+    private BlueprintFile? _editFile;   // the file the history's blueprint belongs to
+    private string? _editPath;          // where it is saved; null for one not in the library
+    private DispatcherTimer? _saveTimer;
+    private string? _hand;              // the building in hand (an entity name), or null
+    private int _handDirection;
+    private Point? _mouseWorld;         // the world point under the mouse, while it is over the canvas
+
+    private void HookEditor()
+    {
+        Canvas.WorldMouseMove += world =>
+        {
+            _mouseWorld = world;
+            UpdateGhost();
+        };
+        Canvas.MouseLeave += (_, _) =>
+        {
+            _mouseWorld = null;
+            UpdateGhost();
+        };
+        Canvas.PlaceRequested += Place;
+        _saveTimer = new DispatcherTimer(SaveDelay, DispatcherPriority.Background, (_, _) => SaveNow(), Dispatcher);
+        _saveTimer.Stop();
+        Closing += (_, _) => FlushSave();
+    }
+
+    /// <summary>Starts editing what is now on the canvas, saving the last one's changes first.</summary>
+    private void StartEditing(Format.Blueprint blueprint)
+    {
+        if (_history?.Blueprint == blueprint) return; // drawn again (game data arrived), same edits
+        FlushSave();
+        _history = new EditHistory(blueprint);
+        _history.Changed += OnEdited;
+        _editFile = _file;
+        _editPath = _shownPath;
+        UpdateGhost();
+    }
+
+    /// <summary>
+    /// A library file or folder moved (renamed, dragged elsewhere) or, with <paramref name="to"/>
+    /// null, was deleted: the blueprint being edited follows it, or stops being saved.
+    /// </summary>
+    private void EditedFileMoved(string from, string? to)
+    {
+        if (_editPath is null) return;
+        if (string.Equals(_editPath, from, StringComparison.OrdinalIgnoreCase)) _editPath = to;
+        else if (_editPath.StartsWith(from + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            _editPath = to is null ? null : to + _editPath[from.Length..];
+    }
+
+    private void OnEdited(IEdit edit)
+    {
+        Rebuild();
+        if (_editPath is null) Message(edit.Description + " (not saved: this blueprint isn't in the library; copy it with Ctrl+C)");
+        else
+        {
+            Message(edit.Description);
+            _saveTimer!.Stop();
+            _saveTimer.Start();
+        }
+    }
+
+    /// <summary>Lays the blueprint out again after an edit, keeping the view and the tiles (edits don't touch tiles yet).</summary>
+    private void Rebuild()
+    {
+        if (_history is null) return;
+        var scene = Scene.Build(_history.Blueprint, _prototypes, Canvas.Scene?.Tiles);
+        Canvas.Scene = scene;
+        ShowCounts(_history.Blueprint, scene);
+        UpdateGhost();
+    }
+
+    /// <summary>Writes pending changes now (before showing another blueprint, moving a file, or closing).</summary>
+    private void FlushSave()
+    {
+        if (_saveTimer?.IsEnabled != true) return;
+        SaveNow();
+    }
+
+    private void SaveNow()
+    {
+        _saveTimer?.Stop();
+        if (_history is not { IsDirty: true } || _editPath is null || _editFile is null) return;
+        try
+        {
+            Library.Library.WriteAllTextSafely(_editPath, _editFile.Encode());
+            _history.MarkSaved();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Message($"Couldn't save {Path.GetFileName(_editPath)}: {e.Message}");
+        }
+    }
+
+    // ---- The hand ----
+
+    /// <summary>Puts a building in hand (null empties it), facing as the last one did when it can.</summary>
+    private void Take(string? entity, int direction = 0)
+    {
+        _hand = entity;
+        _handDirection = entity is not null && _prototypes?.Find(entity) is { } info ? Fit(direction, info.Directions) : 0;
+        MarkPaletteHand();
+        UpdateGhost();
+        if (entity is not null) Canvas.Focus();
+    }
+
+    /// <summary>The direction nearest to <paramref name="direction"/> that a building with that many steps can face.</summary>
+    private static int Fit(int direction, int directions) => directions switch
+    {
+        16 => direction,
+        8 => direction / 2 * 2,
+        4 => direction / 4 * 4,
+        2 => direction / 4 % 2 * 4,
+        _ => 0,
+    };
+
+    /// <summary>The next direction a turn gives, as R (or Shift+R, <paramref name="back"/>) turns it in the game.</summary>
+    private static int Turn(int direction, int directions, bool back) => directions switch
+    {
+        16 => (direction + (back ? 15 : 1)) % 16,
+        8 => (direction + (back ? 14 : 2)) % 16,
+        4 => (direction + (back ? 12 : 4)) % 16,
+        2 => direction == 0 ? 4 : 0,
+        _ => direction,
+    };
+
+    /// <summary>The building in hand as it would stand under the cursor, snapped to the grid; null with an empty hand.</summary>
+    private BlueprintEntity? HandAt(Point world)
+    {
+        if (_hand is null || _prototypes?.Find(_hand) is not { } info) return null;
+        var entity = new BlueprintEntity(new JsonObject
+        {
+            ["entity_number"] = 1,
+            ["name"] = _hand,
+            ["position"] = new JsonObject { ["x"] = 0, ["y"] = 0 },
+        })
+        { Direction = _handDirection };
+        var box = BoxOf(info, entity);
+        // An odd number of tiles centres on a tile, an even number on a tile edge, as the game snaps.
+        double w = Scene.Footprint(box.Width), h = Scene.Footprint(box.Height);
+        int grid = Math.Max(1, info.BuildGrid);
+        double left = Math.Round((world.X - w / 2) / grid) * grid, top = Math.Round((world.Y - h / 2) / grid) * grid;
+        entity.X = left + w / 2 - (box.Left + box.Right) / 2;
+        entity.Y = top + h / 2 - (box.Top + box.Bottom) / 2;
+        return entity;
+    }
+
+    private static Box BoxOf(EntityInfo info, BlueprintEntity entity) =>
+        entity.IsTurned ? new Box(info.CollisionBox.Top, info.CollisionBox.Left, info.CollisionBox.Bottom, info.CollisionBox.Right) : info.CollisionBox;
+
+    private static Rect FootprintOf(EntityInfo info, BlueprintEntity entity)
+    {
+        var box = BoxOf(info, entity);
+        return new Rect(entity.X + box.Left, entity.Y + box.Top, box.Width, box.Height);
+    }
+
+    /// <summary>Whether another building stands in the way.</summary>
+    private bool Blocked(Rect footprint) => Canvas.Scene?.Overlaps(footprint) == true;
+
+    private void UpdateGhost()
+    {
+        if (_history is null || _mouseWorld is not { } world || HandAt(world) is not { } entity)
+        {
+            if (Canvas.Ghost is not null) Canvas.Ghost = null;
+            return;
+        }
+        var info = _prototypes!.Find(entity.Name)!;
+        bool platform = Scene.OnPlatform(_history.Blueprint, _prototypes);
+        Canvas.Ghost = Scene.GhostOf([entity], _prototypes, platform, Blocked(FootprintOf(info, entity)));
+    }
+
+    /// <summary>Places the building in hand at a world point (a click, or each new spot along a drag).</summary>
+    private void Place(Point world, bool first)
+    {
+        if (_history is null)
+        {
+            Message("Open a blueprint first, or make one (right-click the library, New blueprint).");
+            return;
+        }
+        if (HandAt(world) is not { } entity) return;
+        var info = _prototypes!.Find(entity.Name)!;
+        if (Blocked(FootprintOf(info, entity)))
+        {
+            if (!first) return; // dragging over what is there: skip it quietly
+            Message("Something is in the way.");
+            return;
+        }
+        _history.Apply(new AddEntities(_history.Blueprint, new Fragment([entity.Json], [])));
+    }
+
+    // ---- Keys ----
+
+    /// <summary>The editor's keys, as the game binds them. True when handled.</summary>
+    private bool EditorKey(KeyEventArgs e)
+    {
+        if (Keyboard.FocusedElement is TextBox) return false;
+        var modifiers = Keyboard.Modifiers;
+        if (modifiers == ModifierKeys.Control && e.Key == Key.Z) return Undo();
+        if (modifiers == ModifierKeys.Control && e.Key == Key.Y || modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.Z)
+            return Redo();
+        if (e.Key == Key.Escape && _hand is not null)
+        {
+            Take(null);
+            return true;
+        }
+        if (!Canvas.IsMouseOver) return false;
+        if (e.Key == Key.R && modifiers is ModifierKeys.None or ModifierKeys.Shift)
+        {
+            Rotate(back: modifiers == ModifierKeys.Shift);
+            return true;
+        }
+        if (e.Key == Key.Q && modifiers == ModifierKeys.None)
+        {
+            Pipette();
+            return true;
+        }
+        return false;
+    }
+
+    private bool Undo()
+    {
+        if (_history?.Undo() is { } edit) Message("Undone: " + edit.Description);
+        return _history is not null;
+    }
+
+    private bool Redo()
+    {
+        if (_history?.Redo() is { } edit) Message("Redone: " + edit.Description);
+        return _history is not null;
+    }
+
+    /// <summary>R turns the building in hand, or else the one under the cursor; Shift+R the other way.</summary>
+    private void Rotate(bool back)
+    {
+        if (_prototypes is null) return;
+        if (_hand is not null)
+        {
+            if (_prototypes.Find(_hand) is { } held) _handDirection = Turn(_handDirection, held.Directions, back);
+            UpdateGhost();
+            return;
+        }
+        if (_history is null || _mouseWorld is not { } world || Canvas.Scene is not { } scene) return;
+        int index = scene.ItemAt(world);
+        if (index < 0 || index >= _history.Blueprint.Entities.Count) return;
+        var entity = _history.Blueprint.Entities[index];
+        if (_prototypes.Find(entity.Name) is not { } info) return;
+        // As the game turns a placed building: some not at all, a long one only end for end.
+        int to;
+        switch (info.PlacedTurn)
+        {
+            case PlacedTurn.None:
+                if (info.Directions > 0) Message($"{entity.Name} can't turn once placed (nor in the game): pick it up and place it turned.");
+                return;
+            case PlacedTurn.NeedsRecipe when entity.Json["recipe"] is null:
+                Message($"{entity.Name} turns once placed only with a fluid recipe, as in the game.");
+                return;
+            case PlacedTurn.Flip:
+                to = (entity.Direction + 8) % 16;
+                break;
+            default:
+                to = Turn(entity.Direction, info.Directions, back);
+                break;
+        }
+        if (to == entity.Direction) return;
+        _history.Apply(new ChangeEntities($"Turned {entity.Name}", [entity], e => e.Direction = to));
+    }
+
+    /// <summary>Q: takes a building like the one under the cursor; with something in hand, empties the hand.</summary>
+    private void Pipette()
+    {
+        if (_hand is not null)
+        {
+            Take(null);
+            return;
+        }
+        if (_history is null || _mouseWorld is not { } world || Canvas.Scene is not { } scene) return;
+        int index = scene.ItemAt(world);
+        if (index < 0 || index >= _history.Blueprint.Entities.Count) return;
+        var entity = _history.Blueprint.Entities[index];
+        if (_prototypes?.Find(entity.Name) is not { Placeable: true })
+        {
+            Message($"{entity.Name} can't be built from the palette.");
+            return;
+        }
+        Take(entity.Name, entity.Direction);
+    }
+}

@@ -29,10 +29,33 @@ public sealed record TileVariants(string File, int Count, int Size, double Scale
 /// <param name="Connections">How it joins its neighbours (hubs, cargo bays, landing pads), on a planet.</param>
 /// <param name="PlatformConnections">The same on a space platform.</param>
 /// <param name="CircuitConnector">The box circuit wires attach to, per direction, drawn only when a red or green wire is.</param>
+/// <param name="Directions">How many ways R turns it: 0 (it doesn't), 2 (north and east only), 4, 8 or 16.</param>
+/// <param name="BuildGrid">The grid its position snaps to, in tiles (2 for the cargo landing pad).</param>
+/// <param name="PlacedTurn">What R does to it once it is placed (the game is stricter than with one in hand).</param>
 public sealed record EntityInfo(string Name, string Type, Box CollisionBox, IReadOnlyList<IconLayer> Icon, bool Placeable,
     IReadOnlyList<SpriteLayer>[]? Sprites = null, IReadOnlyList<SpriteLayer>[]? PlatformSprites = null,
     ConnectionSet? Connections = null, ConnectionSet? PlatformConnections = null,
-    IReadOnlyDictionary<int, WirePoint>[]? WirePoints = null, IReadOnlyList<SpriteLayer>[]? CircuitConnector = null);
+    IReadOnlyDictionary<int, WirePoint>[]? WirePoints = null, IReadOnlyList<SpriteLayer>[]? CircuitConnector = null,
+    int Directions = 4, int BuildGrid = 1, PlacedTurn PlacedTurn = PlacedTurn.Full);
+
+/// <summary>What R does to a building already placed, as the game's own rotate does.</summary>
+public enum PlacedTurn
+{
+    /// <summary>It stays as it is (rails, signals, train stops, turrets, offshore pumps, steam engines, ...).</summary>
+    None,
+    /// <summary>Through all its directions, as in hand.</summary>
+    Full,
+    /// <summary>Only end for end: a building longer than it is wide turns half a turn where it stands.</summary>
+    Flip,
+    /// <summary>As <see cref="Full"/>, but only with a recipe set (a machine whose pipes show only for fluid recipes).</summary>
+    NeedsRecipe,
+}
+
+/// <summary>An item in the palette: it places <paramref name="Entity"/>.</summary>
+public sealed record PaletteItem(string Item, string Entity, IReadOnlyList<IconLayer> Icon);
+
+/// <summary>A tab of the palette (an item group), its subgroups as rows, in the game's order.</summary>
+public sealed record PaletteGroup(string Name, IReadOnlyList<IconLayer> Icon, IReadOnlyList<IReadOnlyList<PaletteItem>> Rows);
 
 /// <summary>Where a wire attaches, relative to the entity's position, in tiles; and where its shadow does.</summary>
 public readonly record struct WirePoint(double X, double Y, double ShadowX, double ShadowY);
@@ -73,6 +96,9 @@ public sealed class Prototypes
     ];
 
     public IReadOnlyList<EntityInfo> Placeable { get; }
+
+    /// <summary>The items that place buildings, by item group and subgroup, as the game's crafting menu orders them.</summary>
+    public IReadOnlyList<PaletteGroup> Palette { get; private set; } = [];
 
     public int EntityCount => _entities.Count;
 
@@ -144,8 +170,11 @@ public sealed class Prototypes
                 var platformConnections = placeable ? EntityGraphics.ReadConnections(type.Name, p, platform: true) : null;
                 var wirePoints = placeable ? EntityGraphics.ReadWirePoints(p) : null;
                 var circuitConnector = placeable ? EntityGraphics.ReadCircuitConnector(p) : null;
+                int grid = p.TryGetProperty("build_grid_size", out var g) && g.ValueKind == JsonValueKind.Number ? Math.Max(1, g.GetInt32()) : 1;
+                int directions = DirectionsOf(type.Name, p, sprites);
                 entities.TryAdd(proto.Name, new EntityInfo(proto.Name, type.Name, box, icon, placeable, sprites, platformSprites,
-                    connections, platformConnections, wirePoints, circuitConnector));
+                    connections, platformConnections, wirePoints, circuitConnector, directions, grid,
+                    PlacedTurnOf(type.Name, p, directions, box)));
             }
         }
         var tileColors = new Dictionary<string, (byte, byte, byte)>(StringComparer.Ordinal);
@@ -165,8 +194,143 @@ public sealed class Prototypes
             foreach (var tile in tiles.EnumerateObject())
                 if (ReadTileArt(tile.Value) is { } art) result._tileArt[tile.Name] = art;
         ReadSignalIcons(raw, entities, result._signalIcons);
+        result.Palette = ReadPalette(raw, entities);
         return result;
     }
+
+    /// <summary>Types drawn another way for now whose buildings turn (the rest of those don't, but gates go two ways).</summary>
+    private static readonly HashSet<string> TurningSpecialTypes = new(StringComparer.Ordinal)
+    {
+        "transport-belt", "underground-belt", "splitter", "lane-splitter", "loader", "loader-1x1", "linked-belt",
+        "pipe-to-ground", "inserter", "rail-ramp",
+    };
+
+    /// <summary>Types whose pictures come in directions the game picks itself (a pole's look follows its wires), so R doesn't turn them.</summary>
+    private static readonly HashSet<string> NeverTurn = new(StringComparer.Ordinal) { "electric-pole", "radar", "cargo-bay" };
+
+    /// <summary>Types that turn whatever their pictures (a mod's combinator may draw the same picture every way).</summary>
+    private static readonly HashSet<string> AlwaysTurn = new(StringComparer.Ordinal)
+    {
+        "constant-combinator", "arithmetic-combinator", "decider-combinator", "selector-combinator",
+    };
+
+    /// <summary>Turrets: the gun, laser, rocket and tesla turrets aim themselves and keep no facing; only a turret_base_has_direction (or 8-way) one does.</summary>
+    private static readonly HashSet<string> TurretTypes = new(StringComparer.Ordinal) { "ammo-turret", "electric-turret", "fluid-turret", "turret" };
+
+    /// <summary>Types the game never turns once placed (checked with its own rotate, 2026-12-19).</summary>
+    private static readonly HashSet<string> FixedOncePlaced = new(StringComparer.Ordinal)
+    {
+        "straight-rail", "half-diagonal-rail", "curved-rail-a", "curved-rail-b", "legacy-straight-rail", "legacy-curved-rail",
+        "elevated-straight-rail", "elevated-half-diagonal-rail", "elevated-curved-rail-a", "elevated-curved-rail-b",
+        "rail-ramp", "rail-support", "rail-signal", "rail-chain-signal", "train-stop",
+        "offshore-pump", "generator", "asteroid-collector", "ammo-turret", "electric-turret", "turret",
+    };
+
+    /// <summary>
+    /// What R does to a placed building, by the game's own rotate: some types stay put; a building
+    /// longer than it is wide only turns end for end; a crafting machine whose pipes show only for a
+    /// fluid recipe needs a recipe; the rest turn as in hand.
+    /// </summary>
+    private static PlacedTurn PlacedTurnOf(string type, JsonElement p, int directions, Box box)
+    {
+        if (directions == 0 || FixedOncePlaced.Contains(type)) return PlacedTurn.None;
+        if (type == "underground-belt") return PlacedTurn.Flip; // entrance and exit swap
+        static double Tiles(double size) => Math.Max(1, Math.Ceiling(size - 0.01));
+        if (Tiles(box.Width) != Tiles(box.Height)) return type == "assembling-machine" ? PlacedTurn.None : PlacedTurn.Flip;
+        if (p.TryGetProperty("fluid_boxes_off_when_no_fluid_recipe", out var off) && off.ValueKind == JsonValueKind.True)
+            return PlacedTurn.NeedsRecipe;
+        return PlacedTurn.Full;
+    }
+
+    /// <summary>
+    /// How many ways R turns a building. The running game knows (its prototypes' supports_direction
+    /// and rotatable), but the dump holds only the data, so: flags first (not-rotatable, 8-way, 16-way,
+    /// two_direction_only); then the types drawn as icons for now; then anything whose picture changes
+    /// with its direction, or that has fluid connections (an assembling machine 2 takes fluid recipes),
+    /// turns four ways.
+    /// </summary>
+    private static int DirectionsOf(string type, JsonElement p, IReadOnlyList<SpriteLayer>[]? sprites)
+    {
+        var flags = p.TryGetProperty("flags", out var f) && f.ValueKind == JsonValueKind.Array
+            ? f.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()).ToHashSet()
+            : [];
+        if (flags.Contains("not-rotatable")) return 0;
+        if (flags.Contains("building-direction-16-way")) return 16;
+        if (flags.Contains("building-direction-8-way")) return 8;
+        if (p.TryGetProperty("two_direction_only", out var two) && two.ValueKind == JsonValueKind.True) return 2;
+        if (type == "gate") return 2;
+        if (TurretTypes.Contains(type)
+            && !(p.TryGetProperty("turret_base_has_direction", out var based) && based.ValueKind == JsonValueKind.True)) return 0;
+        if (NeverTurn.Contains(type)) return 0;
+        if (AlwaysTurn.Contains(type)) return 4;
+        if (EntityGraphics.SpecialTypes.Contains(type)) return TurningSpecialTypes.Contains(type) ? 4 : 0;
+        foreach (var key in new[] { "fluid_box", "fluid_boxes", "input_fluid_box", "output_fluid_box" })
+            if (p.TryGetProperty(key, out _)) return 4;
+        if (sprites is null) return 0;
+        for (int d = 1; d < sprites.Length; d++)
+            if (!sprites[d].SequenceEqual(sprites[0])) return 4;
+        return 0;
+    }
+
+    /// <summary>
+    /// The palette: items whose place_result is a placeable building (not robots, vehicles that
+    /// blueprints don't hold, or hidden items), by item group and subgroup, each sorted by its
+    /// order string and then its name, as the game sorts them.
+    /// </summary>
+    private static IReadOnlyList<PaletteGroup> ReadPalette(JsonElement raw, Dictionary<string, EntityInfo> entities)
+    {
+        static string Str(JsonElement e, string name, string fallback = "") =>
+            e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : fallback;
+        static bool Hidden(JsonElement e) =>
+            e.TryGetProperty("hidden", out var h) && h.ValueKind == JsonValueKind.True
+            || e.TryGetProperty("flags", out var f) && f.ValueKind == JsonValueKind.Array && f.EnumerateArray().Any(x => x.ValueKind == JsonValueKind.String && x.GetString() == "hidden");
+
+        var groups = new Dictionary<string, (string Order, IReadOnlyList<IconLayer> Icon)>(StringComparer.Ordinal);
+        if (raw.TryGetProperty("item-group", out var ig) && ig.ValueKind == JsonValueKind.Object)
+            foreach (var g in ig.EnumerateObject())
+                groups[g.Name] = (Str(g.Value, "order"), ReadIcon(g.Value));
+        var subgroups = new Dictionary<string, (string Group, string Order)>(StringComparer.Ordinal);
+        if (raw.TryGetProperty("item-subgroup", out var isg) && isg.ValueKind == JsonValueKind.Object)
+            foreach (var s in isg.EnumerateObject())
+                subgroups[s.Name] = (Str(s.Value, "group", "other"), Str(s.Value, "order"));
+
+        var items = new List<(string Group, string Subgroup, string Order, PaletteItem Item)>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var type in raw.EnumerateObject())
+        {
+            if (type.Value.ValueKind != JsonValueKind.Object) continue;
+            foreach (var proto in type.Value.EnumerateObject())
+            {
+                var p = proto.Value;
+                if (p.ValueKind != JsonValueKind.Object || Hidden(p)) continue;
+                string placed = Str(p, "place_result");
+                if (placed.Length == 0 || !entities.TryGetValue(placed, out var entity) || !entity.Placeable) continue;
+                if (NotInBlueprints.Contains(entity.Type) || !seen.Add(proto.Name)) continue;
+                string subgroup = Str(p, "subgroup", "other");
+                string group = subgroups.TryGetValue(subgroup, out var sg) ? sg.Group : "other";
+                var icon = ReadIcon(p);
+                items.Add((group, subgroup, Str(p, "order"), new PaletteItem(proto.Name, placed, icon.Count > 0 ? icon : entity.Icon)));
+            }
+        }
+
+        return items
+            .GroupBy(i => i.Group)
+            .OrderBy(g => groups.TryGetValue(g.Key, out var info) ? info.Order : "", StringComparer.Ordinal).ThenBy(g => g.Key, StringComparer.Ordinal)
+            .Select(g => new PaletteGroup(g.Key, groups.TryGetValue(g.Key, out var info) ? info.Icon : [],
+                g.GroupBy(i => i.Subgroup)
+                    .OrderBy(s => subgroups.TryGetValue(s.Key, out var sg) ? sg.Order : "", StringComparer.Ordinal).ThenBy(s => s.Key, StringComparer.Ordinal)
+                    .Select(s => (IReadOnlyList<PaletteItem>)s
+                        .OrderBy(i => i.Order, StringComparer.Ordinal).ThenBy(i => i.Item.Item, StringComparer.Ordinal)
+                        .Select(i => i.Item).ToList())
+                    .ToList()))
+            .ToList();
+    }
+
+    /// <summary>Placeable types the palette leaves out: robots fly off at once, and blueprints hold no cars or spidertrons.</summary>
+    private static readonly HashSet<string> NotInBlueprints = new(StringComparer.Ordinal)
+    {
+        "construction-robot", "logistic-robot", "combat-robot", "car", "spider-vehicle",
+    };
 
     private static TileArt? ReadTileArt(JsonElement tile)
     {

@@ -23,6 +23,7 @@ public partial class MainWindow
     private DispatcherTimer? _refreshTimer;
     private string? _shownPath;     // the library file now on the canvas
     private int _showToken;         // newer selections win over slower loads
+    private string? _shownNode;     // the tree item now shown (a book shows its active blueprint)
     private bool _restoring;        // selection set by a refresh, not the user
     private Point _dragStart;
     private LibraryNode? _dragNode;
@@ -194,6 +195,7 @@ public partial class MainWindow
     private void ResolveIcons()
     {
         if (_prototypes is null || Canvas.Icons is not { } icons) return;
+        ResolvePaletteIcons();
         if (!_iconsHooked)
         {
             _iconsHooked = true;
@@ -232,6 +234,9 @@ public partial class MainWindow
     private async void LibraryTree_SelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
     {
         if (_restoring || e.NewValue is not LibraryNode node) return;
+        // A refresh (after an auto-save, say) selects the same item again once the tree is built,
+        // later than _restoring covers: showing it again would read the file afresh and lose the undo.
+        if (string.Equals(node.Path, _shownNode, StringComparison.OrdinalIgnoreCase)) return;
         _settings.LastSelected = node.Path;
         _settings.Save();
         await ShowNodeAsync(node);
@@ -241,6 +246,7 @@ public partial class MainWindow
     private async Task ShowNodeAsync(LibraryNode node)
     {
         int token = ++_showToken;
+        _shownNode = node.Path;
         if (node.IsEmptySlot)
         {
             Message($"Slot {node.Slot + 1} of {Path.GetFileName(node.Book)} is empty: drag a blueprint here, or paste one (Ctrl+V)");
@@ -315,6 +321,25 @@ public partial class MainWindow
             Message("That string holds no blueprint, book or planner.");
             return true;
         }
+        await SaveIntoLibraryAsync(holder, folder);
+        return true;
+    }
+
+    /// <summary>A new, empty blueprint in the selected folder or book (into the empty slot selected), shown at once.</summary>
+    private async void NewBlueprint_Click(object sender, RoutedEventArgs e)
+    {
+        if (TargetFolder is not { } folder)
+        {
+            Message("Choose a library folder first.");
+            return;
+        }
+        if (NameDialog.Ask(this, "New blueprint", "Name of the blueprint:", "New blueprint") is not { } name) return;
+        await SaveIntoLibraryAsync(Format.Blueprint.CreateFile(name).Root, folder);
+    }
+
+    /// <summary>Saves a blueprint, book or planner into the library, then selects and shows it.</summary>
+    private async Task SaveIntoLibraryAsync(JsonObject holder, string folder)
+    {
         string made;
         var slot = SelectedRow is { IsEmptySlot: true } empty ? empty : null;
         try
@@ -329,11 +354,10 @@ public partial class MainWindow
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             Message($"Couldn't save it: {e.Message}");
-            return true;
+            return;
         }
         await RefreshLibraryAsync(made, show: true);
         Message($"Saved as {Path.GetRelativePath(_libraryFolder!, made)}");
-        return true;
     }
 
     /// <summary>The string for a library item: a file's own text, or a folder as a book.</summary>
@@ -374,7 +398,9 @@ public partial class MainWindow
         if (NameDialog.Ask(this, "Rename", "New name:", current) is not { } name || name == current) return;
         try
         {
+            FlushSave();
             string renamed = LibraryOperations.Rename(node.Path, name);
+            EditedFileMoved(node.Path, renamed);
             await RefreshLibraryAsync(renamed);
             if (string.Equals(_shownPath, node.Path, StringComparison.OrdinalIgnoreCase)) _shownPath = renamed;
         }
@@ -394,6 +420,7 @@ public partial class MainWindow
             if (MessageBox.Show(this, $"Delete the {what} \"{node.Name}\" and the {files} blueprint{(files == 1 ? "" : "s")} in it? It goes to the Recycle Bin.",
                     "Delete", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
         }
+        FlushSave();
         // Select a neighbour, so the tree doesn't jump to the top.
         var siblings = node.Parent?.Children ?? (LibraryTree.ItemsSource as IList<LibraryNode>);
         int at = siblings?.IndexOf(node) ?? -1;
@@ -407,6 +434,7 @@ public partial class MainWindow
                 Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(node.Path,
                     Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
             LibraryOperations.Forget(node.Path);
+            EditedFileMoved(node.Path, null);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException)
         {
@@ -511,6 +539,7 @@ public partial class MainWindow
         e.Handled = true;
         try
         {
+            FlushSave();
             string made = (copy, slot) switch
             {
                 (true, { } s) => LibraryOperations.CopyToSlot(source, target, s),
@@ -519,6 +548,7 @@ public partial class MainWindow
                 (false, null) => LibraryOperations.Move(source, target),
             };
             if (!copy && string.Equals(_shownPath, source, StringComparison.OrdinalIgnoreCase)) _shownPath = made;
+            if (!copy) EditedFileMoved(source, made);
             await RefreshLibraryAsync(made);
             string where = LibraryOperations.SlotOf(made) is { } at
                 ? $"slot {at + 1} of {Path.GetFileName(target)}"
@@ -539,9 +569,17 @@ public partial class MainWindow
         return null;
     }
 
-    /// <summary>W, A, S, D pan the canvas wherever the focus is (not while typing), as in the game.</summary>
+    /// <summary>
+    /// The editor's keys (R, Q, Escape, Ctrl+Z, Ctrl+Y); and W, A, S, D pan the canvas wherever
+    /// the focus is (not while typing), as in the game.
+    /// </summary>
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (EditorKey(e))
+        {
+            e.Handled = true;
+            return;
+        }
         if (Keyboard.FocusedElement is TextBox || Keyboard.FocusedElement == Canvas) return;
         if (e.Key is Key.W or Key.A or Key.S or Key.D && Canvas.StartPan(e.Key)) e.Handled = true;
     }

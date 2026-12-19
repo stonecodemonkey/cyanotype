@@ -233,6 +233,50 @@ public sealed class GraphicsTests
     }
 
     [TestMethod]
+    public void BuildingsTurnAsTheGameTurnsThem()
+    {
+        var expected = new Dictionary<string, int>
+        {
+            ["iron-chest"] = 0, ["solar-panel"] = 0, ["small-electric-pole"] = 0, ["pipe"] = 0, ["stone-wall"] = 0,
+            ["assembling-machine-2"] = 4, ["chemical-plant"] = 4, ["transport-belt"] = 4, ["inserter"] = 4,
+            ["gun-turret"] = 0, ["storage-tank"] = 2, ["gate"] = 2, ["railgun-turret"] = 8, ["rail-signal"] = 16,
+            ["thruster"] = 0,
+        };
+        foreach (var (name, directions) in expected)
+            Assert.AreEqual(directions, Protos.Find(name)!.Directions, name);
+        Assert.AreEqual(2, Protos.Find("cargo-landing-pad")!.BuildGrid);
+        // Once placed, as the game's own rotate turned each one (the capture of 2026-12-19).
+        var placed = new Dictionary<string, PlacedTurn>
+        {
+            ["transport-belt"] = PlacedTurn.Full, ["inserter"] = PlacedTurn.Full, ["chemical-plant"] = PlacedTurn.Full,
+            ["storage-tank"] = PlacedTurn.Full, ["splitter"] = PlacedTurn.Flip, ["underground-belt"] = PlacedTurn.Flip,
+            ["pump"] = PlacedTurn.Flip, ["boiler"] = PlacedTurn.Flip, ["decider-combinator"] = PlacedTurn.Flip,
+            ["flamethrower-turret"] = PlacedTurn.Flip, ["assembling-machine-2"] = PlacedTurn.NeedsRecipe,
+            ["straight-rail"] = PlacedTurn.None, ["rail-signal"] = PlacedTurn.None, ["train-stop"] = PlacedTurn.None,
+            ["railgun-turret"] = PlacedTurn.None, ["steam-engine"] = PlacedTurn.None, ["offshore-pump"] = PlacedTurn.None,
+            ["iron-chest"] = PlacedTurn.None,
+        };
+        foreach (var (name, turn) in placed)
+            Assert.AreEqual(turn, Protos.Find(name)!.PlacedTurn, name);
+        Assert.AreEqual(1, Protos.Find("assembling-machine-2")!.BuildGrid);
+    }
+
+    [TestMethod]
+    public void ThePaletteFollowsTheGamesGroups()
+    {
+        var palette = Protos.Palette;
+        Assert.AreEqual("logistics", palette[0].Name, "the game's first tab");
+        var logistics = palette[0].Rows.SelectMany(r => r).Select(i => i.Entity).ToList();
+        CollectionAssert.Contains(logistics, "transport-belt");
+        CollectionAssert.Contains(logistics, "wooden-chest");
+        Assert.IsLessThan(logistics.IndexOf("transport-belt"), logistics.IndexOf("wooden-chest"), "storage comes before belts");
+        var all = palette.SelectMany(g => g.Rows).SelectMany(r => r).ToList();
+        CollectionAssert.DoesNotContain(all.Select(i => i.Entity).ToList(), "construction-robot");
+        CollectionAssert.DoesNotContain(all.Select(i => i.Entity).ToList(), "car");
+        Assert.IsTrue(all.All(i => Protos.Find(i.Entity)!.Placeable && i.Icon.Count > 0));
+    }
+
+    [TestMethod]
     public void SpecialTypesWaitForTheirRenderers()
     {
         Assert.IsNull(Protos.Find("transport-belt")!.Sprites);

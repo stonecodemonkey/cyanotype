@@ -101,6 +101,32 @@ public sealed class BlueprintCanvas : FrameworkElement
         }
     }
 
+    /// <summary>The building or buildings in hand, drawn see-through at the cursor; null for an empty hand.</summary>
+    public Ghost? Ghost
+    {
+        get => _ghost;
+        set
+        {
+            _ghost = value;
+            InvalidateVisual();
+        }
+    }
+
+    private Ghost? _ghost;
+    private bool _placing;
+
+    /// <summary>The world point under the mouse, as it moves over the canvas.</summary>
+    public event Action<Point>? WorldMouseMove;
+
+    /// <summary>
+    /// Left click, or left drag over new ground, with something in hand: place it at this world
+    /// point. The flag is true for the click, false along the drag.
+    /// </summary>
+    public event Action<Point, bool>? PlaceRequested;
+
+    /// <summary>The world point under a point of the control.</summary>
+    public Point ToWorld(Point screen) => new(Origin.X + screen.X / Scale, Origin.Y + screen.Y / Scale);
+
     public IconCache? Icons
     {
         get => _icons;
@@ -229,6 +255,7 @@ public sealed class BlueprintCanvas : FrameworkElement
             if (it.Unknown) DrawQuestion(dc, iconRect);
             else if (it.Icon is not null && _icons?.Get(it.Icon, it.IconSize * devicePixelsPerTile) is { } image)
                 { dc.DrawImage(image, iconRect); images++; }
+            if (it.Facing > 0) DrawArrow(dc, iconRect, it.Facing - 1);
         }
 
         if (sprites)
@@ -278,6 +305,8 @@ public sealed class BlueprintCanvas : FrameworkElement
             }
         }
 
+        DrawGhost(dc, sprites, devicePixelsPerTile);
+
         // Wires above everything, shadows first, as the game draws them.
         foreach (var wire in scene.Wires) dc.DrawGeometry(null, WireShadowPen, wire.Shadows);
         foreach (var wire in scene.Wires) dc.DrawGeometry(null, WirePens[(int)wire.Color], wire.Wires);
@@ -302,6 +331,59 @@ public sealed class BlueprintCanvas : FrameworkElement
         LastVisibleCount = _visible.Count;
         LastImageCount = images;
         LastRenderMs = _renderWatch.Elapsed.TotalMilliseconds;
+    }
+
+    private static readonly Brush BlockedBrush = Frozen(new SolidColorBrush(Color.FromArgb(110, 230, 40, 40)));
+    private static readonly Brush GhostFootprintBrush = Frozen(new SolidColorBrush(Color.FromArgb(40, 120, 200, 255)));
+
+    /// <summary>
+    /// The hand: each building see-through, as the game draws a building in hand, over a faint
+    /// footprint; red over the footprint where it can't go.
+    /// </summary>
+    private void DrawGhost(DrawingContext dc, bool sprites, double devicePixelsPerTile)
+    {
+        if (_ghost is not { } ghost) return;
+        dc.PushOpacity(0.6);
+        foreach (var part in ghost.Parts)
+        {
+            if (sprites && part.Sprites is { Count: > 0 } layers)
+            {
+                foreach (var layer in layers)
+                    if (!layer.Shadow && _sprites!.Get(layer) is { } image)
+                        dc.DrawImage(image, Scene.SpriteRect(part.X, part.Y, layer));
+            }
+            else
+            {
+                var rect = new Rect(part.Footprint.X + (part.Footprint.Width - part.IconSize) / 2,
+                    part.Footprint.Y + (part.Footprint.Height - part.IconSize) / 2, part.IconSize, part.IconSize);
+                if (part.Icon is not null && _icons?.Get(part.Icon, part.IconSize * devicePixelsPerTile) is { } icon) dc.DrawImage(icon, rect);
+                if (part.Facing > 0) DrawArrow(dc, rect, part.Facing - 1);
+            }
+        }
+        dc.Pop();
+        foreach (var part in ghost.Parts)
+            dc.DrawRectangle(ghost.Blocked ? BlockedBrush : GhostFootprintBrush, null, part.Footprint);
+    }
+
+    /// <summary>An arrow pointing north, in a 1-tile square centred on the origin.</summary>
+    private static readonly Geometry ArrowShape = Frozen(Geometry.Parse("M 0,-0.42 L 0.34,0.02 L 0.13,0.02 L 0.13,0.38 L -0.13,0.38 L -0.13,0.02 L -0.34,0.02 Z"));
+    private static readonly Brush ArrowFill = Frozen(new SolidColorBrush(Color.FromArgb(220, 255, 255, 255)));
+    private static readonly Pen ArrowPen = Frozen(new Pen(Frozen(new SolidColorBrush(Color.FromArgb(200, 0, 0, 0))), 0.05));
+
+    /// <summary>
+    /// The way a building faces, over its icon, for buildings still drawn as icons (belts,
+    /// splitters, rails): an icon looks the same whichever way the building turns.
+    /// </summary>
+    private static void DrawArrow(DrawingContext dc, Rect icon, int direction16)
+    {
+        double size = icon.Width * 0.6;
+        var m = Matrix.Identity;
+        m.Rotate(direction16 * 22.5);
+        m.Scale(size, size);
+        m.Translate(icon.X + icon.Width / 2, icon.Y + icon.Height / 2);
+        dc.PushTransform(new MatrixTransform(m));
+        dc.DrawGeometry(ArrowFill, ArrowPen, ArrowShape);
+        dc.Pop();
     }
 
     /// <summary>Edge pieces in view, in their order (lower pieces cover the ones above). Drawn in world tiles.</summary>
@@ -397,6 +479,14 @@ public sealed class BlueprintCanvas : FrameworkElement
     {
         base.OnMouseDown(e);
         Focus();
+        // With something in hand, the left button places it (and keeps placing along a drag).
+        if (e.ChangedButton == MouseButton.Left && _ghost is not null && CaptureMouse())
+        {
+            _placing = true;
+            PlaceRequested?.Invoke(ToWorld(e.GetPosition(this)), true);
+            e.Handled = true;
+            return;
+        }
         // Left drag pans, as in the game's map and remote views; the middle button too.
         // The right button is kept free for deleting (M2), as it mines in the game.
         if (e.ChangedButton is MouseButton.Left or MouseButton.Middle && CaptureMouse())
@@ -411,14 +501,27 @@ public sealed class BlueprintCanvas : FrameworkElement
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        if (!IsMouseCaptured) return;
         Point p = e.GetPosition(this);
+        WorldMouseMove?.Invoke(ToWorld(p));
+        if (_placing)
+        {
+            if (e.LeftButton == MouseButtonState.Pressed) PlaceRequested?.Invoke(ToWorld(p), false);
+            return;
+        }
+        if (!IsMouseCaptured) return;
         SetView(new Point(_dragOrigin.X - (p.X - _dragStart.X) / Scale, _dragOrigin.Y - (p.Y - _dragStart.Y) / Scale), Scale);
     }
 
     protected override void OnMouseUp(MouseButtonEventArgs e)
     {
         base.OnMouseUp(e);
+        if (_placing && e.ChangedButton == MouseButton.Left)
+        {
+            _placing = false;
+            ReleaseMouseCapture();
+            e.Handled = true;
+            return;
+        }
         if (IsMouseCaptured && e.ChangedButton is MouseButton.Left or MouseButton.Middle)
         {
             ReleaseMouseCapture();
@@ -431,6 +534,7 @@ public sealed class BlueprintCanvas : FrameworkElement
     {
         base.OnMouseWheel(e);
         ZoomAt(e.GetPosition(this), Math.Pow(1.2, e.Delta / 120.0));
+        WorldMouseMove?.Invoke(ToWorld(e.GetPosition(this)));
         e.Handled = true;
     }
 

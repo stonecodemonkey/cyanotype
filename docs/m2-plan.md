@@ -126,7 +126,7 @@ And between buildings: **overlap,** footprints from `collision_box` against each
 
 ### Other rules the game follows, kept here
 
-- **Grid:** a building's position is its centre: on a tile's centre along a side of odd length, on a tile edge along a side of even length, after rotation (a 2x3 turned east is 3x2). `build_grid_size` 2 (the cargo landing pad) snaps to even tiles. Rails need their own planner: they can be rotated, deleted, copied and cut, not drawn as track (later).
+- **Grid:** a building's position is its centre: on a tile's centre along a side of odd length, on a tile edge along a side of even length, after rotation (a 2x3 turned east is 3x2). `build_grid_size` 2 (the cargo landing pad) snaps to even tiles. Rails need their own planner: in M2 they can be placed piece by piece, deleted, copied and cut; laying track with curves as the game's rail planner does is M5 (see the proposal).
 - **Directions:** 16 values in the format, 0 north, 4 east, 8 south, 12 west. R turns by the building's own steps (four for most; two for things that only go north and east, as the storage tank; none for things that don't turn).
 - **Mirroring:** F flips left to right, G top to bottom, on the hand. Positions reflect across the hand's centre, directions reflect (east and west swap under F; north and south under G), and buildings that can mirror in 2.0 (crafting machines with fluid connections, such as the chemical plant) toggle their `mirror` field. The exact list comes from the game: checked in game before this step is called done.
 - **Entity numbers:** new buildings take the next free number; deleting leaves a gap and removes the wires to the deleted building. Cut and placed buildings keep the wires among themselves. The game accepts gaps: checked in game as part of this milestone.
@@ -146,18 +146,29 @@ And between buildings: **overlap,** footprints from `collision_box` against each
 
 1. Edits and undo in `Blueprint.Format`, with tests (add, remove, rotate, mirror, each undone back to the same JSON; wires kept and removed as above). Measure the scene rebuild.
 2. The hand: palette, ghost at the cursor, place, rotate (in hand and in place), Q, overlap in red. Auto-save from here on. **Your turn:** place a few buildings, paste the result in the game.
-3. Placement rules: the surface (worked out, and the picker), surface conditions, tiles, tile rules. Checked in game: a platform blueprint with buildings off the foundation, a thruster, an asteroid collector; a planet-only building on a platform.
-4. Delete with the held right button, at each building's mining time.
-5. Copy and cut tools, paste, and strings to and from the game.
-6. Undo and redo through the window.
-7. Mirror (F and G), checked in game building by building for the ones that mirror.
-8. Done check: every sample still round-trips unedited; an edited blueprint (each kind of edit) pastes in the game and builds as drawn.
+3. Belts as the game draws them (brought forward from M3, with the user, 2026-12-19: belts are most of what gets placed, and a bend that doesn't show makes the editor feel broken; other blueprint designers don't show it in hand). See **Belts** below. **Your turn:** lay a belt line with turns in the app and the game, and compare.
+4. Placement rules: the surface (worked out, and the picker), surface conditions, tiles, tile rules. Checked in game: a platform blueprint with buildings off the foundation, a thruster, an asteroid collector; a planet-only building on a platform.
+5. Delete with the held right button, at each building's mining time.
+6. Copy and cut tools, paste, and strings to and from the game.
+7. Undo and redo through the window.
+8. Mirror (F and G), checked in game building by building for the ones that mirror.
+9. Done check: every sample still round-trips unedited; an edited blueprint (each kind of edit) pastes in the game and builds as drawn.
+
+### Belts (step 3)
+
+- **Sprites:** transport belts drawn from their `belt_animation_set` (one still frame, as the game shows a blueprint's belts): straight, the curves, and the start and end pieces where a belt line begins or ends, for each direction and each tier. Undergrounds and splitters keep their icon and arrow until M3, unless they come cheaply with the same sheets.
+- **Bends, worked out as the game does:** a belt curves when a belt (or an underground's exit, or a splitter) feeds into one of its sides and nothing feeds it from behind; fed from both sides, or from behind, it stays straight. The shape is never stored in the blueprint: it is worked out from the neighbours each time the scene is built, so it can't break a round trip.
+- **In hand:** the belt in hand shows the shape it would take where it stands, from the belts around it, before it is placed, as the game shows it; and a placed belt next to it shows the shape it would change to. Placing it is what changes them, nothing else.
+- **Laying a line:** dragging places belts in the hand's direction, as now. Whether the game's drag in 2.x turns a corner by itself when the drag turns is checked in game first, and matched if it does.
+- **Checked against the game:** a capture of a belt test pattern (every curve and end, each tier, fed from the side, from behind, from both sides, undergrounds and splitters feeding in), compared piece by piece as the platform edges were.
 
 ### Built
 
 - **Step 1 (2026-12-19):** `Blueprint.Format/Edits.cs`: `IEdit` with `AddEntities` (fresh numbers, the wires among the added), `RemoveEntities` (and the wires to them, each put back at its old place in its array), `ChangeEntities` (each building's JSON kept before and after, restored key by key), `EditHistory` (undo, redo, and whether there is anything to save), and `Transform.Rotate` and `Transform.Flip` for a group (which buildings turn or mirror is the caller's, from the game data). The model gained `Mirror`, `NextEntityNumber` and `EntityOf`; `direction` and `mirror`, when added back, go after `position` as the game writes them, so four quarter turns give back the same JSON. 7 tests.
 - **Redrawing, measured** on Aquilo Class Mk3a (4,695 buildings, 19,179 tiles), Release: a whole scene takes 43 ms (worst 62 ms), over the 30 ms aimed for; without its tiles, 8.5 ms (worst 20 ms). The tiles (shapes and edges) are the cost, and no M2 edit changes them, so an edit rebuilds the buildings and keeps the scene's tiles: no incremental update needed.
+- **Step 2 (2026-12-19, in test):** the palette (the game's item groups and subgroups, a search box), a building in hand drawn see-through at the cursor and snapped as the game snaps it, its footprint red over another building; left click or drag places, R and Shift+R turn, Q picks up or empties the hand, Escape empties it, Ctrl+Z and Ctrl+Y undo and redo; each change is saved to its file a second later; New blueprint on the library's menu. Buildings still drawn as icons (belts, splitters, rails, inserters) show an arrow for their direction. A tree refresh after a save no longer opens the blueprint afresh (it lost the undo and refitted the view).
+- **Turning, checked in the game (2026-12-19):** a capture built every palette building and turned it with the game's own `rotate`, 124 in all. Once placed, the game is stricter than in hand: rails, signals, train stops, rail ramps and supports, offshore pumps, steam engines and turbines, asteroid collectors and turrets don't turn; a building longer than it is wide (splitters, pumps, combinators, boilers, the flamethrower turret) and underground belts turn only end for end; assembling machines 2 and 3, foundries, biochambers and the like (pipes shown only for fluid recipes) turn only with a recipe, and the crusher not at all. `PlacedTurn` in the game data says which, from the prototypes, and matches all 124. Gun, laser, rocket and tesla turrets have no facing (`supports_direction` is nil), so they don't turn in hand either.
 
 ### Not in M2
 
-Properties (recipes, modules, filters), placing tiles (foundation, concrete: the warning tint shows where foundation is missing, but laying it is later), circuit wires by hand, rail planning, upgrade and deconstruction planners: later milestones, as in the proposal.
+Properties (recipes, modules, filters), placing tiles (foundation, concrete: the warning tint shows where foundation is missing, but laying it is later), circuit wires by hand, rail planning (M5), upgrade and deconstruction planners: later milestones, as in the proposal.

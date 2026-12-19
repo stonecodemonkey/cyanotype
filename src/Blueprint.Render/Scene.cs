@@ -23,6 +23,9 @@ public struct SceneItem
     public IconLayer? QualityIcon;
     /// <summary>The entity's name isn't in the prototypes (a mod that isn't installed).</summary>
     public bool Unknown;
+
+    /// <summary>For a building that turns but is drawn as its icon: its direction (0 to 15) plus one, for an arrow; else 0.</summary>
+    public int Facing;
 }
 
 /// <summary>A layer of merged squares in one colour (a blueprint's tiles).</summary>
@@ -210,56 +213,81 @@ public sealed class Scene
         ctx.PolyLineTo([r.TopRight, r.BottomRight, r.BottomLeft], isStroked: false, isSmoothJoin: false);
     }
 
-    /// <summary>Lays out a blueprint. Without prototypes every entity is unknown.</summary>
-    public static Scene Build(Format.Blueprint blueprint, Prototypes? prototypes)
+    /// <summary>
+    /// Lays out a blueprint for drawing; without prototypes every entity is unknown.
+    /// <paramref name="tiles"/>: the tile shapes of an earlier scene of the same blueprint, when
+    /// an edit left its tiles alone (they are most of the cost: 34 of 43 ms on a 19,000-tile platform).
+    /// </summary>
+    public static Scene Build(Format.Blueprint blueprint, Prototypes? prototypes, IReadOnlyList<TileShape>? tiles = null)
     {
         var entities = blueprint.Entities;
         var items = new SceneItem[entities.Count];
         bool platform = IsPlatform(blueprint, prototypes);
         var circuitWired = CircuitWired(blueprint);
         for (int i = 0; i < items.Length; i++)
-        {
-            var e = entities[i];
-            EntityInfo? info = prototypes?.Find(e.Name);
-            var sprites = platform && info?.PlatformSprites is { } onPlatform ? onPlatform : info?.Sprites;
-            Box box = info?.CollisionBox ?? new Box(-0.5, -0.5, 0.5, 0.5);
-            if (e.IsTurned) box = new Box(box.Top, box.Left, box.Bottom, box.Right); // swap width and height
-
-            // The icon fills most of the entity's footprint in whole tiles (a pipe's box is under a tile).
-            double tilesW = Footprint(box.Width), tilesH = Footprint(box.Height);
-            double iconSize = Math.Min(tilesW, tilesH) * 0.8;
-            double cx = e.X + (box.Left + box.Right) / 2, cy = e.Y + (box.Top + box.Bottom) / 2;
-
-            var item = new SceneItem
-            {
-                PosX = e.X,
-                PosY = e.Y,
-                X = e.X + box.Left,
-                Y = e.Y + box.Top,
-                W = box.Width,
-                H = box.Height,
-                IconX = cx - iconSize / 2,
-                IconY = cy - iconSize / 2,
-                IconSize = iconSize,
-                Style = info is null ? Styles.UnknownStyle : Styles.For(info.Type),
-                Icon = info?.Icon.Count > 0 ? info.Icon[0] : null,
-                Sprites = sprites?[SpriteReader.Direction4(e.Direction)] is { Count: > 0 } layers
-                    ? circuitWired.Contains(e.EntityNumber) && info?.CircuitConnector?[SpriteReader.Direction4(e.Direction)] is { Count: > 0 } connector
-                        ? [.. layers, .. connector]
-                        : layers
-                    : null,
-                QualityIcon = prototypes?.QualityIcon(e.Quality),
-                Unknown = info is null,
-            };
-            var bounds = new Rect(item.X, item.Y, item.W, item.H);
-            bounds.Union(new Rect(item.IconX, item.IconY, iconSize, iconSize));
-            if (item.Sprites is not null)
-                foreach (var layer in item.Sprites) bounds.Union(SpriteRect(e.X, e.Y, layer));
-            item.Bounds = bounds;
-            items[i] = item;
-        }
+            items[i] = Layout(entities[i], prototypes, platform, circuitWired.Contains(entities[i].EntityNumber));
         AddConnections(items, entities, prototypes, platform);
-        return new Scene(items, BuildTiles(blueprint, prototypes), BuildWires(blueprint, items, prototypes));
+        return new Scene(items, tiles ?? BuildTiles(blueprint, prototypes), BuildWires(blueprint, items, prototypes));
+    }
+
+    /// <summary>
+    /// The buildings in hand, laid out where they stand: pictures (or icons) and footprints.
+    /// <paramref name="platform"/>: drawn as on a space platform.
+    /// </summary>
+    public static Ghost GhostOf(IEnumerable<Format.BlueprintEntity> entities, Prototypes? prototypes, bool platform, bool blocked)
+    {
+        var parts = new List<GhostPart>();
+        foreach (var e in entities)
+        {
+            var it = Layout(e, prototypes, platform, wired: false);
+            parts.Add(new GhostPart(it.PosX, it.PosY, it.Sprites, it.Icon, it.IconSize, new Rect(it.X, it.Y, it.W, it.H), it.Facing));
+        }
+        return new Ghost(parts, blocked);
+    }
+
+    /// <summary>Whether a blueprint is drawn as a space platform (it has foundation or a hub).</summary>
+    public static bool OnPlatform(Format.Blueprint blueprint, Prototypes? prototypes) => IsPlatform(blueprint, prototypes);
+
+    private static SceneItem Layout(Format.BlueprintEntity e, Prototypes? prototypes, bool platform, bool wired)
+    {
+        EntityInfo? info = prototypes?.Find(e.Name);
+        var sprites = platform && info?.PlatformSprites is { } onPlatform ? onPlatform : info?.Sprites;
+        Box box = info?.CollisionBox ?? new Box(-0.5, -0.5, 0.5, 0.5);
+        if (e.IsTurned) box = new Box(box.Top, box.Left, box.Bottom, box.Right); // swap width and height
+
+        // The icon fills most of the entity's footprint in whole tiles (a pipe's box is under a tile).
+        double tilesW = Footprint(box.Width), tilesH = Footprint(box.Height);
+        double iconSize = Math.Min(tilesW, tilesH) * 0.8;
+        double cx = e.X + (box.Left + box.Right) / 2, cy = e.Y + (box.Top + box.Bottom) / 2;
+
+        var item = new SceneItem
+        {
+            PosX = e.X,
+            PosY = e.Y,
+            X = e.X + box.Left,
+            Y = e.Y + box.Top,
+            W = box.Width,
+            H = box.Height,
+            IconX = cx - iconSize / 2,
+            IconY = cy - iconSize / 2,
+            IconSize = iconSize,
+            Style = info is null ? Styles.UnknownStyle : Styles.For(info.Type),
+            Icon = info?.Icon.Count > 0 ? info.Icon[0] : null,
+            Sprites = sprites?[SpriteReader.Direction4(e.Direction)] is { Count: > 0 } layers
+                ? wired && info?.CircuitConnector?[SpriteReader.Direction4(e.Direction)] is { Count: > 0 } connector
+                    ? [.. layers, .. connector]
+                    : layers
+                : null,
+            QualityIcon = prototypes?.QualityIcon(e.Quality),
+            Unknown = info is null,
+        };
+        if (item.Sprites is null && info?.Directions > 0) item.Facing = e.Direction + 1;
+        var bounds = new Rect(item.X, item.Y, item.W, item.H);
+        bounds.Union(new Rect(item.IconX, item.IconY, iconSize, iconSize));
+        if (item.Sprites is not null)
+            foreach (var layer in item.Sprites) bounds.Union(SpriteRect(e.X, e.Y, layer));
+        item.Bounds = bounds;
+        return item;
     }
 
     /// <summary>The entity numbers with a red or green wire attached (connectors 1 to 4).</summary>
@@ -455,6 +483,40 @@ public sealed class Scene
             if (tile.Name == "space-platform-foundation") return true;
         foreach (var e in blueprint.Entities)
             if (prototypes?.Find(e.Name)?.Type == "space-platform-hub") return true;
+        return false;
+    }
+
+    /// <summary>The index of the item whose footprint holds <paramref name="world"/> (the smallest, where several do), or -1.</summary>
+    public int ItemAt(Point world)
+    {
+        var near = new List<int>();
+        Query(new Rect(world.X - 0.01, world.Y - 0.01, 0.02, 0.02), near);
+        int best = -1;
+        double bestArea = double.MaxValue;
+        foreach (int i in near)
+        {
+            ref readonly var it = ref Items[i];
+            if (world.X < it.X || world.X > it.X + it.W || world.Y < it.Y || world.Y > it.Y + it.H) continue;
+            if (it.W * it.H < bestArea)
+            {
+                best = i;
+                bestArea = it.W * it.H;
+            }
+        }
+        return best;
+    }
+
+    /// <summary>Whether any item's footprint overlaps <paramref name="box"/> (touching edges don't count).</summary>
+    public bool Overlaps(Rect box)
+    {
+        var near = new List<int>();
+        Query(box, near);
+        foreach (int i in near)
+        {
+            ref readonly var it = ref Items[i];
+            if (box.Left < it.X + it.W - 1e-6 && it.X < box.Right - 1e-6 && box.Top < it.Y + it.H - 1e-6 && it.Y < box.Bottom - 1e-6)
+                return true;
+        }
         return false;
     }
 

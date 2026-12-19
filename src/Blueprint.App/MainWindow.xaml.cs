@@ -31,6 +31,7 @@ public partial class MainWindow : Window
         _options = StartupOptions.Parse(Environment.GetCommandLineArgs().Skip(1).ToArray());
         if (_options.Maximized) WindowState = WindowState.Maximized;
         CommandBindings.Add(new CommandBinding(FitCommand, (_, _) => Canvas.FitToView()));
+        HookEditor();
         Canvas.ViewChanged += (_, _) => UpdateZoomText();
         _statusTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(250), DispatcherPriority.Background,
             (_, _) => UpdateFrameText(), Dispatcher);
@@ -71,6 +72,7 @@ public partial class MainWindow : Window
                 Message($"Game data: {_prototypes.Placeable.Count} placeable entities, read in {watch.ElapsedMilliseconds} ms"
                         + (_install is null ? "; no install, so no icons" : ""));
                 GenerateButton.IsEnabled = true;
+                BuildPalette();
                 ResolveIcons();
             }
             catch (Exception e) when (e is IOException or System.Text.Json.JsonException or UnauthorizedAccessException)
@@ -229,6 +231,12 @@ public partial class MainWindow : Window
         Canvas.Scene = scene;
         Canvas.UpdateLayout();
         Canvas.FitToView();
+        ShowCounts(blueprint, scene);
+        StartEditing(blueprint);
+    }
+
+    private void ShowCounts(Format.Blueprint blueprint, Scene scene)
+    {
         int unknown = _prototypes is null ? 0 : scene.UnknownCount;
         EntitiesText.Text = $"{scene.Items.Length:N0} entities" + (unknown > 0 ? $" ({unknown:N0} unknown)" : "")
                             + (blueprint.Label is { } label ? $" · {label}" : "");
