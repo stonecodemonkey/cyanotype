@@ -4,7 +4,7 @@ A visual Factorio blueprint designer that runs outside the game: open a blueprin
 
 ## Start here
 
-- **Status (2026-12-19):** M0 and M1 committed (`3be2137`). **M2 in progress** on branch `m0-speed-spike`: the library (`4583dba`, then the tree, uncommitted); 49 tests pass. See [docs/m2-plan.md](docs/m2-plan.md); M1's open items are in [docs/m1-results.md](docs/m1-results.md).
+- **Status (2026-12-19):** M0 and M1 committed (`3be2137`). **M2 in progress** on branch `m0-speed-spike`: the library and its tree, and the library export tool (`b506dea`); 49 tests pass. See [docs/m2-plan.md](docs/m2-plan.md); M1's open items are in [docs/m1-results.md](docs/m1-results.md).
 - **Next step:** the user tries the library tree on `C:\My\factorio\blueprints` (the whole library, 48 items, exported with tools/library-export); then empty slots and Make selected, then the editor. The Starships ships still need comparing with the game (M1).
 - **Decided:** M2 starts with the library: files and folders under `C:\My\factorio\blueprints` (books are folders that keep the game's slots in a `book.json`, blueprints `.txt` strings, plain folders sorted as Explorer does, auto-save, a JSON view); see [docs/m2-plan.md](docs/m2-plan.md). C# and WPF on .NET 10; name Blueprint Designer; mods' buildings supported through the user's dump; Windows only; email Wube (factorio@factorio.com) only once there's something to show.
 - **Background:** this came out of work in `C:\My\factorio\mods` (the user's Factorio mods: Ratio combinator, Railnet Health, Factory Stats). The designer is a separate product and shares nothing with them except the dump and `blueprint.py` in `mods\_shared`.
