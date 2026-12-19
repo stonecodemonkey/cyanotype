@@ -46,6 +46,8 @@ public sealed record TileVariants(string File, int Count, int Size, double Scale
 /// <param name="FlippedCircuitConnector">Its circuit connector when mirrored (<c>circuit_connector_flipped</c>); else null.</param>
 /// <param name="Ports">Its fluid connections, with the pipe ends drawn at them; null for none.</param>
 /// <param name="PortsNeedFluidRecipe">Its fluid connections are there only with a recipe that takes or makes a fluid (<c>fluid_boxes_off_when_no_fluid_recipe</c>).</param>
+/// <param name="Pipe">A pipe's pictures, one per shape (pipes and infinity pipes); else null.</param>
+/// <param name="UndergroundReach">A pipe to ground's reach to its other end, in tiles (<see cref="FluidPort.UndergroundReach"/>); else 0.</param>
 public sealed record EntityInfo(string Name, string Type, Box CollisionBox, IReadOnlyList<IconLayer> Icon, bool Placeable,
     IReadOnlyList<SpriteLayer>[]? Sprites = null, IReadOnlyList<SpriteLayer>[]? PlatformSprites = null,
     ConnectionSet? Connections = null, ConnectionSet? PlatformConnections = null,
@@ -55,7 +57,7 @@ public sealed record EntityInfo(string Name, string Type, Box CollisionBox, IRea
     double? MiningTime = null, PoleInfo? Pole = null, Box? SelectionBox = null, bool Electric = false,
     bool Mirrors = false, bool Flips = true, IReadOnlyList<SpriteLayer>[]? FlippedSprites = null,
     IReadOnlyList<SpriteLayer>[]? FlippedCircuitConnector = null,
-    IReadOnlyList<FluidPort>? Ports = null, bool PortsNeedFluidRecipe = false)
+    IReadOnlyList<FluidPort>? Ports = null, bool PortsNeedFluidRecipe = false, PipeArt? Pipe = null, int UndergroundReach = 0)
 {
     /// <summary>
     /// The grid a blueprint holding it moves by, in tiles: 2 for rails (their pieces sit on a
@@ -158,27 +160,41 @@ public sealed class Prototypes
             ? m.TryGetProperty("mining_time", out var t) && t.ValueKind == JsonValueKind.Number ? Math.Max(0, t.GetDouble()) : 0
             : null;
 
-    private Dictionary<string, (int In, int Out)> _fluidRecipes = new(StringComparer.Ordinal);
+    private Dictionary<string, RecipeFluids> _fluidRecipes = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _recipes = new(StringComparer.Ordinal);
 
-    /// <summary>
-    /// How many fluids a recipe takes and makes, (0, 0) for none or an unknown recipe: a machine whose
-    /// connections need a fluid recipe shows that many of its input and output connections.
-    /// </summary>
-    public (int In, int Out) FluidsOf(string? recipe) =>
-        recipe is not null && _fluidRecipes.TryGetValue(recipe, out var n) ? n : (0, 0);
+    /// <summary>The fluids a recipe takes and makes; null for no recipe, or one the game data doesn't know.</summary>
+    public RecipeFluids? FluidsOf(string? recipe) =>
+        recipe is null ? null : _fluidRecipes.TryGetValue(recipe, out var n) ? n : _recipes.Contains(recipe) ? NoFluids : null;
 
-    private static Dictionary<string, (int, int)> ReadFluidRecipes(JsonElement raw)
+    private static readonly RecipeFluids NoFluids = new(0, 0, new HashSet<int>(), new HashSet<int>());
+
+    private static Dictionary<string, RecipeFluids> ReadFluidRecipes(JsonElement raw, HashSet<string> names)
     {
-        var result = new Dictionary<string, (int, int)>(StringComparer.Ordinal);
+        var result = new Dictionary<string, RecipeFluids>(StringComparer.Ordinal);
         if (!raw.TryGetProperty("recipe", out var recipes) || recipes.ValueKind != JsonValueKind.Object) return result;
-        static int Fluids(JsonElement r, string key) =>
-            r.TryGetProperty(key, out var list) && list.ValueKind == JsonValueKind.Array
-                ? list.EnumerateArray().Count(i => i.ValueKind == JsonValueKind.Object && i.TryGetProperty("type", out var t)
-                    && t.ValueKind == JsonValueKind.String && t.GetString() == "fluid")
-                : 0;
+        static (int Count, HashSet<int> Boxes) Fluids(JsonElement r, string key)
+        {
+            int count = 0;
+            var boxes = new HashSet<int>();
+            if (r.TryGetProperty(key, out var list) && list.ValueKind == JsonValueKind.Array)
+                foreach (var i in list.EnumerateArray())
+                    if (i.ValueKind == JsonValueKind.Object && i.TryGetProperty("type", out var t)
+                        && t.ValueKind == JsonValueKind.String && t.GetString() == "fluid")
+                    {
+                        count++;
+                        if (i.TryGetProperty("fluidbox_index", out var index) && index.ValueKind == JsonValueKind.Number) boxes.Add(index.GetInt32());
+                    }
+            return (count, boxes);
+        }
         foreach (var r in recipes.EnumerateObject())
-            if (r.Value.ValueKind == JsonValueKind.Object && (Fluids(r.Value, "ingredients"), Fluids(r.Value, "results")) is var n && n != (0, 0))
-                result[r.Name] = n;
+        {
+            names.Add(r.Name);
+            if (r.Value.ValueKind != JsonValueKind.Object) continue;
+            var (inputs, inBoxes) = Fluids(r.Value, "ingredients");
+            var (outputs, outBoxes) = Fluids(r.Value, "results");
+            if (inputs + outputs > 0) result[r.Name] = new RecipeFluids(inputs, outputs, inBoxes, outBoxes);
+        }
         return result;
     }
 
@@ -355,7 +371,9 @@ public sealed class Prototypes
                     placeable ? EntityGraphics.ReadFlipped(type.Name, p) : null,
                     placeable ? EntityGraphics.ReadCircuitConnector(p, "circuit_connector_flipped") : null,
                     placeable ? FluidPort.Read(type.Name, p) : null,
-                    p.TryGetProperty("fluid_boxes_off_when_no_fluid_recipe", out var off) && off.ValueKind == JsonValueKind.True));
+                    p.TryGetProperty("fluid_boxes_off_when_no_fluid_recipe", out var off) && off.ValueKind == JsonValueKind.True,
+                    placeable && type.Name is "pipe" or "infinity-pipe" ? PipeArt.Read(p) : null,
+                    placeable && type.Name == "pipe-to-ground" ? FluidPort.UndergroundReach(p) : 0));
             }
         }
         var tileColors = new Dictionary<string, (byte, byte, byte)>(StringComparer.Ordinal);
@@ -383,7 +401,7 @@ public sealed class Prototypes
         result.Starter = ReadStarter(raw, entities);
         result.MiningSpeed = ReadMiningSpeed(raw);
         result.CursorBoxes = ReadCursorBoxes(raw);
-        result._fluidRecipes = ReadFluidRecipes(raw);
+        result._fluidRecipes = ReadFluidRecipes(raw, result._recipes);
         if (tiles.ValueKind == JsonValueKind.Object)
             foreach (var tile in tiles.EnumerateObject())
                 if (ReadTileArt(tile.Value) is { } art) result._tileArt[tile.Name] = art;

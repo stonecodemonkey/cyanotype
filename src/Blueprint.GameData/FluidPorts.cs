@@ -15,10 +15,36 @@ namespace Blueprint.GameData;
 /// <param name="AlwaysCovers">The pipe end is drawn even when something joins it (<c>always_draw_covers</c>).</param>
 /// <param name="Flow">Its fluid box's <c>production_type</c>: 'i' input, 'o' output, else ' '.</param>
 /// <param name="Rank">Which input (or output) box of the building it belongs to, from 0, in the prototype's order.</param>
+/// <param name="Categories">Its <c>connection_category</c>: it joins only a connection sharing one (fusion plasma
+/// doesn't join a pipe); null for the game's default, "default".</param>
 public sealed record FluidPort(double X, double Y, int Direction, IReadOnlyList<(double X, double Y)>? Positions,
     IReadOnlyList<SpriteLayer>[]? Covers, IReadOnlyList<SpriteLayer>[]? Picture, IReadOnlyList<SpriteLayer>[]? MirroredPicture,
-    bool AlwaysCovers, char Flow = ' ', int Rank = 0)
+    bool AlwaysCovers, char Flow = ' ', int Rank = 0, IReadOnlyList<string>? Categories = null)
 {
+    private static readonly string[] Default = ["default"];
+
+    /// <summary>The categories it joins by (the game's default when the prototype names none).</summary>
+    public IReadOnlyList<string> JoinsBy => Categories ?? Default;
+
+    /// <summary>
+    /// Whether the connection is open, so a pipe beside it joins it, for a crafting machine's recipe
+    /// (checked in the game, 2026-12-19). With no recipe, every connection is open, unless the machine
+    /// has none without a fluid recipe (<paramref name="needsFluidRecipe"/>: assemblers, the foundry, ...).
+    /// With a recipe, each kind (inputs, outputs) opens if the recipe has a fluid of that kind: those
+    /// boxes its fluids name (<c>fluidbox_index</c>, from 1 among boxes of the kind: basic oil processing
+    /// takes crude oil into the refinery's second input), or else every box of the kind (plastic opens
+    /// both of a chemical plant's inputs and neither output). A connection that is neither input nor
+    /// output is always open, or for such a machine only with a fluid recipe.
+    /// </summary>
+    /// <param name="recipe">The recipe's fluids; null with no recipe (or one the game data doesn't know).</param>
+    public bool Opens(bool needsFluidRecipe, RecipeFluids? recipe)
+    {
+        if (recipe is null) return !needsFluidRecipe;
+        if (Flow == 'i') return recipe.InputBoxes.Count > 0 ? recipe.InputBoxes.Contains(Rank + 1) : recipe.Inputs > 0;
+        if (Flow == 'o') return recipe.OutputBoxes.Count > 0 ? recipe.OutputBoxes.Contains(Rank + 1) : recipe.Outputs > 0;
+        return !needsFluidRecipe || recipe.Inputs + recipe.Outputs > 0;
+    }
+
     /// <summary>
     /// Where the connection is for a building at its own direction (16-way) and mirror: the tile's
     /// centre from the building's centre, and the way it points (0 to 3: north, east, south, west).
@@ -93,10 +119,35 @@ public sealed record FluidPort(double X, double Y, int Direction, IReadOnlyList<
                 }
                 else if (c.TryGetProperty("position", out var p)) (x, y) = Vector(p);
                 else continue;
-                ports.Add(new FluidPort(x, y, direction, positions, covers, picture, mirrored, always, flow, rank));
+                ports.Add(new FluidPort(x, y, direction, positions, covers, picture, mirrored, always, flow, rank, CategoriesOf(c)));
             }
         }
         return ports.Count > 0 ? ports : null;
+    }
+
+    /// <summary>
+    /// How far apart a pipe to ground and its other end may be, in tiles (<c>max_underground_distance</c>
+    /// on its underground connection: 10 for the pipe to ground); 0 for a building without one.
+    /// </summary>
+    public static int UndergroundReach(JsonElement prototype)
+    {
+        if (!prototype.TryGetProperty("fluid_box", out var box) || box.ValueKind != JsonValueKind.Object
+            || !box.TryGetProperty("pipe_connections", out var connections) || connections.ValueKind != JsonValueKind.Array) return 0;
+        int reach = 0;
+        foreach (var c in connections.EnumerateArray())
+            if (c.ValueKind == JsonValueKind.Object && c.TryGetProperty("connection_type", out var kind) && kind.ValueKind == JsonValueKind.String
+                && kind.GetString() == "underground" && c.TryGetProperty("max_underground_distance", out var d) && d.ValueKind == JsonValueKind.Number)
+                reach = Math.Max(reach, d.GetInt32());
+        return reach;
+    }
+
+    private static IReadOnlyList<string>? CategoriesOf(JsonElement connection)
+    {
+        if (!connection.TryGetProperty("connection_category", out var c)) return null;
+        if (c.ValueKind == JsonValueKind.String) return [c.GetString()!];
+        if (c.ValueKind != JsonValueKind.Array) return null;
+        var list = c.EnumerateArray().Where(v => v.ValueKind == JsonValueKind.String).Select(v => v.GetString()!).ToList();
+        return list.Count > 0 ? list : null;
     }
 
     private static (double, double) Vector(JsonElement v)
@@ -122,3 +173,9 @@ public sealed record FluidPort(double X, double Y, int Direction, IReadOnlyList<
         return any ? result : null;
     }
 }
+
+/// <summary>
+/// The fluids a recipe takes and makes: how many of each, and the boxes they name
+/// (<c>fluidbox_index</c>, from 1 among a machine's inputs or outputs); empty when they name none.
+/// </summary>
+public sealed record RecipeFluids(int Inputs, int Outputs, IReadOnlySet<int> InputBoxes, IReadOnlySet<int> OutputBoxes);

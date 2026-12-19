@@ -48,17 +48,67 @@ public sealed class FluidPortTests
         Assert.AreEqual("1,1:E", Placed(pumpjack, 4));
     }
 
-    [TestMethod]
-    public void MachinesShowOnlyTheConnectionsTheirRecipeUses()
+    /// <summary>Which of a machine's connections a recipe opens, as "i1 i2 o1": inputs and outputs from 1, in the prototype's order.</summary>
+    private static string Open(string machine, string? recipe)
     {
         var p = Load();
-        var assembler = p.Find("assembling-machine-2")!;
-        Assert.IsTrue(assembler.PortsNeedFluidRecipe);
-        Assert.AreEqual("i0 o0", string.Join(" ", assembler.Ports!.Select(x => $"{x.Flow}{x.Rank}")));
-        Assert.AreEqual((1, 0), p.FluidsOf("electric-engine-unit"), "lubricant in, nothing out: the game hides the output");
-        Assert.AreEqual((0, 0), p.FluidsOf("iron-gear-wheel"));
-        Assert.AreEqual((2, 1), p.FluidsOf("electrolyte"));
-        Assert.IsFalse(p.Find("chemical-plant")!.PortsNeedFluidRecipe, "a chemical plant shows all of them always");
+        var info = p.Find(machine)!;
+        var fluids = p.FluidsOf(recipe);
+        return string.Join(" ", info.Ports!.Where(x => x.Opens(info.PortsNeedFluidRecipe, fluids)).Select(x => $"{x.Flow}{x.Rank + 1}"));
+    }
+
+    /// <summary>
+    /// Checked in the game (2026-12-19): each machine built with a recipe and a pipe on every connection,
+    /// and the pipes each joined read back (<c>fluidbox_neighbours</c>).
+    /// </summary>
+    [TestMethod]
+    [DataRow("chemical-plant", null, "i1 i2 o1 o2", "no recipe: all open")]
+    [DataRow("chemical-plant", "plastic-bar", "i1 i2", "one fluid in opens both inputs; no fluid out, no outputs")]
+    [DataRow("chemical-plant", "sulfur", "i1 i2", "")]
+    [DataRow("chemical-plant", "lubricant", "i1 i2 o1 o2", "")]
+    [DataRow("oil-refinery", "basic-oil-processing", "i2 o3", "crude oil names the second input, gas the third output")]
+    [DataRow("oil-refinery", "advanced-oil-processing", "i1 i2 o1 o2 o3", "")]
+    [DataRow("oil-refinery", "simple-coal-liquefaction", "i1 i2 o1", "acid names no box: both inputs; heavy oil names the first output")]
+    [DataRow("foundry", "casting-iron", "i1 i2", "")]
+    [DataRow("cryogenic-plant", "fluoroketone", "i1 i2 i3 o1 o2 o3", "")]
+    [DataRow("cryogenic-plant", "fluoroketone-cooling", "i1 i2 i3 o1 o2 o3", "")]
+    [DataRow("assembling-machine-3", "electric-engine-unit", "i1", "")]
+    [DataRow("assembling-machine-2", null, "", "none without a fluid recipe")]
+    [DataRow("assembling-machine-2", "iron-gear-wheel", "", "")]
+    public void ARecipeOpensTheConnectionsTheGameJoins(string machine, string? recipe, string open, string why)
+    {
+        Assert.AreEqual(open, Open(machine, recipe), why);
+    }
+
+    [TestMethod]
+    public void RecipesNameTheirFluidBoxes()
+    {
+        var p = Load();
+        var basic = p.FluidsOf("basic-oil-processing")!;
+        Assert.AreEqual((1, 1), (basic.Inputs, basic.Outputs));
+        CollectionAssert.AreEquivalent(new[] { 2 }, basic.InputBoxes.ToArray());
+        CollectionAssert.AreEquivalent(new[] { 3 }, basic.OutputBoxes.ToArray());
+        Assert.AreEqual((0, 0), (p.FluidsOf("iron-gear-wheel")!.Inputs, p.FluidsOf("iron-gear-wheel")!.Outputs), "a known recipe with no fluids");
+        Assert.IsNull(p.FluidsOf("no-such-recipe"), "unknown: as no recipe");
+        Assert.IsNull(p.FluidsOf(null));
+        Assert.IsTrue(p.Find("assembling-machine-2")!.PortsNeedFluidRecipe);
+        Assert.IsFalse(p.Find("chemical-plant")!.PortsNeedFluidRecipe, "a chemical plant draws all its pipe ends always");
+    }
+
+    [TestMethod]
+    public void APipeToGroundReachesTenTiles()
+    {
+        Assert.AreEqual(10, Load().Find("pipe-to-ground")!.UndergroundReach);
+        Assert.AreEqual(0, Load().Find("pipe")!.UndergroundReach);
+    }
+
+    [TestMethod]
+    public void FusionPlasmaJoinsOnlyItsOwnKind()
+    {
+        var p = Load();
+        Assert.IsTrue(p.Find("pipe")!.Ports!.All(x => x.JoinsBy.SequenceEqual(["default"])));
+        Assert.IsTrue(p.Find("fusion-reactor")!.Ports!.Any(x => !x.JoinsBy.Contains("default")), "the reactor's plasma");
+        Assert.IsTrue(p.Find("infinity-pipe")!.Ports!.All(x => x.JoinsBy.Contains("default") && x.JoinsBy.Contains("fusion-reactor")));
     }
 
     [TestMethod]

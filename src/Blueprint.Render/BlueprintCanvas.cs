@@ -582,7 +582,17 @@ public sealed class BlueprintCanvas : FrameworkElement
             foreach (var mark in ghost.Marks ?? []) dc.DrawRectangle(BlockedBrush, null, mark);
             return;
         }
-        // Placed buildings as they would become, whole; then the hand, see-through.
+        // Placed buildings as they would become, whole, shadows first as the scene draws them; then the hand, see-through.
+        if (sprites)
+        {
+            dc.PushOpacity(ShadowOpacity);
+            foreach (var part in ghost.Parts)
+                if (part.Solid && part.Sprites is { } changed)
+                    foreach (var layer in changed)
+                        if (layer.Shadow && _sprites!.Get(layer) is { } image)
+                            dc.DrawImage(image, Scene.SpriteRect(part.X, part.Y, layer));
+            dc.Pop();
+        }
         foreach (var part in ghost.Parts)
             if (part.Solid && sprites && part.Sprites is { } changed)
                 foreach (var layer in changed.OrderBy(l => l.Layer))

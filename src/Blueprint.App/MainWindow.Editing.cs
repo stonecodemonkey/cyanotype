@@ -212,9 +212,50 @@ public partial class MainWindow
         double left = Math.Round((world.X - w / 2) / grid) * grid, top = Math.Round((world.Y - h / 2) / grid) * grid;
         entity.X = left + w / 2 - (box.Left + box.Right) / 2;
         entity.Y = top + h / 2 - (box.Top + box.Bottom) / 2;
+        Pair(entity, info);
+        return entity;
+    }
+
+    /// <summary>
+    /// An underground in hand pairs where it stands, as the game decides when it is placed: an
+    /// underground belt becomes the exit of an entrance behind it (its <c>type</c>); a pipe to ground
+    /// turns end for end to meet one (see <see cref="PairsWithPipeToGround"/>). Starts from the hand's direction.
+    /// </summary>
+    private void Pair(BlueprintEntity entity, EntityInfo info)
+    {
         if (info.Underground is { } underground)
             entity.Json["type"] = PairsWithEntrance(entity, underground) is null ? "input" : "output";
-        return entity;
+        else if (info.UndergroundReach > 0)
+        {
+            entity.Direction = _handDirection;
+            if (PairsWithPipeToGround(entity, info.UndergroundReach)) entity.Direction = (_handDirection + 8) % 16;
+        }
+    }
+
+    /// <summary>
+    /// Whether a pipe to ground in hand meets another as its other end, as the game turns it to: the
+    /// nearest pipe to ground of the same kind on the line its open end faces, within reach, facing
+    /// the same way as the hand (so its underground side points back at this one). This one then turns
+    /// end for end to meet it. A nearest one facing the other way is already an other end: this one
+    /// starts a new pair, as it is. (A pair is two facing apart: in the game's capture, a vertical
+    /// pair is north on top and south below.)
+    /// </summary>
+    private bool PairsWithPipeToGround(BlueprintEntity entity, int reach)
+    {
+        if (_history is null || Canvas.Scene is not { } scene) return false;
+        int way = SpriteReader.Direction4(entity.Direction);
+        var (sx, sy) = Steps[way];
+        for (int k = 1; k <= reach; k++)
+        {
+            int i = scene.ItemAt(new Point(entity.X + sx * k, entity.Y + sy * k));
+            if (i < 0 || i >= _history.Blueprint.Entities.Count) continue;
+            var other = _history.Blueprint.Entities[i];
+            if (other.Name != entity.Name || Math.Abs(other.X - entity.X - sx * k) > 0.01 || Math.Abs(other.Y - entity.Y - sy * k) > 0.01) continue;
+            int otherWay = SpriteReader.Direction4(other.Direction);
+            if (otherWay == way) return true;
+            if (otherWay == (way + 2) % 4) return false;
+        }
+        return false;
     }
 
     private static readonly (int X, int Y)[] Steps = [(0, -1), (1, 0), (0, 1), (-1, 0)];
@@ -336,6 +377,7 @@ public partial class MainWindow
             _dragFrom = new Point(entity.X, entity.Y);
             _dragAxis = 0;
             _dragReach = 0;
+            _dragPairFrom = 0;
             if (info.Pole is { } held) StartPoleDrag(world, new Point(entity.X, entity.Y), held.Reach);
             var check = CheckPlacement(info, entity);
             if (check.Verdict == Verdict.Refused || check.Missing is not null && !ForceBuild)
@@ -361,13 +403,23 @@ public partial class MainWindow
         int reach = (int)Math.Round((_dragAxis == 1 ? dx : dy) / step);
         if (reach == _dragReach) return;
         int by = reach > _dragReach ? 1 : -1;
+        // Undergrounds go in pairs at full reach: the exit as far from its entrance as the pair can span,
+        // the next entrance on the spot after it; nothing between.
+        int span = info.Underground?.MaxDistance ?? info.UndergroundReach;
         for (int j = _dragReach + by; j != reach + by; j += by)
         {
+            if (span > 0)
+            {
+                int apart = Math.Abs(j - _dragPairFrom);
+                if (apart < span || apart > span + 1) continue;
+                if (apart == span + 1) _dragPairFrom = j;
+            }
             var at = new BlueprintEntity((JsonObject)entity.Json.DeepClone())
             {
                 X = _dragAxis == 1 ? _dragFrom.X + j * step : _dragFrom.X,
                 Y = _dragAxis == 2 ? _dragFrom.Y + j * step : _dragFrom.Y,
             };
+            Pair(at, info); // where it stands, among those the drag has placed so far
             var check = CheckPlacement(info, at);
             if (check.Verdict != Verdict.Refused && (check.Missing is null || ForceBuild)) // what can't go is skipped quietly
                 Build(at, check);
@@ -410,6 +462,7 @@ public partial class MainWindow
     private Point _dragFrom;    // where the drag's first building stands
     private int _dragAxis;      // 0 until the drag moves; then 1 along a row, 2 down a column
     private int _dragReach;     // how many buildings along the line the drag has reached (minus: the other way)
+    private int _dragPairFrom;  // undergrounds: the spot along the line of the last entrance the drag placed
 
     // ---- Keys ----
 

@@ -18,7 +18,7 @@ public static class EntityGraphics
     public static readonly IReadOnlySet<string> SpecialTypes = new HashSet<string>(StringComparer.Ordinal)
     {
         "transport-belt", "underground-belt", "splitter", "lane-splitter", "loader", "loader-1x1", "linked-belt",
-        "pipe", "pipe-to-ground", "infinity-pipe", "heat-pipe", "wall", "gate", "inserter",
+        "pipe", "infinity-pipe", "heat-pipe", "wall", "gate", "inserter",
         "straight-rail", "curved-rail-a", "curved-rail-b", "half-diagonal-rail", "rail-ramp", "rail-support",
         "elevated-straight-rail", "elevated-curved-rail-a", "elevated-curved-rail-b", "elevated-half-diagonal-rail",
         "legacy-straight-rail", "legacy-curved-rail", "rail-signal", "rail-chain-signal",
@@ -74,6 +74,7 @@ public static class EntityGraphics
         Add(["chargable_graphics.picture"], "accumulator", "lightning-attractor");
         Add(["lower_layer_picture", "picture"], "reactor");
         Add(["pictures.picture"], "storage-tank");
+        Add(["pictures"], "pipe-to-ground");
         Add(["animations"], "pump", "valve");
         Add(["graphics_set.base_pictures", "graphics_set.animation"], "offshore-pump");
         Add(["sprites"], "arithmetic-combinator", "decider-combinator", "selector-combinator", "constant-combinator", "display-panel");
