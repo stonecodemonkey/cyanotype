@@ -78,6 +78,26 @@ public static class BeltShapes
         return pieces;
     }
 
+    /// <summary>
+    /// The pieces of an underground at (x, y) going <paramref name="way"/>: the belt on its tile,
+    /// as a belt in the line (an entrance starts the line when nothing feeds it, an exit ends it
+    /// when nothing takes its items in), and its housing over it.
+    /// </summary>
+    public static List<SpriteLayer> UndergroundPieces(UndergroundArt art, Func<int, int, Conveyor?> at, int x, int y, int way, bool exit)
+    {
+        var pieces = new List<SpriteLayer> { art.Belt.Layer(Straight[way]) };
+        var back = Step[(way + 2) % 4];
+        var ahead = Step[way];
+        if (!exit && !Feeds(at, x + back.X, y + back.Y, way)) pieces.Add(art.Belt.Layer(Starting[way], back.X, back.Y));
+        if (exit && !TakesIn(at, x + ahead.X, y + ahead.Y, way)) pieces.Add(art.Belt.Layer(Ending[way], ahead.X, ahead.Y));
+        // Going east or west with a belt loading on from the south: that belt passes in front of the housing.
+        bool sideLoaded = way is 1 or 3 && Feeds(at, x, y + 1, 0);
+        pieces.AddRange(exit
+            ? (sideLoaded ? art.OutSideLoaded : art.Out)[(way + 2) % 4]
+            : (sideLoaded ? art.InSideLoaded : art.In)[way]);
+        return pieces;
+    }
+
     /// <summary>Whether the building on (x, y) takes in what comes to it going <paramref name="way"/>: from behind, or as the one side a belt curves in from.</summary>
     private static bool TakesIn(Func<int, int, Conveyor?> at, int x, int y, int way)
     {

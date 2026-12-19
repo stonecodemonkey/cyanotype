@@ -140,7 +140,11 @@ public partial class MainWindow : Window
         var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(
             (int)(Canvas.ActualWidth * dpi.DpiScaleX), (int)(Canvas.ActualHeight * dpi.DpiScaleY),
             dpi.PixelsPerInchX, dpi.PixelsPerInchY, System.Windows.Media.PixelFormats.Pbgra32);
-        bitmap.Render(Canvas);
+        // Through a brush: rendering the canvas itself would keep its place in the window (offset by the library panel).
+        var visual = new System.Windows.Media.DrawingVisual();
+        using (var context = visual.RenderOpen())
+            context.DrawRectangle(new System.Windows.Media.VisualBrush(Canvas), null, new Rect(0, 0, Canvas.ActualWidth, Canvas.ActualHeight));
+        bitmap.Render(visual);
         var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
         encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
         using (var stream = File.Create(path)) encoder.Save(stream);

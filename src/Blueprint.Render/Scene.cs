@@ -239,6 +239,10 @@ public sealed class Scene
     private static Func<int, int, Conveyor?> Lookup(IReadOnlyDictionary<(int X, int Y), Conveyor> conveyors) =>
         (x, y) => conveyors.TryGetValue((x, y), out var c) ? c : null;
 
+    /// <summary>Whether an underground is an exit (the game writes "type": "output"; an entrance "input").</summary>
+    public static bool IsExit(Format.BlueprintEntity e) =>
+        e.Json["type"] is System.Text.Json.Nodes.JsonValue t && t.TryGetValue(out string? s) && s == "output";
+
     /// <summary>Notes a belt, underground or splitter on each tile it covers.</summary>
     private static void AddConveyor(Dictionary<(int X, int Y), Conveyor> into, int index, Format.BlueprintEntity e, Prototypes? prototypes)
     {
@@ -247,10 +251,7 @@ public sealed class Scene
         switch (info.Type)
         {
             case "transport-belt": kind = ConveyorKind.Belt; break;
-            case "underground-belt":
-                kind = e.Json["type"] is System.Text.Json.Nodes.JsonValue t && t.TryGetValue(out string? s) && s == "output"
-                    ? ConveyorKind.UndergroundOut : ConveyorKind.UndergroundIn;
-                break;
+            case "underground-belt": kind = IsExit(e) ? ConveyorKind.UndergroundOut : ConveyorKind.UndergroundIn; break;
             case "splitter" or "lane-splitter": kind = ConveyorKind.Splitter; break;
             default: return;
         }
@@ -351,6 +352,9 @@ public sealed class Scene
         };
         if (info?.Belt is { } belt)
             item.Sprites = BeltShapes.Pieces(belt, conveyors ?? ((_, _) => null), (int)Math.Floor(e.X), (int)Math.Floor(e.Y), BeltShapes.Way(e.Direction));
+        else if (info?.Underground is { } underground)
+            item.Sprites = BeltShapes.UndergroundPieces(underground, conveyors ?? ((_, _) => null), (int)Math.Floor(e.X), (int)Math.Floor(e.Y),
+                BeltShapes.Way(e.Direction), exit: IsExit(e));
         if (item.Sprites is null && info?.Directions > 0) item.Facing = e.Direction + 1;
         var bounds = new Rect(item.X, item.Y, item.W, item.H);
         bounds.Union(new Rect(item.IconX, item.IconY, iconSize, iconSize));

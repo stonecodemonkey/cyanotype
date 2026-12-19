@@ -64,3 +64,37 @@ public sealed class BeltArt
         return new BeltArt(first, rows);
     }
 }
+
+/// <summary>
+/// An underground belt's pictures: the belt on its tile (from its own belt sheet) and its
+/// housing by direction, checked against the game (2026-12-19). An entrance takes the
+/// <c>direction_in</c> picture for its own way; an exit the <c>direction_out</c> picture for the
+/// opposite way. The side-loading pictures are for one going east or west with a belt loading
+/// onto it from the south, which passes in front of the housing.
+/// </summary>
+/// <param name="MaxDistance">How far apart an entrance and its exit may be, in tiles (5 for the first tier).</param>
+public sealed record UndergroundArt(BeltArt Belt, IReadOnlyList<SpriteLayer>[] In, IReadOnlyList<SpriteLayer>[] Out,
+    IReadOnlyList<SpriteLayer>[] InSideLoaded, IReadOnlyList<SpriteLayer>[] OutSideLoaded, int MaxDistance)
+{
+    public static UndergroundArt? Read(JsonElement prototype)
+    {
+        if (BeltArt.Read(prototype) is not { } belt) return null;
+        if (!prototype.TryGetProperty("structure", out var structure) || structure.ValueKind != JsonValueKind.Object) return null;
+        IReadOnlyList<SpriteLayer>[]? Ways(string key)
+        {
+            if (!structure.TryGetProperty(key, out var picture) || picture.ValueKind != JsonValueKind.Object) return null;
+            var ways = new IReadOnlyList<SpriteLayer>[4];
+            for (int way = 0; way < 4; way++)
+            {
+                var layers = new List<SpriteLayer>();
+                SpriteReader.Read(picture, way, layers);
+                ways[way] = layers;
+            }
+            return ways;
+        }
+        if (Ways("direction_in") is not { } input || Ways("direction_out") is not { } output) return null;
+        int reach = prototype.TryGetProperty("max_distance", out var d) && d.ValueKind == JsonValueKind.Number ? d.GetInt32() : 5;
+        return new UndergroundArt(belt, input, output, Ways("direction_in_side_loading") ?? input,
+            Ways("direction_out_side_loading") ?? output, reach);
+    }
+}

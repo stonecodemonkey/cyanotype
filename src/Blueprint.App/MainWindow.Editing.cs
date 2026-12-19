@@ -163,7 +163,44 @@ public partial class MainWindow
         double left = Math.Round((world.X - w / 2) / grid) * grid, top = Math.Round((world.Y - h / 2) / grid) * grid;
         entity.X = left + w / 2 - (box.Left + box.Right) / 2;
         entity.Y = top + h / 2 - (box.Top + box.Bottom) / 2;
+        if (info.Underground is { } underground)
+            entity.Json["type"] = PairsWithEntrance(entity, underground) is null ? "input" : "output";
         return entity;
+    }
+
+    private static readonly (int X, int Y)[] Steps = [(0, -1), (1, 0), (0, 1), (-1, 0)];
+
+    /// <summary>
+    /// As the game decides when an underground is placed: the nearest underground of the same
+    /// kind facing the same way behind it, within reach, if that one is an entrance (the new one
+    /// becomes its exit); null when there is none, or the nearest is an exit (the new one is an entrance).
+    /// </summary>
+    private BlueprintEntity? PairsWithEntrance(BlueprintEntity entity, UndergroundArt underground) =>
+        NearestUnderground(entity, underground, backward: true) is { } found && !Scene.IsExit(found) ? found : null;
+
+    /// <summary>The nearest underground of the same kind, facing the same way, ahead of (or behind) one, within reach.</summary>
+    private BlueprintEntity? NearestUnderground(BlueprintEntity entity, UndergroundArt underground, bool backward)
+    {
+        if (_history is null || Canvas.Scene is not { } scene) return null;
+        int way = BeltShapes.Way(entity.Direction);
+        var (sx, sy) = Steps[backward ? (way + 2) % 4 : way];
+        int x = (int)Math.Floor(entity.X), y = (int)Math.Floor(entity.Y);
+        for (int k = 1; k <= underground.MaxDistance; k++)
+        {
+            if (!scene.Conveyors.TryGetValue((x + sx * k, y + sy * k), out var c) || c.Way != way) continue;
+            if (c.Kind is not (ConveyorKind.UndergroundIn or ConveyorKind.UndergroundOut)) continue;
+            if (c.Index < 0 || c.Index >= _history.Blueprint.Entities.Count) continue;
+            var other = _history.Blueprint.Entities[c.Index];
+            if (other.Name == entity.Name) return other;
+        }
+        return null;
+    }
+
+    /// <summary>The other end of an underground's pair, or null: an entrance's exit ahead, an exit's entrance behind.</summary>
+    private BlueprintEntity? PartnerOf(BlueprintEntity entity, UndergroundArt underground)
+    {
+        bool exit = Scene.IsExit(entity);
+        return NearestUnderground(entity, underground, backward: exit) is { } other && Scene.IsExit(other) != exit ? other : null;
     }
 
     private static Box BoxOf(EntityInfo info, BlueprintEntity entity) =>
@@ -306,6 +343,17 @@ public partial class MainWindow
             case PlacedTurn.NeedsRecipe when entity.Json["recipe"] is null:
                 Message($"{entity.Name} turns once placed only with a fluid recipe, as in the game.");
                 return;
+            case PlacedTurn.Flip when info.Underground is { } underground:
+            {
+                // As the game does: the pair turns end for end together, entrance and exit trading places.
+                var pair = PartnerOf(entity, underground) is { } partner ? new[] { entity, partner } : [entity];
+                _history.Apply(new ChangeEntities($"Turned {entity.Name}", pair, e =>
+                {
+                    e.Direction = (e.Direction + 8) % 16;
+                    e.Json["type"] = Scene.IsExit(e) ? "input" : "output";
+                }));
+                return;
+            }
             case PlacedTurn.Flip:
                 to = (entity.Direction + 8) % 16;
                 break;
