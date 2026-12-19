@@ -96,6 +96,62 @@ A new `Blueprint.Library` project (no WPF): the folder model, names, reading and
 - A nested book (a slot holding a folder); a book with a planner; a plain folder copied as a book.
 - Auto-save writes nothing for an unedited blueprint.
 
-## 2. Editing (to plan in detail once the library is done)
+## 2. Editing
 
-Palette, place, rotate, mirror, move, delete, undo and redo, with the game's controls (listed in the proposal, under Editing). Each edit is a command on the undo stack and is saved as it is made.
+Palette, place, rotate, mirror, delete, copy and cut, undo and redo, with the game's controls. Every edit is a command on the undo stack and is saved as it is made. **Done when** an edited blueprint pastes in the game and builds as drawn, and an unedited one still comes back with the same JSON.
+
+Decided with the user (2026-12-19): selection works as the game's copy and cut tools (Ctrl+C or Ctrl+X, then drag a box); Ctrl+C and Ctrl+V act on what is under the cursor (the canvas or the tree); deleting takes each building's own mining time; placement follows the game's rules for the surface, from the game data.
+
+### What the user sees
+
+- **A blueprint opens for editing when it is clicked in the tree,** as now; there is no separate edit mode. A book draws its active blueprint, and edits go to that blueprint's file. **New blueprint** on the tree's menu makes an empty one in the selected folder or book.
+- **The palette** sits beside the tree: the game's item groups as tabs (Logistics, Production, Intermediate products, Space, Combat, ...), each with its subgroups as rows of icons, in the game's order, and a search box. Only items that place a building are listed (137 in the dump). Clicking one puts it **in hand**.
+- **In hand,** the building follows the cursor as a see-through sprite, snapped to the grid, tinted by where it would go (see Placement below). Left click places it and keeps it in hand, so a row is click, click, click; left drag places along the drag, as the game does. R and Shift+R rotate it, F and G mirror it, Q empties the hand. Q over a building picks it up (pipette): same name, direction, mirror and quality.
+- **R over a placed building** (hand empty) rotates it where it stands, as in the game; Shift+R back.
+- **Deleting:** hold the right button over a building; it goes after its mining time, as mining by hand does (the building's `mining_time` over the character's mining speed, 0.5: 0.2 s for most, 0.4 s for many others, up to a few seconds for the biggest). Sweeping while held deletes more.
+- **Copy and cut, as the game's tools:** Ctrl+C with the cursor over the canvas turns the cursor into the copy tool; drag a box and the buildings in it go into the hand, ready to place, and onto the clipboard as a blueprint string (so the game can paste it too). Ctrl+X does the same as the cut tool, removing them. Moving buildings is cut and place, as in the game. Escape or Q cancels a tool.
+- **Paste:** Ctrl+V with the cursor over the canvas puts the clipboard's blueprint in hand, from this app or from the game, to place in any blueprint. Over the tree, Ctrl+C and Ctrl+V copy and paste library items, as now. Where the cursor is decides, not which panel has focus.
+- **Undo and redo:** Ctrl+Z and Ctrl+Y (and Ctrl+Shift+Z), back to when the blueprint was opened, kept per blueprint while the app runs.
+- **Saving is automatic,** about a second after the last edit, into the library file (safe write: temp file, then replace). The status bar says "Saved". The tree's watcher ignores the app's own writes. If the file changes outside the app while it has unsaved edits, the app keeps its own and says so (decided above).
+
+### Placement: the game's rules, from the game data
+
+A blueprint doesn't say which surface it is for, so the designer works it out and lets the user change it: a blueprint with platform foundation or a hub is for a **space platform**; anything else is for a **planet**, Nauvis unless the user picks another (a surface picker on the toolbar; the choice is remembered per blueprint in the app's settings, never written into the blueprint). Three checks, as the game makes them:
+
+1. **Surface conditions** (`surface_conditions` on the building, against the surface's `surface_properties`): the platform has no gravity or pressure, so buildings that need gravity (most of them on a planet) can't go on a platform, and platform-only buildings (thrusters, asteroid collectors: gravity 0) can't go on a planet; some need a pressure or a magnetic field only one planet has (Vulcanus, Fulgora, Gleba). Values not listed take `surface-property` defaults. **Refused:** drawn red and not placed, as the game refuses them.
+2. **Tiles under it** (the building's `collision_mask`, or its type's default from the game's utility constants, against the tiles' `collision_mask`): on a platform, a cell with no foundation is empty space, which collides with nearly everything. **Allowed but not buildable yet,** as in the game, which takes the blueprint but won't build until foundation closes the gap: placed, and drawn with a warning tint, and counted in the status bar ("3 buildings off the foundation"). On a planet the ground under a blueprint is unknown, so only the blueprint's own tiles count (water and the like, where a blueprint has them).
+3. **Tile rules of four buildings** (`tile_buildability_rules`): the thruster needs foundation under it and empty space behind it; the asteroid collector, the offshore pump and the rail ramp have their own. Checked against the blueprint's tiles, with the same warning tint when not met.
+
+And between buildings: **overlap,** footprints from `collision_box` against each other's collision masks. **Refused:** red, not placed.
+
+### Other rules the game follows, kept here
+
+- **Grid:** a building's position is its centre: on a tile's centre along a side of odd length, on a tile edge along a side of even length, after rotation (a 2x3 turned east is 3x2). `build_grid_size` 2 (the cargo landing pad) snaps to even tiles. Rails need their own planner: they can be rotated, deleted, copied and cut, not drawn as track (later).
+- **Directions:** 16 values in the format, 0 north, 4 east, 8 south, 12 west. R turns by the building's own steps (four for most; two for things that only go north and east, as the storage tank; none for things that don't turn).
+- **Mirroring:** F flips left to right, G top to bottom, on the hand. Positions reflect across the hand's centre, directions reflect (east and west swap under F; north and south under G), and buildings that can mirror in 2.0 (crafting machines with fluid connections, such as the chemical plant) toggle their `mirror` field. The exact list comes from the game: checked in game before this step is called done.
+- **Entity numbers:** new buildings take the next free number; deleting leaves a gap and removes the wires to the deleted building. Cut and placed buildings keep the wires among themselves. The game accepts gaps: checked in game as part of this milestone.
+- **What isn't touched:** an entity's other fields (recipe, modules, filters, tags, anything unknown) travel with it untouched, through copy, cut and paste too. Nothing is re-sorted or renumbered. An unedited blueprint is never written.
+
+### How it is built
+
+- **Edits in `Blueprint.Format`** (no WPF, so it can be tested): a small set of commands, each with Do and Undo, working on the JSON through the model: add buildings (with their wires), remove buildings (keeping their JSON, place in the array and wires, to put back exactly), rotate, mirror. A command list per blueprint, with undo and redo. An undo brings back the same JSON, not just the same look.
+- **Placement rules in `Blueprint.GameData`:** surface properties, surface conditions, collision masks (with the type defaults), and tile buildability rules, read from the dump; a check that answers "allowed", "allowed, not buildable yet (why)" or "refused (why)". Tested against cases checked in the game.
+- **Redrawing after an edit:** the scene is built once today. Step one measures rebuilding it for the largest ship (4,695 buildings, Aquilo Class Mk3a). Under about 30 ms, a rebuild per edit is enough; otherwise the scene gets an update for the buildings an edit touches (its spatial grid can take adds and removes). The view keeps its place and zoom: no refit after an edit.
+- **The hand and the tools** are drawn by the canvas over the scene: see-through sprites with their tint, the box of the copy and cut tools.
+- **The palette** is WPF in `Blueprint.App`, from `item-group`, `item-subgroup` and the items' `place_result`, with icons from the icon cache.
+- **Auto-save** in `Blueprint.App`: a timer after each edit; encodes the edited blueprint and writes it with the library's safe write.
+
+### Steps, each tried before the next
+
+1. Edits and undo in `Blueprint.Format`, with tests (add, remove, rotate, mirror, each undone back to the same JSON; wires kept and removed as above). Measure the scene rebuild.
+2. The hand: palette, ghost at the cursor, place, rotate (in hand and in place), Q, overlap in red. Auto-save from here on. **Your turn:** place a few buildings, paste the result in the game.
+3. Placement rules: the surface (worked out, and the picker), surface conditions, tiles, tile rules. Checked in game: a platform blueprint with buildings off the foundation, a thruster, an asteroid collector; a planet-only building on a platform.
+4. Delete with the held right button, at each building's mining time.
+5. Copy and cut tools, paste, and strings to and from the game.
+6. Undo and redo through the window.
+7. Mirror (F and G), checked in game building by building for the ones that mirror.
+8. Done check: every sample still round-trips unedited; an edited blueprint (each kind of edit) pastes in the game and builds as drawn.
+
+### Not in M2
+
+Properties (recipes, modules, filters), placing tiles (foundation, concrete: the warning tint shows where foundation is missing, but laying it is later), circuit wires by hand, rail planning, upgrade and deconstruction planners: later milestones, as in the proposal.
