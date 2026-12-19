@@ -12,6 +12,9 @@ public sealed class Settings
     /// <summary>The library item last selected, shown again at start.</summary>
     public string? LastSelected { get; set; }
 
+    /// <summary>Whether books show their empty slots in the tree.</summary>
+    public bool ShowEmptySlots { get; set; }
+
     public static string FilePath { get; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "BlueprintDesigner", "settings.json");
 

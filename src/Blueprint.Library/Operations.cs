@@ -253,6 +253,104 @@ public static class LibraryOperations
         return newPath;
     }
 
+    /// <summary>The slot a file or folder sits in, or null when its folder isn't a book.</summary>
+    public static int? SlotOf(string path)
+    {
+        string parent = Path.GetDirectoryName(path)!;
+        if (!IsBook(parent)) return null;
+        string name = Path.GetFileName(path);
+        foreach (var (index, slotName) in Library.Slots(parent, ReadBookFile(parent)))
+            if (string.Equals(slotName, name, StringComparison.OrdinalIgnoreCase)) return index;
+        return null;
+    }
+
+    /// <summary>
+    /// Moves a file or folder into a slot of a book, from the same book or anywhere else. Onto a
+    /// full slot the two swap, as in the game: what was there goes where the moved one came from
+    /// (its slot, or its plain folder). Returns the moved item's new path.
+    /// </summary>
+    public static string MoveToSlot(string path, string book, int slot)
+    {
+        if (!IsBook(book)) throw new IOException("Only a book has slots.");
+        if (Directory.Exists(path) && IsInside(book, path))
+            throw new IOException("A folder can't go inside itself.");
+        string parent = Path.GetDirectoryName(path)!;
+        int? from = SlotOf(path);
+        var file = ReadBookFile(book);
+        var slots = SlotsAsShown(book, file);
+        string? there = slots.GetValueOrDefault(slot);
+
+        if (PathsEqual(parent, book))
+        {
+            string name = Path.GetFileName(path);
+            if (from is { } f) slots.Remove(f);
+            if (there is not null && from is { } back) slots[back] = there;
+            slots[slot] = name;
+            WriteSlots(book, file, slots);
+            return path;
+        }
+
+        // From elsewhere: the one in the slot goes back where the moved one came from.
+        if (there is not null && string.Equals(Path.Combine(book, there), path, StringComparison.OrdinalIgnoreCase)) return path;
+        string moved = MoveFile(path, book);
+        Forget(parent, Path.GetFileName(path));
+        if (there is not null)
+        {
+            slots.Remove(slot);
+            string swapped = MoveFile(Path.Combine(book, there), parent);
+            if (from is { } back && IsBook(parent)) PutInSlot(parent, Path.GetFileName(swapped), back);
+            else AddToBook(parent, Path.GetFileName(swapped));
+        }
+        slots[slot] = Path.GetFileName(moved);
+        WriteSlots(book, file, slots);
+        return moved;
+    }
+
+    /// <summary>Copies a file or folder into a slot of a book; onto a full slot, into the first free one instead.</summary>
+    public static string CopyToSlot(string path, string book, int slot)
+    {
+        string made = Copy(path, book);
+        var file = ReadBookFile(book);
+        var slots = SlotsAsShown(book, file);
+        if (slots.ContainsKey(slot)) return made;
+        PutInSlot(book, Path.GetFileName(made), slot);
+        return made;
+    }
+
+    /// <summary>Puts a file or folder already in a book into a free slot.</summary>
+    private static void PutInSlot(string book, string name, int slot)
+    {
+        var file = ReadBookFile(book);
+        var slots = SlotsAsShown(book, file);
+        foreach (var key in slots.Where(p => string.Equals(p.Value, name, StringComparison.OrdinalIgnoreCase)).Select(p => p.Key).ToList())
+            slots.Remove(key);
+        slots[slot] = name;
+        WriteSlots(book, file, slots);
+    }
+
+    /// <summary>A book's slots as the tree shows them (files it doesn't name included), to change and write back.</summary>
+    private static SortedDictionary<int, string> SlotsAsShown(string book, JsonObject file) =>
+        new(Library.Slots(book, file).ToDictionary(s => s.Index, s => s.Name));
+
+    private static void WriteSlots(string book, JsonObject file, SortedDictionary<int, string> slots)
+    {
+        var json = new JsonObject();
+        foreach (var (index, name) in slots) json[index.ToString()] = name;
+        file["slots"] = json;
+        WriteBookFile(book, file);
+    }
+
+    /// <summary>Moves a file or folder into a folder under a free name, touching no slots.</summary>
+    private static string MoveFile(string path, string target)
+    {
+        bool isDir = Directory.Exists(path);
+        string name = isDir ? Path.GetFileName(path) : Path.GetFileNameWithoutExtension(path);
+        string newPath = Library.UniquePath(target, name, isDir ? "" : Path.GetExtension(path));
+        if (isDir) Directory.Move(path, newPath);
+        else File.Move(path, newPath);
+        return newPath;
+    }
+
     /// <summary>Copies a file or folder into another folder, as a move does but leaving the original.</summary>
     public static string Copy(string path, string target)
     {

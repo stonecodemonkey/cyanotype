@@ -11,13 +11,26 @@ public sealed class LibraryNode : INotifyPropertyChanged
     private bool _isExpanded;
     private bool _isSelected;
 
-    private LibraryNode(string path, ItemKind kind, LibraryNode? parent)
+    private LibraryNode(string path, ItemKind kind, LibraryNode? parent, int? slot)
     {
         Path = path;
         Kind = kind;
         Parent = parent;
+        Slot = slot;
         IsDirectory = Directory.Exists(path);
         Signals = kind == ItemKind.Unreadable ? [] : IconsOf(path);
+    }
+
+    /// <summary>A book's empty slot, shown so a blueprint can be dropped or pasted into it.</summary>
+    private LibraryNode(string book, int slot, LibraryNode? parent)
+    {
+        // '<' can't be in a file name, so this path never names a real file.
+        Path = System.IO.Path.Combine(book, $"<empty slot {slot}>");
+        Kind = ItemKind.Folder;
+        Parent = parent;
+        Slot = slot;
+        Book = book;
+        Signals = [];
     }
 
     /// <summary>
@@ -47,15 +60,23 @@ public sealed class LibraryNode : INotifyPropertyChanged
 
     public string Path { get; }
     public ItemKind Kind { get; }
+
+    /// <summary>Its slot in its book, or null in a plain folder.</summary>
+    public int? Slot { get; }
+
+    /// <summary>For an empty slot, its book; null for anything else.</summary>
+    public string? Book { get; }
+
+    public bool IsEmptySlot => Book is not null;
     public LibraryNode? Parent { get; }
     public bool IsDirectory { get; }
     public ObservableCollection<LibraryNode> Children { get; } = [];
 
     /// <summary>The name shown: a folder's name, or a file's without ".txt".</summary>
-    public string Name => IsDirectory ? System.IO.Path.GetFileName(Path) : System.IO.Path.GetFileNameWithoutExtension(Path);
+    public string Name => IsEmptySlot ? "Empty slot" : IsDirectory ? System.IO.Path.GetFileName(Path) : System.IO.Path.GetFileNameWithoutExtension(Path);
 
     /// <summary>A Segoe Fluent Icons / MDL2 glyph for the kind.</summary>
-    public string Glyph => Kind switch
+    public string Glyph => IsEmptySlot ? "\uE739" : Kind switch // an empty square
     {
         ItemKind.Folder => "\uE8B7",                // folder
         ItemKind.Book => "\uE82D",                  // book
@@ -65,7 +86,7 @@ public sealed class LibraryNode : INotifyPropertyChanged
         _ => "\uE783",                              // error
     };
 
-    public string ToolTip => Kind switch
+    public string ToolTip => IsEmptySlot ? $"Slot {Slot + 1}: drag or paste a blueprint here" : Kind switch
     {
         ItemKind.Unreadable => "Not a blueprint string: " + Path,
         _ => Path,
@@ -96,28 +117,43 @@ public sealed class LibraryNode : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
 
     /// <summary>The folder a paste or drop onto this node goes into: itself if a folder, else its folder.</summary>
-    public string TargetFolder => IsDirectory ? Path : System.IO.Path.GetDirectoryName(Path)!;
+    public string TargetFolder => Book ?? (IsDirectory ? Path : System.IO.Path.GetDirectoryName(Path)!);
 
-    /// <summary>The tree under a folder: its children in the library's order (books by slot), and theirs. Safe off the UI thread.</summary>
-    public static List<LibraryNode> Load(string folder, LibraryNode? parent = null)
+    /// <summary>
+    /// The tree under a folder: its children in the library's order (books by slot), and theirs.
+    /// With <paramref name="emptySlots"/>, a book also shows its empty slots: the gaps, and one
+    /// after the last. Safe off the UI thread.
+    /// </summary>
+    public static List<LibraryNode> Load(string folder, bool emptySlots, LibraryNode? parent = null)
     {
         var result = new List<LibraryNode>();
-        IReadOnlyList<string> children;
+        IReadOnlyList<(int? Slot, string Path)> children;
+        bool book = LibraryOperations.IsBook(folder);
         try
         {
-            children = LibraryOperations.ChildrenInOrder(folder);
+            children = book
+                ? Library.Library.Slots(folder, LibraryOperations.ReadBookFile(folder))
+                    .Select(s => ((int?)s.Index, System.IO.Path.Combine(folder, s.Name))).ToList()
+                : Library.Library.Children(folder).Select(p => ((int?)null, p)).ToList();
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             return result;
         }
-        foreach (var path in children)
+        int next = 0;
+        foreach (var (slot, path) in children)
         {
-            var node = new LibraryNode(path, LibraryOperations.KindOf(path), parent);
+            if (emptySlots && slot is { } s)
+            {
+                for (; next < s; next++) result.Add(new LibraryNode(folder, next, parent));
+                next = s + 1;
+            }
+            var node = new LibraryNode(path, LibraryOperations.KindOf(path), parent, slot);
             if (node.IsDirectory)
-                foreach (var child in Load(path, node)) node.Children.Add(child);
+                foreach (var child in Load(path, emptySlots, node)) node.Children.Add(child);
             result.Add(node);
         }
+        if (emptySlots && book) result.Add(new LibraryNode(folder, next, parent));
         return result;
     }
 

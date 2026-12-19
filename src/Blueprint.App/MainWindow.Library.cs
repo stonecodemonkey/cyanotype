@@ -30,7 +30,11 @@ public partial class MainWindow
     private DispatcherTimer? _iconTimer;
 
     // The toolbar asks whether Copy is available while the window is still being built, before the tree exists.
-    private LibraryNode? SelectedNode => LibraryTree?.SelectedItem as LibraryNode;
+    /// <summary>The selected file or folder; null when nothing is, or an empty slot is.</summary>
+    private LibraryNode? SelectedNode => LibraryTree?.SelectedItem is LibraryNode { IsEmptySlot: false } node ? node : null;
+
+    /// <summary>The selected row, an empty slot included.</summary>
+    private LibraryNode? SelectedRow => LibraryTree?.SelectedItem as LibraryNode;
 
     private IEnumerable<LibraryNode> AllNodes =>
         LibraryTree?.ItemsSource is IEnumerable<LibraryNode> roots ? roots.SelectMany(n => n.SelfAndDescendants()) : [];
@@ -52,6 +56,16 @@ public partial class MainWindow
         }
         await SetLibraryFolderAsync(folder, _settings.LastSelected);
     }
+
+    private async void ShowEmptySlots_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.ShowEmptySlots = !_settings.ShowEmptySlots;
+        _settings.Save();
+        await RefreshLibraryAsync();
+    }
+
+    /// <summary>The menu's tick follows the setting.</summary>
+    private void LibraryMenu_Opened(object sender, RoutedEventArgs e) => ShowEmptySlotsItem.IsChecked = _settings.ShowEmptySlots;
 
     private string? AskForLibraryFolder()
     {
@@ -123,8 +137,9 @@ public partial class MainWindow
     {
         if (_libraryFolder is not { } root) return;
         var expanded = AllNodes.Where(n => n.IsExpanded).Select(n => n.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        string? selected = select ?? SelectedNode?.Path;
-        var nodes = await Task.Run(() => LibraryNode.Load(root));
+        string? selected = select ?? SelectedRow?.Path;
+        bool emptySlots = _settings.ShowEmptySlots;
+        var nodes = await Task.Run(() => LibraryNode.Load(root, emptySlots));
         if (!string.Equals(root, _libraryFolder, StringComparison.OrdinalIgnoreCase)) return; // the folder changed meanwhile
 
         _restoring = !show;
@@ -148,7 +163,7 @@ public partial class MainWindow
             _restoring = false;
         }
         ResolveIcons();
-        if (show && SelectedNode is { } now) await ShowNodeAsync(now);
+        if (show && SelectedRow is { } now) await ShowNodeAsync(now);
     }
 
     /// <summary>
@@ -205,6 +220,11 @@ public partial class MainWindow
     private async Task ShowNodeAsync(LibraryNode node)
     {
         int token = ++_showToken;
+        if (node.IsEmptySlot)
+        {
+            Message($"Slot {node.Slot + 1} of {Path.GetFileName(node.Book)} is empty: drag a blueprint here, or paste one (Ctrl+V)");
+            return;
+        }
         string? path = node.Path;
         for (int depth = 0; path is not null && Directory.Exists(path) && depth < 16; depth++)
         {
@@ -253,7 +273,7 @@ public partial class MainWindow
     }
 
     /// <summary>The folder a paste or new item goes into: the selected folder, the selected file's folder, or the root.</summary>
-    private string? TargetFolder => SelectedNode?.TargetFolder ?? _libraryFolder;
+    private string? TargetFolder => SelectedRow?.TargetFolder ?? _libraryFolder;
 
     /// <summary>Saves a pasted string into the library and selects it. False when there is no library.</summary>
     private async Task<bool> PasteIntoLibraryAsync(string text)
@@ -275,9 +295,15 @@ public partial class MainWindow
             return true;
         }
         string made;
+        var slot = SelectedRow is { IsEmptySlot: true } empty ? empty : null;
         try
         {
-            made = await Task.Run(() => LibraryOperations.Save(holder, folder));
+            made = await Task.Run(() =>
+            {
+                string saved = LibraryOperations.Save(holder, folder);
+                // Into the empty slot selected, else the book's first free one.
+                return slot is { Book: { } book, Slot: { } index } ? LibraryOperations.MoveToSlot(saved, book, index) : saved;
+            });
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -400,7 +426,7 @@ public partial class MainWindow
 
     private void ShowInExplorer_Click(object sender, RoutedEventArgs e)
     {
-        string? path = SelectedNode?.Path ?? _libraryFolder;
+        string? path = SelectedNode?.Path ?? SelectedRow?.Book ?? _libraryFolder;
         if (path is null) return;
         Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
     }
@@ -418,7 +444,7 @@ public partial class MainWindow
     private void LibraryTree_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         _dragStart = e.GetPosition(LibraryTree);
-        _dragNode = ItemAt(e.OriginalSource)?.DataContext as LibraryNode;
+        _dragNode = ItemAt(e.OriginalSource)?.DataContext is LibraryNode { IsEmptySlot: false } node ? node : null;
     }
 
     private void LibraryTree_PreviewMouseMove(object sender, MouseEventArgs e)
@@ -431,35 +457,52 @@ public partial class MainWindow
         DragDrop.DoDragDrop(LibraryTree, new DataObject(DragFormat, node.Path), DragDropEffects.Move | DragDropEffects.Copy);
     }
 
-    /// <summary>Where a drop would go, or null when it can't: a folder can't go inside itself, nor move to where it is.</summary>
-    private string? DropTarget(DragEventArgs e, out string? source, out bool copy)
+    /// <summary>
+    /// Where a drop would go, or null when it can't: onto an empty slot, into that slot; onto a
+    /// blueprint in a book, into its slot (the two swap); onto a folder or book, inside it; else
+    /// into the folder of what it lands on. A folder can't go inside itself, nor move to where it is.
+    /// </summary>
+    private string? DropTarget(DragEventArgs e, out string? source, out bool copy, out int? slot)
     {
         source = e.Data.GetData(DragFormat) as string;
         copy = (e.KeyStates & DragDropKeyStates.ControlKey) != 0;
+        slot = null;
         if (source is null) return null;
-        string? target = (ItemAt(e.OriginalSource)?.DataContext as LibraryNode)?.TargetFolder ?? _libraryFolder;
+        var on = ItemAt(e.OriginalSource)?.DataContext as LibraryNode;
+        string? target = on?.TargetFolder ?? _libraryFolder;
+        if (on is { IsDirectory: false, Slot: { } s }) slot = s;
         if (target is null) return null;
+        if (on is not null && string.Equals(on.Path, source, StringComparison.OrdinalIgnoreCase)) return null;
         if (Directory.Exists(source) && LibraryOperations.IsInside(target, source)) return null;
-        if (!copy && string.Equals(Path.GetDirectoryName(source), target, StringComparison.OrdinalIgnoreCase)) return null;
+        if (slot is null && !copy && string.Equals(Path.GetDirectoryName(source), target, StringComparison.OrdinalIgnoreCase)) return null;
         return target;
     }
 
     private void LibraryTree_DragOver(object sender, DragEventArgs e)
     {
-        e.Effects = DropTarget(e, out _, out bool copy) is null ? DragDropEffects.None : copy ? DragDropEffects.Copy : DragDropEffects.Move;
+        e.Effects = DropTarget(e, out _, out bool copy, out _) is null ? DragDropEffects.None : copy ? DragDropEffects.Copy : DragDropEffects.Move;
         e.Handled = true;
     }
 
     private async void LibraryTree_Drop(object sender, DragEventArgs e)
     {
-        if (DropTarget(e, out string? source, out bool copy) is not { } target || source is null) return;
+        if (DropTarget(e, out string? source, out bool copy, out int? slot) is not { } target || source is null) return;
         e.Handled = true;
         try
         {
-            string made = copy ? LibraryOperations.Copy(source, target) : LibraryOperations.Move(source, target);
+            string made = (copy, slot) switch
+            {
+                (true, { } s) => LibraryOperations.CopyToSlot(source, target, s),
+                (false, { } s) => LibraryOperations.MoveToSlot(source, target, s),
+                (true, null) => LibraryOperations.Copy(source, target),
+                (false, null) => LibraryOperations.Move(source, target),
+            };
             if (!copy && string.Equals(_shownPath, source, StringComparison.OrdinalIgnoreCase)) _shownPath = made;
             await RefreshLibraryAsync(made);
-            Message($"{(copy ? "Copied" : "Moved")} to {Path.GetRelativePath(_libraryFolder!, made)}");
+            string where = LibraryOperations.SlotOf(made) is { } at
+                ? $"slot {at + 1} of {Path.GetFileName(target)}"
+                : Path.GetRelativePath(_libraryFolder!, made);
+            Message($"{(copy ? "Copied" : "Moved")} to {where}");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException)
         {

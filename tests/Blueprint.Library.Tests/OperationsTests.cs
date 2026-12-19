@@ -55,6 +55,79 @@ public sealed class OperationsTests
     }
 
     [TestMethod]
+    public void MovingWithinABookToAnEmptySlotLeavesAGap()
+    {
+        string book = LibraryOperations.NewBook(_root, "Book");
+        LibraryOperations.Save(Blueprint("A"), book);
+        string b = LibraryOperations.Save(Blueprint("B"), book);
+        LibraryOperations.MoveToSlot(b, book, 5);
+        CollectionAssert.AreEqual(new[] { "0:A.txt", "5:B.txt" }, SlotNames(book));
+        Assert.AreEqual(5, LibraryOperations.SlotOf(b));
+    }
+
+    [TestMethod]
+    public void MovingOntoAFullSlotSwaps()
+    {
+        string book = LibraryOperations.NewBook(_root, "Book");
+        string a = LibraryOperations.Save(Blueprint("A"), book);
+        LibraryOperations.Save(Blueprint("B"), book);
+        LibraryOperations.MoveToSlot(a, book, 1);
+        CollectionAssert.AreEqual(new[] { "0:B.txt", "1:A.txt" }, SlotNames(book));
+    }
+
+    [TestMethod]
+    public void MovingOntoAFullSlotInAnotherBookSwapsBetweenTheBooks()
+    {
+        string one = LibraryOperations.NewBook(_root, "One");
+        string two = LibraryOperations.NewBook(_root, "Two");
+        LibraryOperations.Save(Blueprint("A"), one);
+        string b = LibraryOperations.Save(Blueprint("B"), one);
+        LibraryOperations.Save(Blueprint("C"), two);
+        LibraryOperations.Save(Blueprint("D"), two);
+        string moved = LibraryOperations.MoveToSlot(b, two, 0);
+        Assert.AreEqual(Path.Combine(two, "B.txt"), moved);
+        CollectionAssert.AreEqual(new[] { "0:B.txt", "1:D.txt" }, SlotNames(two));
+        CollectionAssert.AreEqual(new[] { "0:A.txt", "1:C.txt" }, SlotNames(one), "C takes B's old slot");
+    }
+
+    [TestMethod]
+    public void MovingFromAPlainFolderIntoASlot()
+    {
+        string book = LibraryOperations.NewBook(_root, "Book");
+        LibraryOperations.Save(Blueprint("A"), book);
+        string loose = LibraryOperations.Save(Blueprint("Loose"), _root);
+        LibraryOperations.MoveToSlot(loose, book, 3);
+        CollectionAssert.AreEqual(new[] { "0:A.txt", "3:Loose.txt" }, SlotNames(book));
+        Assert.IsFalse(File.Exists(loose));
+
+        // Onto a full slot, what was there goes to the plain folder.
+        string other = LibraryOperations.Save(Blueprint("Other"), _root);
+        LibraryOperations.MoveToSlot(other, book, 0);
+        CollectionAssert.AreEqual(new[] { "0:Other.txt", "3:Loose.txt" }, SlotNames(book));
+        Assert.IsTrue(File.Exists(Path.Combine(_root, "A.txt")));
+    }
+
+    [TestMethod]
+    public void CopyingIntoASlot()
+    {
+        string book = LibraryOperations.NewBook(_root, "Book");
+        string a = LibraryOperations.Save(Blueprint("A"), book);
+        LibraryOperations.CopyToSlot(a, book, 4);
+        CollectionAssert.AreEqual(new[] { "0:A.txt", "4:A (2).txt" }, SlotNames(book));
+        // Onto a full slot a copy takes the first free one: nothing moves out for it.
+        LibraryOperations.CopyToSlot(a, book, 0);
+        CollectionAssert.AreEqual(new[] { "0:A.txt", "1:A (3).txt", "4:A (2).txt" }, SlotNames(book));
+    }
+
+    [TestMethod]
+    public void ABookCantGoIntoItsOwnSlot()
+    {
+        string outer = LibraryOperations.NewBook(_root, "Outer");
+        string inner = LibraryOperations.NewBook(outer, "Inner");
+        Assert.ThrowsExactly<IOException>(() => LibraryOperations.MoveToSlot(outer, inner, 0));
+    }
+
+    [TestMethod]
     public void RenamingChangesTheLabelTheFileAndTheSlot()
     {
         string book = LibraryOperations.NewBook(_root, "Book");

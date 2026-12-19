@@ -64,7 +64,7 @@
                     </TreeView.ItemContainerStyle>
                     <TreeView.ItemTemplate>
                         <HierarchicalDataTemplate DataType="{x:Type local:LibraryNode}" ItemsSource="{Binding Children}">
-                            <StackPanel Orientation="Horizontal" ToolTip="{Binding ToolTip}">
+                            <StackPanel x:Name="Row" Orientation="Horizontal" ToolTip="{Binding ToolTip}">
                                 <TextBlock Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                            VerticalAlignment="Center" Margin="0,0,6,0" Opacity="0.75" />
                                 <ItemsControl ItemsSource="{Binding IconImages}" VerticalAlignment="Center" Focusable="False" Width="72">
@@ -78,12 +78,18 @@
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
-                                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" Margin="4,0,0,0" />
+                                <TextBlock x:Name="RowName" Text="{Binding Name}" VerticalAlignment="Center" Margin="4,0,0,0" />
                             </StackPanel>
+                            <HierarchicalDataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding IsEmptySlot}" Value="True">
+                                    <Setter TargetName="Row" Property="Opacity" Value="0.45" />
+                                    <Setter TargetName="RowName" Property="FontStyle" Value="Italic" />
+                                </DataTrigger>
+                            </HierarchicalDataTemplate.Triggers>
                         </HierarchicalDataTemplate>
                     </TreeView.ItemTemplate>
                     <TreeView.ContextMenu>
-                        <ContextMenu>
+                        <ContextMenu Opened="LibraryMenu_Opened">
                             <MenuItem Header="Copy string" InputGestureText="Ctrl+C" Command="ApplicationCommands.Copy" />
                             <MenuItem Header="Paste here" InputGestureText="Ctrl+V" Command="ApplicationCommands.Paste" />
                             <Separator />
@@ -92,6 +98,8 @@
                             <Separator />
                             <MenuItem Header="New book" Click="NewBook_Click" />
                             <MenuItem Header="New folder" Click="NewFolder_Click" />
+                            <Separator />
+                            <MenuItem x:Name="ShowEmptySlotsItem" Header="Show empty slots" IsCheckable="True" Click="ShowEmptySlots_Click" />
                             <Separator />
                             <MenuItem Header="View JSON" Click="ViewJson_Click" />
                             <MenuItem Header="Show in Explorer" Click="ShowInExplorer_Click" />
