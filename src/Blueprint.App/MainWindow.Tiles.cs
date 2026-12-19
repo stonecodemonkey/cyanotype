@@ -9,14 +9,14 @@ namespace Blueprint.App;
 /// <summary>
 /// A tile in hand (concrete, landfill, platform foundation, ...): a square brush at the cursor;
 /// a click or a drag lays tiles where the tile item allows them, as the game does. Numpad + and -
-/// change the brush size.
+/// change the brush size, one size for every tile, kept between runs as the game keeps it.
 /// </summary>
 public partial class MainWindow
 {
     private const int MaxBrush = 16;
 
     private TilePlacement? _handTile;
-    private int _brush = 1;
+    private int Brush => Math.Clamp(_settings.TileBrush, 1, MaxBrush);
     private Point _tileLast;          // where the last tile drag event was, to fill the cells between
     private Dictionary<(int X, int Y), string> _tileNames = [];
 
@@ -34,23 +34,26 @@ public partial class MainWindow
         if (tile is not null)
         {
             Canvas.Focus();
-            Message($"{tile.Tile} in hand: click or drag to lay it; Numpad + and - change the brush ({_brush}×{_brush}).");
+            Message($"{tile.Tile} in hand: click or drag to lay it; Numpad + and - change the brush ({Brush}×{Brush}).");
         }
     }
 
     private void ChangeBrush(int by)
     {
-        _brush = Math.Clamp(_brush + by, 1, MaxBrush);
-        Message($"Brush {_brush}×{_brush}");
+        int size = Math.Clamp(Brush + by, 1, MaxBrush);
+        if (size == _settings.TileBrush) return;
+        _settings.TileBrush = size;
+        _settings.Save();
+        Message($"Brush {Brush}×{Brush}");
         UpdateGhost();
     }
 
     /// <summary>The cells under a brush of the current size at a world point: centred on a cell when odd, on a corner when even.</summary>
     private IEnumerable<(int X, int Y)> BrushCells(Point world)
     {
-        int left = (int)Math.Floor(world.X - _brush / 2.0 + 0.5), top = (int)Math.Floor(world.Y - _brush / 2.0 + 0.5);
-        for (int x = left; x < left + _brush; x++)
-            for (int y = top; y < top + _brush; y++)
+        int left = (int)Math.Floor(world.X - Brush / 2.0 + 0.5), top = (int)Math.Floor(world.Y - Brush / 2.0 + 0.5);
+        for (int x = left; x < left + Brush; x++)
+            for (int y = top; y < top + Brush; y++)
                 yield return (x, y);
     }
 
@@ -74,7 +77,19 @@ public partial class MainWindow
             if (tile.CanGoOn(under, _prototypes!.CanBeCovered)) lay.Add(c);
             else refused.Add(c);
         }
+        if (tile.Tile == FoundationTile && lay.Count > 0)
+        {
+            lay = PlatformHoles.Lay(_tileNames.Keys.ToHashSet(), lay, out var closing);
+            refused.AddRange(closing);
+        }
         return (lay, refused);
+    }
+
+    /// <summary>Whether laying foundation on these cells would close a hole in the platform (the game allows none).</summary>
+    private bool ClosesHole(IReadOnlyList<(int X, int Y)> cells)
+    {
+        PlatformHoles.Lay(_tileNames.Keys.ToHashSet(), cells, out var closing);
+        return closing.Count > 0;
     }
 
     private Ghost TileGhost(Point world)
@@ -115,6 +130,8 @@ public partial class MainWindow
                 ? $"{tile.Tile} can't go on a planet's ground: for a platform, pick Space platform as the surface (toolbar)."
                 : $"{tile.Tile} can't go on this ground.";
         if (!_prototypes!.CanBeCovered(under.Value.Name)) return $"{under.Value.Name} can't be covered by another tile.";
+        if (tile.Tile == FoundationTile && tile.CanGoOn(under, _prototypes.CanBeCovered))
+            return "That would leave a hole in the platform: the game allows no holes in its foundation.";
         return $"{tile.Tile} can't go on {under.Value.Name}.";
     }
 

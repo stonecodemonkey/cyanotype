@@ -136,6 +136,25 @@ public sealed class PlacementTests
     }
 
     [TestMethod]
+    public void FoundationMayNotCloseAHole()
+    {
+        // A ring with one gap: filling the gap would shut the middle cell off from space.
+        var ring = Square(0, 0, 2, 2).Where(c => c != (1, 1) && c != (1, 0)).ToHashSet();
+        var laid = PlatformHoles.Lay(ring, [(1, 0)], out var closing);
+        Assert.IsEmpty(laid);
+        CollectionAssert.AreEqual(new[] { (1, 0) }, closing.ToList());
+        // Filling the middle first is fine, and then the gap too.
+        laid = PlatformHoles.Lay(ring, [(1, 1), (1, 0)], out closing);
+        Assert.HasCount(2, laid);
+        Assert.IsEmpty(closing);
+        // A hole already there may be filled.
+        var donut = Square(0, 0, 2, 2).Where(c => c != (1, 1)).ToHashSet();
+        Assert.HasCount(1, PlatformHoles.Lay(donut, [(1, 1)], out _));
+        // A plain square brush on open space lays everything.
+        Assert.HasCount(64, PlatformHoles.Lay(new HashSet<(int, int)>(), Square(0, 0, 7, 7), out _));
+    }
+
+    [TestMethod]
     public void BoxesTurnClockwise()
     {
         var north = new Box(-1, -3, 2, 0);

@@ -107,6 +107,40 @@ public partial class MainWindow
     private string? FoundationTile => _surface?.Platform == true && _prototypes?.TileMask("space-platform-foundation") is not null
         ? "space-platform-foundation" : null;
 
+    private HashSet<(int X, int Y)> _looseTiles = [];
+
+    private const string LooseWhy = "This foundation isn't joined to the hub's: the game takes it as a ghost but builds it only once it joins the platform.";
+
+    /// <summary>
+    /// On a platform with a hub, the foundation not joined to the hub's (side by side, cell to
+    /// cell): the game takes it, as a ghost, but builds it only once it joins the platform
+    /// (checked by the user, 2026-12-19). Without a hub (a part of a ship) nothing is checked.
+    /// </summary>
+    private HashSet<(int X, int Y)> LooseFoundation(Format.Blueprint blueprint)
+    {
+        _looseTiles = [];
+        if (_surface?.Platform != true || _prototypes is null || _tileNames.Count == 0) return _looseTiles;
+        var start = new List<(int X, int Y)>();
+        foreach (var e in blueprint.Entities)
+            if (_prototypes.Find(e.Name) is { Type: "space-platform-hub" } hub)
+            {
+                var box = Placement.Turn(hub.CollisionBox, SpriteReader.Direction4(e.Direction));
+                start.AddRange(Placement.TilesTouching(e.X + box.Left, e.Y + box.Top, e.X + box.Right, e.Y + box.Bottom).Where(_tileNames.ContainsKey));
+            }
+        if (start.Count == 0) return _looseTiles;
+        var joined = new HashSet<(int X, int Y)>(start);
+        var queue = new Queue<(int X, int Y)>(start);
+        while (queue.Count > 0)
+        {
+            var (x, y) = queue.Dequeue();
+            foreach (var next in new[] { (x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1) })
+                if (_tileNames.ContainsKey(next) && joined.Add(next)) queue.Enqueue(next);
+        }
+        foreach (var cell in _tileNames.Keys)
+            if (!joined.Contains(cell)) _looseTiles.Add(cell);
+        return _looseTiles;
+    }
+
     /// <summary>Why each placed building the game wouldn't build as it stands, by its index: shown when the mouse is over it.</summary>
     private Dictionary<int, string> _problemWhy = [];
     private int _hoverProblem = -1;
@@ -116,9 +150,12 @@ public partial class MainWindow
     {
         int index = !HandFull && Canvas.Scene is { } scene ? scene.ItemAt(world) : -1;
         if (!_problemWhy.ContainsKey(index)) index = -1;
+        // A loose foundation cell, when no building there has a reason of its own.
+        if (index < 0 && !HandFull && _looseTiles.Contains(((int)Math.Floor(world.X), (int)Math.Floor(world.Y)))) index = int.MaxValue;
         if (index == _hoverProblem) return;
         _hoverProblem = index;
-        if (index >= 0) Message(_problemWhy[index]);
+        if (index == int.MaxValue) Message(LooseWhy);
+        else if (index >= 0) Message(_problemWhy[index]);
     }
 
     /// <summary>Tints the placed buildings the game wouldn't build as they stand, and says how many there are.</summary>
@@ -143,10 +180,17 @@ public partial class MainWindow
                 first ??= check.Why;
                 if (check.Why is not null) _problemWhy[i] = check.Why;
             }
+        var loose = LooseFoundation(blueprint);
+        foreach (var (x, y) in loose) problems.Add((new Rect(x, y, 1, 1), false));
         Canvas.Problems = problems;
         var parts = new List<string>();
         if (refused > 0) parts.Add($"{refused:N0} can't go on {_surface!.Title}");
         if (waiting > 0) parts.Add(_surface!.Platform ? $"{waiting:N0} off the foundation" : $"{waiting:N0} on tiles they can't stand on");
+        if (loose.Count > 0)
+        {
+            parts.Add($"{loose.Count:N0} foundation not joined to the hub");
+            first ??= LooseWhy;
+        }
         if (parts.Count > 0) EntitiesText.ToolTip = first;
         return parts.Count == 0 ? "" : " · " + string.Join(", ", parts);
     }

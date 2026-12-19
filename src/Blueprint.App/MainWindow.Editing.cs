@@ -309,6 +309,11 @@ public partial class MainWindow
     /// <summary>Adds a building; with foundation missing under it (force build), the foundation too, as one step.</summary>
     private void Build(BlueprintEntity entity, PlacementCheck check)
     {
+        if (check.Missing is { Count: > 0 } needed && FoundationTile is not null && ClosesHole(needed))
+        {
+            Message($"The foundation under {entity.Name} would leave a hole in the platform: the game allows no holes.");
+            return;
+        }
         var add = new AddEntities(_history!.Blueprint, new Fragment([entity.Json], []));
         if (check.Missing is { Count: > 0 } cells && FoundationTile is { } tile)
             _history.Apply(new CombinedEdit($"Placed {entity.Name} with {cells.Count} foundation",

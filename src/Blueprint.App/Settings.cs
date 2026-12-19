@@ -18,6 +18,9 @@ public sealed class Settings
     /// <summary>Whether the palette is open (E opens and closes it, as the game's inventory). Closed at first, as in the game.</summary>
     public bool ShowPalette { get; set; }
 
+    /// <summary>The tile brush's size, shared by every tile and kept as the game keeps it; 8 at first, about the game's own start.</summary>
+    public int TileBrush { get; set; } = 8;
+
     /// <summary>The surface picked for a blueprint file ("nauvis", "space-platform", ...), by its path; the rest are worked out.</summary>
     public Dictionary<string, string> Surfaces { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 

@@ -235,3 +235,72 @@ public static class Placement
         return cy < body.Top ? "in front of it" : cy > body.Bottom ? "behind it" : "under it";
     }
 }
+
+/// <summary>
+/// The game's rule that a space platform has no holes (from the user, 2026-12-19): foundation
+/// may not be laid where it would shut a patch of empty space off from the space around the
+/// platform. Holes already there may be filled. Empty cells join side to side.
+/// </summary>
+public static class PlatformHoles
+{
+    /// <summary>
+    /// Which of <paramref name="add"/> can be laid, in order, on a platform whose foundation is
+    /// <paramref name="floor"/>; the rest would close a hole and go into <paramref name="closing"/>.
+    /// </summary>
+    public static List<(int X, int Y)> Lay(IReadOnlySet<(int X, int Y)> floor, IEnumerable<(int X, int Y)> add,
+        out List<(int X, int Y)> closing)
+    {
+        var cells = add.Where(c => !floor.Contains(c)).Distinct().ToList();
+        var adding = cells.ToHashSet();
+        closing = [];
+        var laid = new List<(int X, int Y)>();
+        if (cells.Count == 0) return laid;
+        var all = new HashSet<(int X, int Y)>(floor);
+        // Outside is anything on or past the edge of the box around all the foundation there could be.
+        int minX = int.MaxValue, minY = int.MaxValue, maxX = int.MinValue, maxY = int.MinValue;
+        foreach (var (x, y) in floor.Concat(cells))
+        {
+            minX = Math.Min(minX, x); maxX = Math.Max(maxX, x);
+            minY = Math.Min(minY, y); maxY = Math.Max(maxY, y);
+        }
+        bool Outside((int X, int Y) c) => c.X <= minX || c.X >= maxX || c.Y <= minY || c.Y >= maxY;
+
+        bool ReachesOutside((int X, int Y) from)
+        {
+            if (all.Contains(from)) return false;
+            var seen = new HashSet<(int X, int Y)> { from };
+            var queue = new Queue<(int X, int Y)>();
+            queue.Enqueue(from);
+            while (queue.Count > 0)
+            {
+                var c = queue.Dequeue();
+                if (Outside(c)) return true;
+                foreach (var n in Neighbours(c))
+                    if (!all.Contains(n) && seen.Add(n)) queue.Enqueue(n);
+            }
+            return false;
+        }
+
+        // The whole lot at once first: a brush may enclose cells it fills itself.
+        var edge = cells.SelectMany(Neighbours).Where(n => !all.Contains(n) && !adding.Contains(n)).Distinct().Where(ReachesOutside).ToList();
+        foreach (var cell in cells) all.Add(cell);
+        if (edge.All(ReachesOutside)) return cells;
+        foreach (var cell in cells) all.Remove(cell);
+
+        foreach (var cell in cells)
+        {
+            // Empty neighbours open to space now must stay open once the cell is laid.
+            var open = Neighbours(cell).Where(n => !all.Contains(n) && ReachesOutside(n)).ToList();
+            all.Add(cell);
+            if (open.All(ReachesOutside)) laid.Add(cell);
+            else
+            {
+                all.Remove(cell);
+                closing.Add(cell);
+            }
+        }
+        return laid;
+    }
+
+    private static (int X, int Y)[] Neighbours((int X, int Y) c) => [(c.X + 1, c.Y), (c.X - 1, c.Y), (c.X, c.Y + 1), (c.X, c.Y - 1)];
+}
