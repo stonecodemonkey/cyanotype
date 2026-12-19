@@ -1,0 +1,11 @@
+# .NET build output
+bin/
+obj/
+*.user
+.vs/
+
+# Game data must never be committed (see CLAUDE.md)
+data-raw-dump.json
+*.cfg
+cache/
+game-data/

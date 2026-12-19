@@ -1,0 +1,54 @@
+namespace Blueprint.App;
+
+/// <summary>
+/// Command line:
+///   Blueprint.App [blueprint.txt] [--install DIR] [--dump FILE]
+///                 [--generate [N]] [--bench] [--bench-out FILE] [--exit] [--maximized] [--screenshot FILE.png]
+/// --generate and --bench are for development: a random N-entity blueprint (default 20,000),
+/// and a timed pan at several zooms. --exit closes the app once the benchmark is done.
+/// --screenshot saves the canvas as a PNG once icons have loaded, then exits.
+/// </summary>
+public sealed record StartupOptions
+{
+    public string? BlueprintFile { get; init; }
+    public string? InstallPath { get; init; }
+    public string? DumpPath { get; init; }
+    public int? Generate { get; init; }
+    public bool Bench { get; init; }
+    public string? BenchOut { get; init; }
+    public bool ExitAfterBench { get; init; }
+    public bool Maximized { get; init; }
+    public string? Screenshot { get; init; }
+
+    public static StartupOptions Parse(string[] args)
+    {
+        var o = new StartupOptions();
+        for (int i = 0; i < args.Length; i++)
+        {
+            string? Next() => i + 1 < args.Length ? args[++i] : null;
+            switch (args[i])
+            {
+                case "--install": o = o with { InstallPath = Next() }; break;
+                case "--dump": o = o with { DumpPath = Next() }; break;
+                case "--bench": o = o with { Bench = true }; break;
+                case "--bench-out": o = o with { BenchOut = Next() }; break;
+                case "--exit": o = o with { ExitAfterBench = true }; break;
+                case "--maximized": o = o with { Maximized = true }; break;
+                case "--screenshot": o = o with { Screenshot = Next() }; break;
+                case "--generate":
+                    int count = 20000;
+                    if (i + 1 < args.Length && int.TryParse(args[i + 1], out int n))
+                    {
+                        count = n;
+                        i++;
+                    }
+                    o = o with { Generate = count };
+                    break;
+                default:
+                    if (!args[i].StartsWith("--", StringComparison.Ordinal)) o = o with { BlueprintFile = args[i] };
+                    break;
+            }
+        }
+        return o;
+    }
+}
