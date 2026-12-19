@@ -51,7 +51,7 @@ A string is decoded with built-in .NET (base64, zlib, JSON) into a model that ho
 | Left click | Place the building in hand | M2 |
 | Right button held | Delete the building under the cursor after its mining time, as mining by hand does; keep holding and sweep to delete more | M2 |
 | R, Shift+R | Rotate, rotate back (the hand, or the building under the cursor) | M2 |
-| F, G | Mirror horizontally, vertically | M2 |
+| H, V | Flip horizontally, vertically (the hand, or the building under the cursor) | M2 |
 | Q | Pick up the building under the cursor (pipette); with one in hand, clear the hand | M2 |
 | Ctrl+C, Ctrl+X, Ctrl+V | Copy and cut tools (drag a box; it goes into the hand and the clipboard), paste into the hand; over the tree, library items | M2 |
 | Ctrl+Z, Ctrl+Y | Undo, redo | M2 |

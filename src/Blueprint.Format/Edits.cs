@@ -380,19 +380,17 @@ public static class Transform
 
     /// <summary>
     /// Flips buildings left to right (<paramref name="horizontal"/>) or top to bottom about (cx, cy):
-    /// positions reflect; directions reflect (east and west swap left to right, north and south top
-    /// to bottom) for buildings <paramref name="turns"/> says can turn; buildings <paramref name="mirrors"/> says
-    /// can mirror toggle their mirror flag.
+    /// positions reflect, and each building takes the direction and mirror <paramref name="flipped"/>
+    /// gives it (the game's rule for one building flipped, which knows its prototype).
     /// </summary>
     public static void Flip(IEnumerable<BlueprintEntity> entities, double cx, double cy, bool horizontal,
-        Func<BlueprintEntity, bool> turns, Func<BlueprintEntity, bool> mirrors)
+        Func<BlueprintEntity, (int Direction, bool Mirror)> flipped)
     {
         foreach (var e in entities)
         {
             if (horizontal) e.X = 2 * cx - e.X;
             else e.Y = 2 * cy - e.Y;
-            if (turns(e)) e.Direction = horizontal ? (16 - e.Direction) % 16 : (24 - e.Direction) % 16;
-            if (mirrors(e)) e.Mirror = !e.Mirror;
+            (e.Direction, e.Mirror) = flipped(e);
         }
     }
 }

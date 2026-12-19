@@ -128,6 +128,9 @@ public sealed class Scene
     /// <summary>The belt-like buildings by tile (belts, undergrounds, splitters), for working out belt shapes.</summary>
     public IReadOnlyDictionary<(int X, int Y), Conveyor> Conveyors { get; private init; } = new Dictionary<(int X, int Y), Conveyor>();
 
+    /// <summary>Every fluid connection in the blueprint: the tile it is on and the way it points (0 to 3).</summary>
+    public IReadOnlySet<(int X, int Y, int Way)> Ports { get; private init; } = new HashSet<(int X, int Y, int Way)>();
+
     /// <summary>The blueprint's tiles, one merged shape per colour, drawn under everything.</summary>
     public IReadOnlyList<TileShape> Tiles { get; }
 
@@ -234,10 +237,16 @@ public sealed class Scene
         var conveyors = new Dictionary<(int X, int Y), Conveyor>();
         for (int i = 0; i < entities.Count; i++) AddConveyor(conveyors, i, entities[i], prototypes);
         var at = Lookup(conveyors);
+        var ports = new HashSet<(int X, int Y, int Way)>();
+        foreach (var e in entities) AddPorts(ports, e, prototypes);
         for (int i = 0; i < items.Length; i++)
-            items[i] = Layout(entities[i], prototypes, onPlatform, circuitWired.Contains(entities[i].EntityNumber), at);
+            items[i] = Layout(entities[i], prototypes, onPlatform, circuitWired.Contains(entities[i].EntityNumber), at, ports.Contains);
         AddConnections(items, entities, prototypes, onPlatform);
-        return new Scene(items, tiles ?? BuildTiles(blueprint, prototypes), BuildWires(blueprint, items, prototypes)) { Conveyors = conveyors };
+        return new Scene(items, tiles ?? BuildTiles(blueprint, prototypes), BuildWires(blueprint, items, prototypes))
+        {
+            Conveyors = conveyors,
+            Ports = ports,
+        };
     }
 
     private static Func<int, int, Conveyor?> Lookup(IReadOnlyDictionary<(int X, int Y), Conveyor> conveyors) =>
@@ -246,6 +255,57 @@ public sealed class Scene
     /// <summary>Whether an underground is an exit (the game writes "type": "output"; an entrance "input").</summary>
     public static bool IsExit(Format.BlueprintEntity e) =>
         e.Json["type"] is System.Text.Json.Nodes.JsonValue t && t.TryGetValue(out string? s) && s == "output";
+
+    /// <summary>
+    /// A building's fluid connections where it stands: the tile each is on (from its centre's), the way it
+    /// points, and the connection. A machine whose connections need a fluid recipe has only those its
+    /// recipe uses: as many inputs and outputs as it takes and makes fluids, first ones first, as the game shows.
+    /// </summary>
+    private static IEnumerable<(int X, int Y, int Way, FluidPort Port)> PortsOf(Format.BlueprintEntity e, EntityInfo info, Prototypes prototypes)
+    {
+        if (info.Ports is not { } ports) yield break;
+        var (fluidsIn, fluidsOut) = info.PortsNeedFluidRecipe ? prototypes.FluidsOf(e.Json["recipe"]?.ToString()) : (0, 0);
+        foreach (var port in ports)
+        {
+            if (info.PortsNeedFluidRecipe && (port.Flow == 'i' ? port.Rank >= fluidsIn : port.Flow == 'o' ? port.Rank >= fluidsOut : fluidsIn + fluidsOut == 0))
+                continue;
+            var (x, y, way) = port.Place(e.Direction, e.Mirror);
+            yield return ((int)Math.Floor(e.X + x), (int)Math.Floor(e.Y + y), way, port);
+        }
+    }
+
+    private static void AddPorts(HashSet<(int X, int Y, int Way)> into, Format.BlueprintEntity e, Prototypes? prototypes)
+    {
+        if (prototypes?.Find(e.Name) is not { } info) return;
+        foreach (var (x, y, way, _) in PortsOf(e, info, prototypes)) into.Add((x, y, way));
+    }
+
+    /// <summary>
+    /// The pipe ends and pipe stubs drawn at a building's fluid connections, as the game draws them on
+    /// the tile just outside each: its pipe picture always, its cover where nothing there joins it
+    /// (a connection on that tile pointing back). <paramref name="joined"/> says whether a connection is
+    /// on a tile pointing a way.
+    /// </summary>
+    private static List<SpriteLayer>? PortLayers(Format.BlueprintEntity e, EntityInfo info, Prototypes prototypes,
+        Func<(int X, int Y, int Way), bool> joined)
+    {
+        List<SpriteLayer>? result = null;
+        foreach (var (x, y, way, port) in PortsOf(e, info, prototypes))
+        {
+            var (sx, sy) = FluidPort.Step(way);
+            var picture = e.Mirror && port.MirroredPicture is { } mirrored ? mirrored : port.Picture;
+            bool open = port.AlwaysCovers || !joined((x + sx, y + sy, (way + 2) % 4));
+            if (picture is null && (!open || port.Covers is null)) continue;
+            // From the building's position to the centre of the tile outside the connection.
+            double dx = x + sx + 0.5 - e.X, dy = y + sy + 0.5 - e.Y;
+            result ??= [];
+            if (picture is not null)
+                foreach (var layer in picture[way]) result.Add(layer with { ShiftX = layer.ShiftX + dx, ShiftY = layer.ShiftY + dy });
+            if (open && port.Covers is { } covers)
+                foreach (var layer in covers[way]) result.Add(layer with { ShiftX = layer.ShiftX + dx, ShiftY = layer.ShiftY + dy });
+        }
+        return result;
+    }
 
     /// <summary>Notes a belt, underground or splitter on each tile it covers.</summary>
     private static void AddConveyor(Dictionary<(int X, int Y), Conveyor> into, int index, Format.BlueprintEntity e, Prototypes? prototypes)
@@ -300,11 +360,15 @@ public sealed class Scene
         var placed = scene?.Conveyors;
         Func<int, int, Conveyor?> at = (x, y) =>
             hand.TryGetValue((x, y), out var c) ? c : placed is not null && placed.TryGetValue((x, y), out var p) ? p : null;
+        var handPorts = new HashSet<(int X, int Y, int Way)>();
+        foreach (var e in entities) AddPorts(handPorts, e, prototypes);
+        var placedPorts = scene?.Ports;
+        Func<(int X, int Y, int Way), bool> joined = p => handPorts.Contains(p) || placedPorts is not null && placedPorts.Contains(p);
 
         var parts = new List<GhostPart>();
         foreach (var e in entities)
         {
-            var it = Layout(e, prototypes, platform, wired: false, at);
+            var it = Layout(e, prototypes, platform, wired: false, at, joined);
             parts.Add(new GhostPart(it.PosX, it.PosY, it.Sprites, it.Icon, it.IconSize, new Rect(it.X, it.Y, it.W, it.H), it.Facing));
         }
 
@@ -336,10 +400,12 @@ public sealed class Scene
     public static bool OnPlatform(Format.Blueprint blueprint, Prototypes? prototypes) => IsPlatform(blueprint, prototypes);
 
     private static SceneItem Layout(Format.BlueprintEntity e, Prototypes? prototypes, bool platform, bool wired,
-        Func<int, int, Conveyor?>? conveyors = null)
+        Func<int, int, Conveyor?>? conveyors = null, Func<(int X, int Y, int Way), bool>? joined = null)
     {
         EntityInfo? info = prototypes?.Find(e.Name);
-        var sprites = platform && info?.PlatformSprites is { } onPlatform ? onPlatform : info?.Sprites;
+        var sprites = e.Mirror && info?.FlippedSprites is { } flipped ? flipped
+            : platform && info?.PlatformSprites is { } onPlatform ? onPlatform : info?.Sprites;
+        var circuitConnector = e.Mirror && info?.FlippedCircuitConnector is { } flippedConnector ? flippedConnector : info?.CircuitConnector;
         Box box = info?.CollisionBox ?? new Box(-0.5, -0.5, 0.5, 0.5);
         if (e.IsTurned) box = new Box(box.Top, box.Left, box.Bottom, box.Right); // swap width and height
         Box select = info?.SelectionBox ?? box;
@@ -364,7 +430,7 @@ public sealed class Scene
             Style = info is null ? Styles.UnknownStyle : Styles.For(info.Type),
             Icon = info?.Icon.Count > 0 ? info.Icon[0] : null,
             Sprites = sprites?[SpriteReader.Direction4(e.Direction)] is { Count: > 0 } layers
-                ? wired && info?.CircuitConnector?[SpriteReader.Direction4(e.Direction)] is { Count: > 0 } connector
+                ? wired && circuitConnector?[SpriteReader.Direction4(e.Direction)] is { Count: > 0 } connector
                     ? [.. layers, .. connector]
                     : layers
                 : null,
@@ -374,6 +440,10 @@ public sealed class Scene
         };
         if (info is not null && ConveyorSprites(e, info, conveyors ?? ((_, _) => null)) is { } pieces) item.Sprites = pieces;
         if (item.Sprites is null && info?.Directions > 0) item.Facing = e.Direction + 1;
+        // Pipe ends go under the building, for one drawn with its pictures (not a pipe, drawn as its icon for now).
+        if (item.Sprites is not null && info?.Ports is not null
+            && PortLayers(e, info, prototypes!, joined ?? (_ => false)) is { } portLayers)
+            item.Sprites = [.. portLayers, .. item.Sprites];
         var bounds = new Rect(item.X, item.Y, item.W, item.H);
         bounds.Union(new Rect(item.IconX, item.IconY, iconSize, iconSize));
         bounds.Union(item.Select);

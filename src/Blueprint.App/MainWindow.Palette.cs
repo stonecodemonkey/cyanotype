@@ -106,7 +106,7 @@ public partial class MainWindow
                 {
                     if (SlotKey(picked) == HandKey) Take(null);
                     else if (picked.Tile is { } tile) TakeTile(tile);
-                    else Take(picked.Entity, _handDirection);
+                    else Take(picked.Entity, _handDirection, _handMirror);
                 };
                 _paletteSlots.Add((slot, SlotKey(item)));
                 panel.Children.Add(slot);

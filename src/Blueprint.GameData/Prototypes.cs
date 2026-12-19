@@ -40,13 +40,22 @@ public sealed record TileVariants(string File, int Count, int Size, double Scale
 /// <param name="SelectionBox">The box the cursor picks it by (bigger than a small pole's collision box); null when the dump has none.</param>
 /// <param name="Electric">It runs on (or makes) electricity, so a pole in reach connects it: its <c>energy_source</c> is electric.</param>
 /// <param name="MiningTime">Its <c>minable.mining_time</c>, in seconds at mining speed 1; null when it can't be mined (the hub).</param>
+/// <param name="Mirrors">A flip toggles its mirror (<c>use_mirroring</c>: chemical plants, inserters, drills, ...); see <see cref="Flipping"/>.</param>
+/// <param name="Flips">A blueprint holding it can be flipped: false for train stops, rail signals and thrusters, as in the game.</param>
+/// <param name="FlippedSprites">Its layers when mirrored (<c>graphics_set_flipped</c>: the recycler, burner drill, pumpjack); else null.</param>
+/// <param name="FlippedCircuitConnector">Its circuit connector when mirrored (<c>circuit_connector_flipped</c>); else null.</param>
+/// <param name="Ports">Its fluid connections, with the pipe ends drawn at them; null for none.</param>
+/// <param name="PortsNeedFluidRecipe">Its fluid connections are there only with a recipe that takes or makes a fluid (<c>fluid_boxes_off_when_no_fluid_recipe</c>).</param>
 public sealed record EntityInfo(string Name, string Type, Box CollisionBox, IReadOnlyList<IconLayer> Icon, bool Placeable,
     IReadOnlyList<SpriteLayer>[]? Sprites = null, IReadOnlyList<SpriteLayer>[]? PlatformSprites = null,
     ConnectionSet? Connections = null, ConnectionSet? PlatformConnections = null,
     IReadOnlyDictionary<int, WirePoint>[]? WirePoints = null, IReadOnlyList<SpriteLayer>[]? CircuitConnector = null,
     int Directions = 4, int BuildGrid = 1, PlacedTurn PlacedTurn = PlacedTurn.Full, BeltArt? Belt = null,
     UndergroundArt? Underground = null, SplitterArt? Splitter = null, PlacementRules? Rules = null,
-    double? MiningTime = null, PoleInfo? Pole = null, Box? SelectionBox = null, bool Electric = false);
+    double? MiningTime = null, PoleInfo? Pole = null, Box? SelectionBox = null, bool Electric = false,
+    bool Mirrors = false, bool Flips = true, IReadOnlyList<SpriteLayer>[]? FlippedSprites = null,
+    IReadOnlyList<SpriteLayer>[]? FlippedCircuitConnector = null,
+    IReadOnlyList<FluidPort>? Ports = null, bool PortsNeedFluidRecipe = false);
 
 /// <summary>
 /// One of the game's cursor boxes (<c>utility-sprites.cursor_box</c>): a whole box for buildings of
@@ -140,6 +149,30 @@ public sealed class Prototypes
         p.TryGetProperty("minable", out var m) && m.ValueKind == JsonValueKind.Object
             ? m.TryGetProperty("mining_time", out var t) && t.ValueKind == JsonValueKind.Number ? Math.Max(0, t.GetDouble()) : 0
             : null;
+
+    private Dictionary<string, (int In, int Out)> _fluidRecipes = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// How many fluids a recipe takes and makes, (0, 0) for none or an unknown recipe: a machine whose
+    /// connections need a fluid recipe shows that many of its input and output connections.
+    /// </summary>
+    public (int In, int Out) FluidsOf(string? recipe) =>
+        recipe is not null && _fluidRecipes.TryGetValue(recipe, out var n) ? n : (0, 0);
+
+    private static Dictionary<string, (int, int)> ReadFluidRecipes(JsonElement raw)
+    {
+        var result = new Dictionary<string, (int, int)>(StringComparer.Ordinal);
+        if (!raw.TryGetProperty("recipe", out var recipes) || recipes.ValueKind != JsonValueKind.Object) return result;
+        static int Fluids(JsonElement r, string key) =>
+            r.TryGetProperty(key, out var list) && list.ValueKind == JsonValueKind.Array
+                ? list.EnumerateArray().Count(i => i.ValueKind == JsonValueKind.Object && i.TryGetProperty("type", out var t)
+                    && t.ValueKind == JsonValueKind.String && t.GetString() == "fluid")
+                : 0;
+        foreach (var r in recipes.EnumerateObject())
+            if (r.Value.ValueKind == JsonValueKind.Object && (Fluids(r.Value, "ingredients"), Fluids(r.Value, "results")) is var n && n != (0, 0))
+                result[r.Name] = n;
+        return result;
+    }
 
     /// <summary>The game's cursor boxes by kind ("regular", "not_allowed", "electricity", "pair", ...).</summary>
     public IReadOnlyDictionary<string, CursorBox> CursorBoxes { get; private set; } = new Dictionary<string, CursorBox>();
@@ -309,7 +342,12 @@ public sealed class Prototypes
                     type.Name == "electric-pole" ? PoleOf(p) : null,
                     p.TryGetProperty("selection_box", out var sb) && TryReadBox(sb, out Box selection) ? selection : null,
                     p.TryGetProperty("energy_source", out var es) && es.ValueKind == JsonValueKind.Object
-                        && es.TryGetProperty("type", out var est) && est.ValueKind == JsonValueKind.String && est.GetString() == "electric"));
+                        && es.TryGetProperty("type", out var est) && est.ValueKind == JsonValueKind.String && est.GetString() == "electric",
+                    MirrorsOf(type.Name, p), !NeverFlips.Contains(type.Name),
+                    placeable ? EntityGraphics.ReadFlipped(type.Name, p) : null,
+                    placeable ? EntityGraphics.ReadCircuitConnector(p, "circuit_connector_flipped") : null,
+                    placeable ? FluidPort.Read(type.Name, p) : null,
+                    p.TryGetProperty("fluid_boxes_off_when_no_fluid_recipe", out var off) && off.ValueKind == JsonValueKind.True));
             }
         }
         var tileColors = new Dictionary<string, (byte, byte, byte)>(StringComparer.Ordinal);
@@ -337,6 +375,7 @@ public sealed class Prototypes
         result.Starter = ReadStarter(raw, entities);
         result.MiningSpeed = ReadMiningSpeed(raw);
         result.CursorBoxes = ReadCursorBoxes(raw);
+        result._fluidRecipes = ReadFluidRecipes(raw);
         if (tiles.ValueKind == JsonValueKind.Object)
             foreach (var tile in tiles.EnumerateObject())
                 if (ReadTileArt(tile.Value) is { } art) result._tileArt[tile.Name] = art;
@@ -448,6 +487,28 @@ public sealed class Prototypes
 
     /// <summary>Turrets: the gun, laser, rocket and tesla turrets aim themselves and keep no facing; only a turret_base_has_direction (or 8-way) one does.</summary>
     private static readonly HashSet<string> TurretTypes = new(StringComparer.Ordinal) { "ammo-turret", "electric-turret", "fluid-turret", "turret" };
+
+    /// <summary>
+    /// Types that keep the game from flipping a blueprint holding them (their prototypes' <c>allows_flipping</c>
+    /// is false in the running game; the dump doesn't hold it). Checked in game, 2026-12-19.
+    /// </summary>
+    private static readonly HashSet<string> NeverFlips = new(StringComparer.Ordinal)
+    {
+        "train-stop", "rail-signal", "rail-chain-signal", "thruster",
+    };
+
+    /// <summary>
+    /// Whether a flip toggles its mirror: <c>use_mirroring</c> when the dump has it, else the game's
+    /// defaults: true for inserters and mining drills, and for crafting machines that have a
+    /// <c>vector_to_place_result</c> (none of the base game's do).
+    /// </summary>
+    private static bool MirrorsOf(string type, JsonElement p)
+    {
+        if (p.TryGetProperty("use_mirroring", out var m) && m.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            return m.ValueKind == JsonValueKind.True;
+        if (type is "inserter" or "mining-drill") return true;
+        return type is "assembling-machine" or "furnace" or "rocket-silo" && p.TryGetProperty("vector_to_place_result", out _);
+    }
 
     /// <summary>Types the game never turns once placed (checked with its own rotate, 2026-12-19).</summary>
     private static readonly HashSet<string> FixedOncePlaced = new(StringComparer.Ordinal)

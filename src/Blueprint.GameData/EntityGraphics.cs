@@ -96,6 +96,19 @@ public static class EntityGraphics
     public static IReadOnlyList<SpriteLayer>[]? Read(string type, JsonElement prototype) =>
         SpecialTypes.Contains(type) ? null : Read(Slots.GetValueOrDefault(type), prototype);
 
+    /// <summary>
+    /// The layers of a mirrored building, from its <c>graphics_set_flipped</c> read in place of its
+    /// <c>graphics_set</c>; null when it has none (it looks the same mirrored).
+    /// </summary>
+    public static IReadOnlyList<SpriteLayer>[]? ReadFlipped(string type, JsonElement prototype)
+    {
+        if (!prototype.TryGetProperty("graphics_set_flipped", out var flipped) || flipped.ValueKind != JsonValueKind.Object
+            || System.Text.Json.Nodes.JsonNode.Parse(prototype.GetRawText()) is not System.Text.Json.Nodes.JsonObject copy) return null;
+        copy["graphics_set"] = System.Text.Json.Nodes.JsonNode.Parse(flipped.GetRawText());
+        using var doc = JsonDocument.Parse(copy.ToJsonString());
+        return Read(type, doc.RootElement.Clone());
+    }
+
     /// <summary>The layers on a space platform, or null when the type looks the same there.</summary>
     public static IReadOnlyList<SpriteLayer>[]? ReadPlatform(string type, JsonElement prototype) =>
         PlatformSlots.TryGetValue(type, out var slots) ? Read(slots, prototype) : null;
@@ -268,9 +281,9 @@ public static class EntityGraphics
     /// directions. The game draws it only when the entity has a red or green wire. Null when the
     /// entity has none.
     /// </summary>
-    public static IReadOnlyList<SpriteLayer>[]? ReadCircuitConnector(JsonElement prototype)
+    public static IReadOnlyList<SpriteLayer>[]? ReadCircuitConnector(JsonElement prototype, string key = "circuit_connector")
     {
-        if (!prototype.TryGetProperty("circuit_connector", out var cc)) return null;
+        if (!prototype.TryGetProperty(key, out var cc)) return null;
         var result = new IReadOnlyList<SpriteLayer>[4];
         bool any = false;
         for (int dir = 0; dir < 4; dir++)

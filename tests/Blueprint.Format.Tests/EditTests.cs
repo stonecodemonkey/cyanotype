@@ -143,20 +143,20 @@ public sealed class EditTests
     }
 
     [TestMethod]
-    public void FlippingReflectsDirectionsAndTogglesMirror()
+    public void FlippingReflectsPositionsAndTakesEachBuildingsOwnFlip()
     {
         var bp = Load("egg-burner.txt");
         var e = bp.Entities[0];
-        e.Direction = 4; // east
-        Transform.Flip([e], 0, 0, horizontal: true, _ => true, _ => false);
-        Assert.AreEqual(12, e.Direction, "east becomes west left to right");
-        Transform.Flip([e], 0, 0, horizontal: false, _ => true, _ => false);
-        Assert.AreEqual(12, e.Direction, "west stays west top to bottom");
-        e.Direction = 0;
-        Transform.Flip([e], 0, 0, horizontal: false, _ => false, _ => true);
-        Assert.AreEqual(0, e.Direction, "something that can't turn keeps its direction");
+        e.X = 3.5;
+        e.Y = -1.5;
+        e.Direction = 4;
+        Transform.Flip([e], 0.5, 0.5, horizontal: true, x => (12, !x.Mirror));
+        Assert.AreEqual(-2.5, e.X, "reflected about x = 0.5");
+        Assert.AreEqual(-1.5, e.Y, "left to right keeps y");
+        Assert.AreEqual(12, e.Direction);
         Assert.IsTrue(e.Mirror);
-        Transform.Flip([e], 0, 0, horizontal: false, _ => false, _ => true);
+        Transform.Flip([e], 0.5, 0.5, horizontal: false, x => (x.Direction, !x.Mirror));
+        Assert.AreEqual(2.5, e.Y, "reflected about y = 0.5");
         Assert.IsFalse(e.Mirror);
         Assert.IsNull(e.Json["mirror"], "the game leaves out false");
     }

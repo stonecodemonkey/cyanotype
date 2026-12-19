@@ -25,6 +25,7 @@ public partial class MainWindow
     private DispatcherTimer? _saveTimer;
     private string? _hand;              // the building in hand (an entity name), or null
     private int _handDirection;
+    private bool _handMirror;           // flipped by H or V, for buildings that mirror
     private Point? _mouseWorld;         // the world point under the mouse, while it is over the canvas
 
     private void HookEditor()
@@ -124,12 +125,14 @@ public partial class MainWindow
 
     // ---- The hand ----
 
-    /// <summary>Puts a building in hand (null empties it), facing as the last one did when it can.</summary>
-    private void Take(string? entity, int direction = 0)
+    /// <summary>Puts a building in hand (null empties it), facing and mirrored as the last one was when it can.</summary>
+    private void Take(string? entity, int direction = 0, bool mirror = false)
     {
         _handTile = null;
         _hand = entity;
-        _handDirection = entity is not null && _prototypes?.Find(entity) is { } info ? Fit(direction, info.Directions) : 0;
+        var info = entity is not null ? _prototypes?.Find(entity) : null;
+        _handDirection = info is not null ? Fit(direction, info.Directions) : 0;
+        _handMirror = mirror && info is { Mirrors: true };
         MarkPaletteHand();
         UpdateGhost();
         if (entity is not null) Canvas.Focus();
@@ -165,7 +168,7 @@ public partial class MainWindow
             ["name"] = _hand,
             ["position"] = new JsonObject { ["x"] = 0, ["y"] = 0 },
         })
-        { Direction = _handDirection };
+        { Direction = _handDirection, Mirror = _handMirror };
         var box = BoxOf(info, entity);
         // An odd number of tiles centres on a tile, an even number on a tile edge, as the game snaps.
         double w = Scene.Footprint(box.Width), h = Scene.Footprint(box.Height);
@@ -395,6 +398,11 @@ public partial class MainWindow
             Rotate(back: modifiers == ModifierKeys.Shift);
             return true;
         }
+        if (e.Key is Key.H or Key.V && modifiers == ModifierKeys.None)
+        {
+            Flip(horizontal: e.Key == Key.H);
+            return true;
+        }
         if (_handTile is not null && modifiers == ModifierKeys.None && e.Key is Key.Add or Key.Subtract or Key.OemPlus or Key.OemMinus)
         {
             ChangeBrush(e.Key is Key.Add or Key.OemPlus ? 1 : -1);
@@ -496,6 +504,58 @@ public partial class MainWindow
             Message($"{entity.Name} can't be built from the palette.");
             return;
         }
-        Take(entity.Name, entity.Direction);
+        Take(entity.Name, entity.Direction, entity.Mirror);
+    }
+
+    /// <summary>
+    /// H flips the building in hand left to right, V top to bottom, or else the one under the cursor,
+    /// as the game does (see <see cref="Flipping.Flip"/>). Placed, a building flips only as far as it
+    /// can turn where it stands; an underground's pair flips with it, entrance and exit trading places.
+    /// </summary>
+    private void Flip(bool horizontal)
+    {
+        if (_prototypes is null || _handTile is not null) return;
+        if (_hand is not null)
+        {
+            if (_prototypes.Find(_hand) is not { } held) return;
+            // In hand nothing has a recipe yet, and nothing stops it turning, so it flips as one with a recipe.
+            (_handDirection, _handMirror) = Flipping.Flip(held, _handDirection, _handMirror, hasRecipe: true, horizontal);
+            if (held.Mirrors) Message(_handMirror ? $"{_hand} mirrored." : $"{_hand} not mirrored.");
+            UpdateGhost();
+            return;
+        }
+        if (_history is null || _mouseWorld is not { } world || Canvas.Scene is not { } scene) return;
+        int index = scene.ItemAt(world);
+        if (index < 0 || index >= _history.Blueprint.Entities.Count) return;
+        var entity = _history.Blueprint.Entities[index];
+        if (_prototypes.Find(entity.Name) is not { } info) return;
+        bool hasRecipe = entity.Json["recipe"] is not null;
+        var (to, mirror) = Flipping.Flip(info, entity.Direction, entity.Mirror, hasRecipe, horizontal);
+        if (to == entity.Direction && mirror == entity.Mirror)
+        {
+            if (info.PlacedTurn == PlacedTurn.NeedsRecipe && !hasRecipe && (info.Directions > 0 || info.Mirrors))
+                Message($"{entity.Name} flips once placed only with a fluid recipe, as in the game.");
+            return;
+        }
+        if (info.PlacedTurn == PlacedTurn.None && to != entity.Direction)
+        {
+            Message($"{entity.Name} can't flip that way once placed (nor in the game): pick it up and place it flipped.");
+            return;
+        }
+        if (info.Underground is { } underground && to != entity.Direction)
+        {
+            var pair = PartnerOf(entity, underground) is { } partner ? new[] { entity, partner } : [entity];
+            _history.Apply(new ChangeEntities($"Flipped {entity.Name}", pair, e =>
+            {
+                e.Direction = (e.Direction + 8) % 16;
+                e.Json["type"] = Scene.IsExit(e) ? "input" : "output";
+            }));
+            return;
+        }
+        _history.Apply(new ChangeEntities($"Flipped {entity.Name}", [entity], e =>
+        {
+            e.Direction = to;
+            e.Mirror = mirror;
+        }));
     }
 }

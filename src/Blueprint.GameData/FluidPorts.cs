@@ -1,0 +1,124 @@
+using System.Text.Json;
+
+namespace Blueprint.GameData;
+
+/// <summary>
+/// One fluid connection of a building, as its prototype gives it for the building facing north:
+/// the tile inside the building it is on (<paramref name="X"/>, <paramref name="Y"/> from the centre)
+/// and the way it points out (0 north, 4 east, 8 south, 12 west). The pipe that joins it is on the
+/// next tile that way.
+/// </summary>
+/// <param name="Positions">For a connection placed by direction instead (the pumpjack's): its tile facing north, east, south and west.</param>
+/// <param name="Covers">The pipe end drawn on the tile outside when nothing joins it (<c>pipe_covers</c>), per way it points; null for none.</param>
+/// <param name="Picture">The pipe stub drawn on the tile outside always (<c>pipe_picture</c>, on some crafting machines), per way; null for none.</param>
+/// <param name="MirroredPicture">The same for a mirrored building (<c>mirrored_pipe_picture</c>); null to use <paramref name="Picture"/>.</param>
+/// <param name="AlwaysCovers">The pipe end is drawn even when something joins it (<c>always_draw_covers</c>).</param>
+/// <param name="Flow">Its fluid box's <c>production_type</c>: 'i' input, 'o' output, else ' '.</param>
+/// <param name="Rank">Which input (or output) box of the building it belongs to, from 0, in the prototype's order.</param>
+public sealed record FluidPort(double X, double Y, int Direction, IReadOnlyList<(double X, double Y)>? Positions,
+    IReadOnlyList<SpriteLayer>[]? Covers, IReadOnlyList<SpriteLayer>[]? Picture, IReadOnlyList<SpriteLayer>[]? MirroredPicture,
+    bool AlwaysCovers, char Flow = ' ', int Rank = 0)
+{
+    /// <summary>
+    /// Where the connection is for a building at its own direction (16-way) and mirror: the tile's
+    /// centre from the building's centre, and the way it points (0 to 3: north, east, south, west).
+    /// Mirrored, the building is flipped over the axis it faces along, so what faced east faces west;
+    /// then it turns with the building.
+    /// </summary>
+    public (double X, double Y, int Way) Place(int direction, bool mirror)
+    {
+        int turn = SpriteReader.Direction4(direction);
+        double x = X, y = Y;
+        int way = Direction / 4 % 4;
+        if (Positions is { Count: 4 } byDirection)
+        {
+            (x, y) = byDirection[turn];
+            return (x, y, (way + turn) % 4);
+        }
+        if (mirror)
+        {
+            x = -x;
+            if (way % 2 == 1) way = (way + 2) % 4;
+        }
+        for (int k = 0; k < turn; k++) (x, y) = (-y, x);
+        return (x, y, (way + turn) % 4);
+    }
+
+    /// <summary>The step to the next tile each way (north, east, south, west).</summary>
+    public static (int X, int Y) Step(int way) => way switch { 0 => (0, -1), 1 => (1, 0), 2 => (0, 1), _ => (-1, 0) };
+
+    private static readonly string[] BoxKeys = ["fluid_box", "input_fluid_box", "output_fluid_box", "fuel_fluid_box", "oxidizer_fluid_box"];
+
+    /// <summary>
+    /// Every fluid connection of a prototype that joins the next tile (an underground or linked one doesn't),
+    /// from its fluid boxes, including one in its energy source; null when it has none. A mining drill's
+    /// input is left out: the game shows it only on ore that needs a fluid, which a blueprint doesn't hold.
+    /// </summary>
+    public static IReadOnlyList<FluidPort>? Read(string type, JsonElement prototype)
+    {
+        var boxes = new List<JsonElement>();
+        foreach (string key in BoxKeys)
+            if (!(type == "mining-drill" && key == "input_fluid_box")
+                && prototype.TryGetProperty(key, out var box) && box.ValueKind == JsonValueKind.Object) boxes.Add(box);
+        if (prototype.TryGetProperty("fluid_boxes", out var list) && list.ValueKind == JsonValueKind.Array)
+            boxes.AddRange(list.EnumerateArray().Where(b => b.ValueKind == JsonValueKind.Object));
+        if (prototype.TryGetProperty("energy_source", out var energy) && energy.ValueKind == JsonValueKind.Object
+            && energy.TryGetProperty("fluid_box", out var fuel) && fuel.ValueKind == JsonValueKind.Object) boxes.Add(fuel);
+
+        var ports = new List<FluidPort>();
+        int inputs = 0, outputs = 0;
+        foreach (var box in boxes)
+        {
+            string production = box.TryGetProperty("production_type", out var pt) && pt.ValueKind == JsonValueKind.String ? pt.GetString()! : "";
+            char flow = production switch { "input" => 'i', "output" => 'o', _ => ' ' };
+            int rank = flow == 'i' ? inputs++ : flow == 'o' ? outputs++ : 0;
+            if (!box.TryGetProperty("pipe_connections", out var connections) || connections.ValueKind != JsonValueKind.Array) continue;
+            var covers = FourWays(box, "pipe_covers");
+            var picture = FourWays(box, "pipe_picture");
+            var mirrored = FourWays(box, "mirrored_pipe_picture");
+            bool always = box.TryGetProperty("always_draw_covers", out var a) && a.ValueKind == JsonValueKind.True;
+            foreach (var c in connections.EnumerateArray())
+            {
+                if (c.ValueKind != JsonValueKind.Object) continue;
+                if (c.TryGetProperty("connection_type", out var kind) && kind.ValueKind == JsonValueKind.String && kind.GetString() != "normal") continue;
+                int direction = c.TryGetProperty("direction", out var d) && d.ValueKind == JsonValueKind.Number ? d.GetInt32() : 0;
+                if (direction % 4 != 0) continue;
+                IReadOnlyList<(double, double)>? positions = null;
+                double x = 0, y = 0;
+                if (c.TryGetProperty("positions", out var many) && many.ValueKind == JsonValueKind.Array)
+                {
+                    var read = many.EnumerateArray().Select(Vector).ToList();
+                    if (read.Count != 4) continue;
+                    positions = read;
+                }
+                else if (c.TryGetProperty("position", out var p)) (x, y) = Vector(p);
+                else continue;
+                ports.Add(new FluidPort(x, y, direction, positions, covers, picture, mirrored, always, flow, rank));
+            }
+        }
+        return ports.Count > 0 ? ports : null;
+    }
+
+    private static (double, double) Vector(JsonElement v)
+    {
+        if (v.ValueKind == JsonValueKind.Array && v.GetArrayLength() >= 2) return (v[0].GetDouble(), v[1].GetDouble());
+        if (v.ValueKind == JsonValueKind.Object && v.TryGetProperty("x", out var x) && v.TryGetProperty("y", out var y)) return (x.GetDouble(), y.GetDouble());
+        return (0, 0);
+    }
+
+    /// <summary>A Sprite4Way read for each way; null when missing or empty (the foundry's placeholder pipe picture).</summary>
+    private static IReadOnlyList<SpriteLayer>[]? FourWays(JsonElement box, string key)
+    {
+        if (!box.TryGetProperty(key, out var picture) || picture.ValueKind != JsonValueKind.Object) return null;
+        var result = new IReadOnlyList<SpriteLayer>[4];
+        bool any = false;
+        for (int way = 0; way < 4; way++)
+        {
+            var layers = new List<SpriteLayer>();
+            SpriteReader.Read(picture, way, layers);
+            result[way] = layers;
+            any |= layers.Count > 0;
+        }
+        return any ? result : null;
+    }
+}
