@@ -1,0 +1,255 @@
+using System.Buffers.Binary;
+using System.Text.Json;
+using Blueprint.GameData;
+
+namespace Blueprint.GameData.Tests;
+
+/// <summary>Sprite layers read from the real dump, checked against the real PNGs (sizes from their headers).</summary>
+[TestClass]
+public sealed class GraphicsTests
+{
+    private static Prototypes? _prototypes;
+    private static FactorioInstall? _install;
+
+    [ClassInitialize]
+    public static void Load(TestContext _)
+    {
+        _install = FactorioInstall.Find();
+        if (Prototypes.DefaultDumpPath is { } dump) _prototypes = Prototypes.Load(dump);
+    }
+
+    private static Prototypes Protos => _prototypes ?? throw new AssertInconclusiveException("No prototype dump.");
+    private static FactorioInstall Install => _install ?? throw new AssertInconclusiveException("Factorio not found.");
+
+    [TestMethod]
+    public void EveryOrdinaryPlaceableEntityHasSprites()
+    {
+        var missing = Protos.Placeable
+            .Where(e => !EntityGraphics.SpecialTypes.Contains(e.Type) && e.Sprites is null)
+            .Select(e => $"{e.Name} ({e.Type})")
+            .ToList();
+        Assert.IsEmpty(missing, "no sprites for: " + string.Join(", ", missing));
+    }
+
+    [TestMethod]
+    public void EveryLayerLiesInsideItsFile()
+    {
+        var problems = new List<string>();
+        var sizes = new Dictionary<string, (int W, int H)?>();
+        foreach (var e in Protos.Placeable)
+        {
+            foreach (var set in new[] { e.Sprites, e.PlatformSprites })
+            for (int dir = 0; dir < 4 && set is not null; dir++)
+            {
+                foreach (var l in set[dir])
+                {
+                    if (!sizes.TryGetValue(l.File, out var size)) sizes[l.File] = size = PngSize(l.File);
+                    if (size is null) problems.Add($"{e.Name}: missing {l.File}");
+                    else if (l.X < 0 || l.Y < 0 || l.X + l.Width > size.Value.W || l.Y + l.Height > size.Value.H)
+                        problems.Add($"{e.Name} dir {dir}: {l.X},{l.Y} {l.Width}x{l.Height} outside {size.Value.W}x{size.Value.H} of {l.File}");
+                }
+            }
+        }
+        Assert.IsEmpty(problems, string.Join("\n", problems.Distinct().Take(40)));
+    }
+
+    [TestMethod]
+    public void AssemblerHasBaseAnimationAndShadow()
+    {
+        var layers = Protos.Find("assembling-machine-2")!.Sprites![0];
+        Assert.HasCount(3, layers);
+        StringAssert.EndsWith(layers[0].File, "assembling-machine-2-base.png");
+        StringAssert.EndsWith(layers[1].File, "assembling-machine-2-anim.png");
+        Assert.AreEqual((0, 0), (layers[1].X, layers[1].Y), "frame 0 of the animation");
+        Assert.IsTrue(layers[2].Shadow);
+        Assert.AreEqual(0.5, layers[0].Scale);
+        Assert.AreEqual(100 / 32.0, layers[0].TilesWide, 1e-9);
+    }
+
+    [TestMethod]
+    public void DirectionsPickTheRightPicture()
+    {
+        var tank = Protos.Find("storage-tank")!.Sprites!;
+        Assert.AreEqual(0, tank[0][0].X, "north: frame 0 of the 2-frame sheet");
+        Assert.AreEqual(tank[0][0].Width, tank[1][0].X, "east: frame 1");
+        Assert.AreEqual(tank[0][0].X, tank[2][0].X, "south looks like north");
+
+        var combinator = Protos.Find("constant-combinator")!.Sprites!;
+        Assert.AreNotEqual(combinator[0][0].X, combinator[1][0].X, "east is its own picture");
+
+        var drill = Protos.Find("electric-mining-drill")!.Sprites!;
+        StringAssert.EndsWith(drill[0][0].File, "-N.png");
+        StringAssert.EndsWith(drill[3][0].File, "-W.png");
+
+        var engine = Protos.Find("steam-engine")!.Sprites!;
+        Assert.AreEqual(engine[0][0].File, engine[2][0].File, "a steam engine has north and east only");
+        Assert.AreNotEqual(engine[0][0].File, engine[1][0].File);
+    }
+
+    [TestMethod]
+    public void AlwaysDrawnPartsAreIncluded()
+    {
+        // The electric mining drill's body and front are always-drawn working visualisations.
+        var drill = Protos.Find("electric-mining-drill")!.Sprites!;
+        string[] Files(int dir) => drill[dir].Select(l => Path.GetFileName(l.File)).ToArray();
+        CollectionAssert.Contains(Files(0), "electric-mining-drill.png");
+        CollectionAssert.Contains(Files(1), "electric-mining-drill-horizontal.png");
+        CollectionAssert.Contains(Files(1), "electric-mining-drill-E-front.png");
+        CollectionAssert.DoesNotContain(Files(0), "electric-mining-drill-horizontal.png");
+
+        // A part given for some directions only is drawn only there.
+        var foundry = Protos.Find("foundry")!.Sprites!;
+        CollectionAssert.Contains(foundry[0].Select(l => Path.GetFileName(l.File)).ToArray(), "foundry-pipe-connections-north.png");
+        CollectionAssert.DoesNotContain(foundry[1].Select(l => Path.GetFileName(l.File)).ToArray(), "foundry-pipe-connections-north.png");
+    }
+
+    [TestMethod]
+    public void TurretsHaveTheirBase()
+    {
+        foreach (string name in new[] { "gun-turret", "laser-turret", "tesla-turret", "rocket-turret", "railgun-turret", "flamethrower-turret" })
+        {
+            var files = Protos.Find(name)!.Sprites![0].Select(l => Path.GetFileName(l.File)).ToArray();
+            Assert.IsTrue(files.Any(f => f.Contains("base", StringComparison.Ordinal)), $"{name}: {string.Join(", ", files)}");
+        }
+    }
+
+    [TestMethod]
+    public void CargoBayHasItsPlatformLook()
+    {
+        var bay = Protos.Find("cargo-bay")!;
+        string Files(IReadOnlyList<SpriteLayer> layers) => string.Join(", ", layers.Select(l => Path.GetFileName(l.File)));
+        StringAssert.Contains(Files(bay.PlatformSprites![0]), "platform-cargo-bay");
+        Assert.DoesNotContain("platform-cargo-bay", Files(bay.Sprites![0]));
+        Assert.IsNull(Protos.Find("assembling-machine-2")!.PlatformSprites);
+    }
+
+    [TestMethod]
+    public void HubsBaysAndPadsHaveConnectionPieces()
+    {
+        foreach (string name in new[] { "space-platform-hub", "cargo-bay", "cargo-landing-pad" })
+        {
+            var set = Protos.Find(name)!.Connections;
+            Assert.IsNotNull(set, name);
+            Assert.HasCount(12, set.Pieces, name);
+            // All neighbours present but the three above: the top wall.
+            CollectionAssert.AreEqual(new[] { 1 }, set.Mapping[0b1111_1000], name);
+            Assert.IsNotEmpty(set.BridgeHorizontalWide, name);
+            Assert.IsNotEmpty(set.BridgeCrossing, name);
+        }
+        var bay = Protos.Find("cargo-bay")!;
+        string File(ConnectionSet set) => Path.GetFileName(set.Pieces[0][0][0][0].File);
+        StringAssert.StartsWith(File(bay.PlatformConnections!), "platform-");
+        StringAssert.StartsWith(File(bay.Connections!), "planet-");
+    }
+
+    [TestMethod]
+    public void PicturesKeepTheirRenderLayers()
+    {
+        Assert.AreEqual(RenderLayers.Object, RenderLayers.Of("object"));
+        var hub = Protos.Find("space-platform-hub")!.Sprites![0];
+        Assert.IsTrue(hub.Any(l => l.Layer == RenderLayers.Of("lower-object-above-shadow")));
+        // The closed cover over the hub's hatches.
+        Assert.IsTrue(hub.Any(l => l.File.Contains("upper-hatch-back", StringComparison.Ordinal) && l.Layer == RenderLayers.Of("above-inserters")));
+        Assert.IsTrue(Protos.Find("cargo-bay")!.Sprites![0].Any(l => l.File.EndsWith("shared-bay-hatch.png", StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
+    public void WirePointsComeFromTheDump()
+    {
+        var pole = Protos.Find("medium-electric-pole")!.WirePoints![0];
+        Assert.IsTrue(pole.ContainsKey(5) && pole.ContainsKey(1) && pole.ContainsKey(2));
+        Assert.IsLessThan(-2, pole[5].Y, "a pole's copper wire hangs from its top");
+        var decider = Protos.Find("decider-combinator")!.WirePoints!;
+        Assert.IsTrue(decider[0].ContainsKey(3) && decider[0].ContainsKey(4), "combinator outputs");
+        Assert.AreNotEqual(decider[0][1], decider[1][1], "points turn with the entity");
+        Assert.IsTrue(Protos.Find("bulk-inserter")!.WirePoints![0].ContainsKey(1));
+        Assert.IsNull(Protos.Find("solar-panel")!.WirePoints);
+    }
+
+    [TestMethod]
+    public void CircuitConnectorsComeFromTheDump()
+    {
+        var tank = Protos.Find("storage-tank")!.CircuitConnector!;
+        Assert.IsTrue(tank[0].Any(l => l.File.Contains("circuit-connector") && !l.Shadow), "the connector's box");
+        Assert.IsNotEmpty(Protos.Find("pump")!.CircuitConnector![1]);
+        var inserter = Protos.Find("inserter")!.CircuitConnector![0];
+        Assert.IsTrue(inserter.Any(l => l.Shadow), "an inserter's connector has shadows");
+        Assert.IsNull(Protos.Find("solar-panel")!.CircuitConnector);
+    }
+
+    [TestMethod]
+    public void TilesHaveTheirArt()
+    {
+        var platform = Protos.TileArtOf("space-platform-foundation")!;
+        Assert.IsTrue(platform.Main.Any(v => v.Size == 1));
+        Assert.IsNotNull(Protos.TileArtOf("refined-concrete")!.Material);
+        foreach (var name in new[] { "space-platform-foundation", "refined-concrete", "landfill", "stone-path" })
+        {
+            var art = Protos.TileArtOf(name)!;
+            foreach (var v in art.Main.Append(art.Material).OfType<TileVariants>())
+                Assert.IsNotNull(PngSize(v.File), $"{name}: {v.File}");
+        }
+    }
+
+    [TestMethod]
+    public void SpecialTypesWaitForTheirRenderers()
+    {
+        Assert.IsNull(Protos.Find("transport-belt")!.Sprites);
+        Assert.IsNull(Protos.Find("inserter")!.Sprites);
+        Assert.IsNull(Protos.Find("pipe")!.Sprites);
+    }
+
+    [TestMethod]
+    public void LightsAndGlowsAreLeftOut()
+    {
+        var offenders = Protos.Placeable.Where(e => e.Sprites is not null)
+            .SelectMany(e => e.Sprites!.SelectMany(d => d).Select(l => (e.Name, File: Path.GetFileNameWithoutExtension(l.File))))
+            .Select(x => (x.Name, File: x.File.Replace("lightning", "", StringComparison.OrdinalIgnoreCase)))
+            .Where(x => x.File.Contains("light", StringComparison.OrdinalIgnoreCase) || x.File.Contains("glow", StringComparison.OrdinalIgnoreCase))
+            .Select(x => $"{x.Name}: {x.File}")
+            .Distinct()
+            .ToList();
+        Assert.IsEmpty(offenders, string.Join(", ", offenders));
+        // The beacon draws only its always-drawn parts.
+        Assert.IsGreaterThanOrEqualTo(2, Protos.Find("beacon")!.Sprites![0].Count);
+    }
+
+    [TestMethod]
+    public void KnowsTileColoursAndQualityIcons()
+    {
+        Assert.AreEqual(((byte)49, (byte)48, (byte)45), Protos.TileColor("refined-concrete"));
+        Assert.IsNotNull(Protos.TileColor("space-platform-foundation"));
+        Assert.IsNull(Protos.TileColor("no-such-tile"));
+        Assert.AreEqual("__quality__/graphics/icons/quality-uncommon.png", Protos.QualityIcon("uncommon")!.Path);
+        Assert.IsNull(Protos.QualityIcon("normal"));
+    }
+
+    [TestMethod]
+    public void ReadsTintsInBothScales()
+    {
+        var layer = SpriteReader.ReadLayer(JsonDocument.Parse("""{"filename":"a.png","size":8,"tint":[255,128,0]}""").RootElement, 0)!;
+        Assert.AreEqual(1, layer.Tint.R, 1e-9);
+        Assert.AreEqual(128 / 255.0, layer.Tint.G, 1e-9);
+        Assert.AreEqual(1, layer.Tint.A, 1e-9);
+        layer = SpriteReader.ReadLayer(JsonDocument.Parse("""{"filename":"a.png","size":[8,4],"tint":{"r":0.5,"g":0.8,"b":1}}""").RootElement, 0)!;
+        Assert.AreEqual(new Tint(0.5, 0.8, 1, 1), layer.Tint);
+        Assert.AreEqual((8, 4), (layer.Width, layer.Height));
+    }
+
+    [TestMethod]
+    public void Direction4FromSixteen()
+    {
+        CollectionAssert.AreEqual(new[] { 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 0, 0 },
+            Enumerable.Range(0, 16).Select(SpriteReader.Direction4).ToArray());
+    }
+
+    /// <summary>A PNG's size from its IHDR chunk: bytes 16-23, big-endian.</summary>
+    private static (int, int)? PngSize(string gamePath)
+    {
+        using var s = Install.Open(gamePath);
+        if (s is null) return null;
+        Span<byte> header = stackalloc byte[24];
+        s.ReadExactly(header);
+        return (BinaryPrimitives.ReadInt32BigEndian(header[16..]), BinaryPrimitives.ReadInt32BigEndian(header[20..]));
+    }
+}

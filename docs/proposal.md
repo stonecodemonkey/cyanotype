@@ -39,6 +39,23 @@ A string is decoded with built-in .NET (base64, zlib, JSON) into a model that ho
 | Ratio scripts | Edit a Ratio combinator's `ratio_source` as text |
 | Export | Copy string; also save to file |
 
+**Controls match the game's defaults,** so hands already know them (checked against the game's Controls settings when M2 starts):
+
+| Input | Does | When |
+|---|---|---|
+| Mouse wheel | Zoom at the cursor | Done |
+| Left drag on empty ground | Pan, as in the map and remote views (middle drag too) | Done |
+| W, A, S, D, arrows | Pan while held, at the same screen speed at any zoom | Done |
+| Left click | Place the building in hand; select | M2 |
+| Right button held | Delete the building under the cursor after a short delay, as mining does; keep holding and sweep to delete more | M2 |
+| R, Shift+R | Rotate, rotate back | M2 |
+| F, G | Mirror horizontally, vertically | M2 |
+| Q | Pick up the building under the cursor (pipette); with one in hand, clear the hand | M2 |
+| Ctrl+C, Ctrl+X, Ctrl+V | Copy, cut, paste a selection | M2 |
+| Ctrl+Z, Ctrl+Y | Undo, redo | M2 |
+| Shift+left click, Shift+right click | Copy settings, paste settings | M4 |
+| Alt | Alt mode: recipe and setting icons on buildings | M4 |
+
 ### 5. Checking it works
 
 - **Round-trip tests:** each of the user's blueprints in `samples/` opens and exports to identical JSON.

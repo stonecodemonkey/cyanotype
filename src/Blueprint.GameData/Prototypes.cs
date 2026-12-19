@@ -12,8 +12,30 @@ public readonly record struct Box(double Left, double Top, double Right, double 
 /// <summary>One layer of an icon. Size is the icon's size in pixels inside the file (the file also holds mipmaps).</summary>
 public sealed record IconLayer(string Path, int Size);
 
+/// <summary>
+/// A tile's art. Either sheets of variations (Main: each sheet holds Count squares of Size tiles,
+/// side by side; bigger sizes are placed with their probability), or one material texture
+/// (Material: Count panels side by side, each covering several tiles). Scale is as for sprites:
+/// at 0.5 a tile is 64 pixels.
+/// </summary>
+public sealed record TileArt(IReadOnlyList<TileVariants> Main, TileVariants? Material);
+
+/// <param name="Probability">For sizes over 1: how often a free square of that size takes one.</param>
+public sealed record TileVariants(string File, int Count, int Size, double Scale, double Probability);
+
 /// <summary>What the designer needs to know about one entity prototype.</summary>
-public sealed record EntityInfo(string Name, string Type, Box CollisionBox, IReadOnlyList<IconLayer> Icon, bool Placeable);
+/// <param name="Sprites">Layers for frame 0 of each direction (north, east, south, west); null means draw the icon.</param>
+/// <param name="PlatformSprites">The same on a space platform, or null when it looks the same there.</param>
+/// <param name="Connections">How it joins its neighbours (hubs, cargo bays, landing pads), on a planet.</param>
+/// <param name="PlatformConnections">The same on a space platform.</param>
+/// <param name="CircuitConnector">The box circuit wires attach to, per direction, drawn only when a red or green wire is.</param>
+public sealed record EntityInfo(string Name, string Type, Box CollisionBox, IReadOnlyList<IconLayer> Icon, bool Placeable,
+    IReadOnlyList<SpriteLayer>[]? Sprites = null, IReadOnlyList<SpriteLayer>[]? PlatformSprites = null,
+    ConnectionSet? Connections = null, ConnectionSet? PlatformConnections = null,
+    IReadOnlyDictionary<int, WirePoint>[]? WirePoints = null, IReadOnlyList<SpriteLayer>[]? CircuitConnector = null);
+
+/// <summary>Where a wire attaches, relative to the entity's position, in tiles; and where its shadow does.</summary>
+public readonly record struct WirePoint(double X, double Y, double ShadowX, double ShadowY);
 
 /// <summary>
 /// The entity prototypes read from the game's prototype dump (factorio.exe --dump-data).
@@ -24,9 +46,16 @@ public sealed class Prototypes
 {
     private readonly Dictionary<string, EntityInfo> _entities;
 
-    private Prototypes(Dictionary<string, EntityInfo> entities)
+    private readonly Dictionary<string, (byte R, byte G, byte B)> _tileColors;
+    private readonly Dictionary<string, TileArt> _tileArt = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, IconLayer> _qualityIcons;
+
+    private Prototypes(Dictionary<string, EntityInfo> entities, Dictionary<string, (byte, byte, byte)> tileColors,
+        Dictionary<string, IconLayer> qualityIcons)
     {
         _entities = entities;
+        _tileColors = tileColors;
+        _qualityIcons = qualityIcons;
         Placeable = entities.Values.Where(e => e.Placeable).OrderBy(e => e.Name, StringComparer.Ordinal).ToList();
     }
 
@@ -47,6 +76,17 @@ public sealed class Prototypes
     public int EntityCount => _entities.Count;
 
     public EntityInfo? Find(string name) => _entities.GetValueOrDefault(name);
+
+    /// <summary>A tile's colour on the map, or null for a tile the dump doesn't have.</summary>
+    public (byte R, byte G, byte B)? TileColor(string name) =>
+        _tileColors.TryGetValue(name, out var c) ? c : null;
+
+    /// <summary>A tile's art, or null for a tile the dump doesn't have or that has none.</summary>
+    public TileArt? TileArtOf(string name) => _tileArt.GetValueOrDefault(name);
+
+    /// <summary>A quality's icon ("uncommon", "rare", ...), or null for normal and unknown names.</summary>
+    public IconLayer? QualityIcon(string quality) =>
+        quality == "normal" ? null : _qualityIcons.GetValueOrDefault(quality);
 
     public static Prototypes Load(string dumpPath)
     {
@@ -88,10 +128,52 @@ public sealed class Prototypes
                 bool placeable = placedBy.TryGetValue(proto.Name, out var item);
                 var icon = ReadIcon(p);
                 if (icon.Count == 0 && placeable) icon = ReadIcon(item);
-                entities.TryAdd(proto.Name, new EntityInfo(proto.Name, type.Name, box, icon, placeable));
+                // Pictures are read now, for placeable entities only, so drawing never touches JSON.
+                var sprites = placeable ? EntityGraphics.Read(type.Name, p) : null;
+                var platformSprites = placeable ? EntityGraphics.ReadPlatform(type.Name, p) : null;
+                var connections = placeable ? EntityGraphics.ReadConnections(type.Name, p, platform: false) : null;
+                var platformConnections = placeable ? EntityGraphics.ReadConnections(type.Name, p, platform: true) : null;
+                var wirePoints = placeable ? EntityGraphics.ReadWirePoints(p) : null;
+                var circuitConnector = placeable ? EntityGraphics.ReadCircuitConnector(p) : null;
+                entities.TryAdd(proto.Name, new EntityInfo(proto.Name, type.Name, box, icon, placeable, sprites, platformSprites,
+                    connections, platformConnections, wirePoints, circuitConnector));
             }
         }
-        return new Prototypes(entities);
+        var tileColors = new Dictionary<string, (byte, byte, byte)>(StringComparer.Ordinal);
+        if (raw.TryGetProperty("tile", out var tiles) && tiles.ValueKind == JsonValueKind.Object)
+            foreach (var tile in tiles.EnumerateObject())
+                if (tile.Value.TryGetProperty("map_color", out var color) && TryReadColor(color, out var rgb))
+                    tileColors[tile.Name] = rgb;
+
+        var qualityIcons = new Dictionary<string, IconLayer>(StringComparer.Ordinal);
+        if (raw.TryGetProperty("quality", out var qualities) && qualities.ValueKind == JsonValueKind.Object)
+            foreach (var quality in qualities.EnumerateObject())
+                if (ReadIcon(quality.Value) is [var first, ..])
+                    qualityIcons[quality.Name] = first;
+
+        var result = new Prototypes(entities, tileColors, qualityIcons);
+        if (tiles.ValueKind == JsonValueKind.Object)
+            foreach (var tile in tiles.EnumerateObject())
+                if (ReadTileArt(tile.Value) is { } art) result._tileArt[tile.Name] = art;
+        return result;
+    }
+
+    private static TileArt? ReadTileArt(JsonElement tile)
+    {
+        if (!tile.TryGetProperty("variants", out var v) || v.ValueKind != JsonValueKind.Object) return null;
+        static TileVariants? Read(JsonElement e)
+        {
+            if (e.ValueKind != JsonValueKind.Object || !e.TryGetProperty("picture", out var pic) || pic.ValueKind != JsonValueKind.String) return null;
+            int Int(string name, int fallback) => e.TryGetProperty(name, out var x) && x.ValueKind == JsonValueKind.Number ? x.GetInt32() : fallback;
+            double Num(string name, double fallback) => e.TryGetProperty(name, out var x) && x.ValueKind == JsonValueKind.Number ? x.GetDouble() : fallback;
+            return new TileVariants(pic.GetString()!, Math.Max(1, Int("count", 1)), Math.Max(1, Int("size", 1)), Num("scale", 1), Num("probability", 1));
+        }
+        var main = new List<TileVariants>();
+        if (v.TryGetProperty("main", out var m) && m.ValueKind == JsonValueKind.Array)
+            foreach (var e in m.EnumerateArray())
+                if (Read(e) is { } variants) main.Add(variants);
+        var material = v.TryGetProperty("material_background", out var mb) ? Read(mb) : null;
+        return main.Count > 0 || material is not null ? new TileArt(main, material) : null;
     }
 
     private static IReadOnlyList<IconLayer> ReadIcon(JsonElement p)
@@ -113,6 +195,30 @@ public sealed class Prototypes
         if (p.TryGetProperty("icon", out var single) && single.ValueKind == JsonValueKind.String)
             return [new IconLayer(single.GetString()!, defaultSize)];
         return [];
+    }
+
+    /// <summary>Reads [r,g,b(,a)] or {r,g,b(,a)}, in 0-1 or 0-255 (the game takes 0-255 when any part is over 1).</summary>
+    internal static bool TryReadColor(JsonElement e, out (byte R, byte G, byte B) rgb)
+    {
+        rgb = default;
+        double r, g, b;
+        if (e.ValueKind == JsonValueKind.Array && e.GetArrayLength() >= 3)
+        {
+            r = e[0].GetDouble();
+            g = e[1].GetDouble();
+            b = e[2].GetDouble();
+        }
+        else if (e.ValueKind == JsonValueKind.Object && e.TryGetProperty("r", out var er)
+                 && e.TryGetProperty("g", out var eg) && e.TryGetProperty("b", out var eb))
+        {
+            r = er.GetDouble();
+            g = eg.GetDouble();
+            b = eb.GetDouble();
+        }
+        else return false;
+        double k = r > 1 || g > 1 || b > 1 ? 1 : 255;
+        rgb = ((byte)Math.Clamp(r * k, 0, 255), (byte)Math.Clamp(g * k, 0, 255), (byte)Math.Clamp(b * k, 0, 255));
+        return true;
     }
 
     /// <summary>Reads [[x1,y1],[x2,y2]], or the same with {x,y} points, or {left_top, right_bottom}.</summary>

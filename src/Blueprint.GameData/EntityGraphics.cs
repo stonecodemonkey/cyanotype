@@ -1,0 +1,408 @@
+using System.Text.Json;
+
+namespace Blueprint.GameData;
+
+/// <summary>
+/// Where each prototype type keeps its picture, and the layers that come out for each direction.
+/// A slot is a property path; "a|b" means the first of a or b that exists; "{dir}" in a segment
+/// is the direction's name ("north", ...), with the game's fallbacks; "*" walks every item of a list.
+/// All slots of a type are drawn, in order.
+/// </summary>
+public static class EntityGraphics
+{
+    /// <summary>
+    /// Types whose look depends on their neighbours or on more than a direction (M3 and M5 give
+    /// them renderers), and vehicles, which take an orientation instead of a direction.
+    /// Until then they draw as their icon.
+    /// </summary>
+    public static readonly IReadOnlySet<string> SpecialTypes = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "transport-belt", "underground-belt", "splitter", "lane-splitter", "loader", "loader-1x1", "linked-belt",
+        "pipe", "pipe-to-ground", "infinity-pipe", "heat-pipe", "wall", "gate", "inserter",
+        "straight-rail", "curved-rail-a", "curved-rail-b", "half-diagonal-rail", "rail-ramp", "rail-support",
+        "elevated-straight-rail", "elevated-curved-rail-a", "elevated-curved-rail-b", "elevated-half-diagonal-rail",
+        "legacy-straight-rail", "legacy-curved-rail", "rail-signal", "rail-chain-signal",
+        "locomotive", "cargo-wagon", "fluid-wagon", "artillery-wagon", "infinity-cargo-wagon", "car", "spider-vehicle",
+        "plant",
+        // Robots are placeable but fly off at once; blueprints never hold them.
+        "construction-robot", "logistic-robot", "combat-robot",
+    };
+
+    private static readonly Dictionary<string, string[]> Slots = BuildTable();
+
+    /// <summary>
+    /// Types that look different on a space platform. The cargo bay's platform_graphics_set
+    /// "renders on space platforms"; graphics_set is its planet look.
+    /// </summary>
+    private static readonly Dictionary<string, string[]> PlatformSlots = new(StringComparer.Ordinal)
+    {
+        ["cargo-bay"] = ["platform_graphics_set.picture|graphics_set.picture"],
+    };
+
+    /// <summary>Tried in order for a type not in the table; the first that gives layers is used.</summary>
+    private static readonly string[] Fallback =
+    [
+        "graphics_set.animation", "graphics_set.idle_animation", "animation", "animations", "picture", "pictures",
+        "sprites", "sprite", "structure", "graphics_set.structure", "base_picture", "idle_animation",
+    ];
+
+    private static Dictionary<string, string[]> BuildTable()
+    {
+        var t = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        void Add(string[] slots, params string[] types)
+        {
+            foreach (string type in types) t[type] = slots;
+        }
+
+        Add(["graphics_set.animation|graphics_set.idle_animation"],
+            "assembling-machine", "furnace", "mining-drill", "agricultural-tower", "asteroid-collector", "thruster");
+        Add(["graphics_set.animation_list.*.animation"], "beacon");
+        // base_visualisation is one part (gun turret) or a list of parts (tesla turret).
+        Add(["graphics_set.base_visualisation.animation|graphics_set.base_visualisation.*.animation|base_picture", "folded_animation"],
+            "ammo-turret", "electric-turret", "fluid-turret");
+        Add(["base_picture", "cannon_base_pictures", "cannon_barrel_pictures"], "artillery-turret");
+        Add(["pictures.{dir}.structure"], "boiler");
+        Add(["pictures.{dir}.animation|horizontal_animation"], "generator");
+        Add(["animation"], "burner-generator");
+        Add(["picture|pictures|animations"],
+            "container", "infinity-container", "linked-container", "proxy-container", "electric-energy-interface",
+            "heat-interface", "simple-entity-with-force", "simple-entity-with-owner", "solar-panel");
+        Add(["animation|picture|robot_door.animation"], "logistic-container");
+        Add(["pictures"], "electric-pole", "radar");
+        Add(["picture_off"], "lamp");
+        Add(["off_animation"], "lab");
+        Add(["chargable_graphics.picture"], "accumulator", "lightning-attractor");
+        Add(["lower_layer_picture", "picture"], "reactor");
+        Add(["pictures.picture"], "storage-tank");
+        Add(["animations"], "pump", "valve");
+        Add(["graphics_set.base_pictures", "graphics_set.animation"], "offshore-pump");
+        Add(["sprites"], "arithmetic-combinator", "decider-combinator", "selector-combinator", "constant-combinator", "display-panel");
+        Add(["power_on_animation"], "power-switch");
+        Add(["sprite"], "programmable-speaker");
+        Add(["base", "door_animation_up", "door_animation_down"], "roboport");
+        Add(["animations", "top_animations"], "train-stop");
+        Add(["picture_set"], "land-mine");
+        Add(["graphics_set.picture", "graphics_set.animation"], "cargo-landing-pad", "space-platform-hub", "cargo-bay");
+        Add(["graphics_set.structure"], "fusion-reactor");
+        Add(["graphics_set.{dir}_graphics_set.animation"], "fusion-generator");
+        Add(["shadow_sprite", "door_back_sprite", "door_front_sprite", "base_day_sprite", "base_front_sprite"], "rocket-silo");
+        return t;
+    }
+
+    /// <summary>
+    /// The layers for each of the four directions (north, east, south, west), or null when the
+    /// type is drawn another way (see <see cref="SpecialTypes"/>) or no picture was found.
+    /// </summary>
+    public static IReadOnlyList<SpriteLayer>[]? Read(string type, JsonElement prototype) =>
+        SpecialTypes.Contains(type) ? null : Read(Slots.GetValueOrDefault(type), prototype);
+
+    /// <summary>The layers on a space platform, or null when the type looks the same there.</summary>
+    public static IReadOnlyList<SpriteLayer>[]? ReadPlatform(string type, JsonElement prototype) =>
+        PlatformSlots.TryGetValue(type, out var slots) ? Read(slots, prototype) : null;
+
+    private static IReadOnlyList<SpriteLayer>[]? Read(string[]? slots, JsonElement prototype)
+    {
+        var result = new IReadOnlyList<SpriteLayer>[4];
+        bool any = false;
+        for (int dir = 0; dir < 4; dir++)
+        {
+            var layers = new List<SpriteLayer>();
+            if (slots is not null)
+            {
+                foreach (string slot in slots) ReadSlot(prototype, slot, dir, layers);
+            }
+            else
+            {
+                foreach (string path in Fallback)
+                {
+                    ReadSlot(prototype, path, dir, layers);
+                    if (layers.Count > 0) break;
+                }
+            }
+            ReadAlwaysDrawn(prototype, dir, layers);
+            ReadHatches(prototype, layers);
+            result[dir] = layers;
+            any |= layers.Count > 0;
+        }
+        return any ? result : null;
+    }
+
+    /// <summary>
+    /// Working visualisations marked always_draw are part of the entity's look even when idle
+    /// (the electric mining drill's body, the foundry's top, ...). Each has one "animation" or one
+    /// per direction ("north_animation", ...; a missing direction means nothing is drawn there),
+    /// optionally moved by "north_position" and so on. Status lamps (tinted by status) are left out.
+    /// </summary>
+    private static void ReadAlwaysDrawn(JsonElement prototype, int dir, List<SpriteLayer> into)
+    {
+        if (!prototype.TryGetProperty("graphics_set", out var set) || set.ValueKind != JsonValueKind.Object
+            || !set.TryGetProperty("working_visualisations", out var list) || list.ValueKind != JsonValueKind.Array) return;
+        string name = SpriteReader.DirectionNames[dir];
+        foreach (var v in list.EnumerateArray())
+        {
+            if (v.ValueKind != JsonValueKind.Object || !v.TryGetProperty("always_draw", out var always)
+                || always.ValueKind != JsonValueKind.True) continue;
+            if (v.TryGetProperty("apply_tint", out var tint) && tint.ValueKind == JsonValueKind.String && tint.GetString() == "status") continue;
+
+            JsonElement picture;
+            if (v.TryGetProperty(name + "_animation", out var directional)) picture = directional;
+            else if (v.TryGetProperty("animation", out var shared)) picture = shared;
+            else continue;
+
+            var found = new List<SpriteLayer>();
+            SpriteReader.Read(picture, dir, found);
+            (double dx, double dy) = v.TryGetProperty(name + "_position", out var pos) ? ReadVector(pos) : (0, 0);
+            foreach (var layer in found)
+                into.Add(dx == 0 && dy == 0 ? layer : layer with { ShiftX = layer.ShiftX + dx, ShiftY = layer.ShiftY + dy });
+        }
+    }
+
+    /// <summary>Types that join their neighbours of these types through a connection tileset.</summary>
+    public static readonly IReadOnlySet<string> ConnectedTypes = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "space-platform-hub", "cargo-bay", "cargo-landing-pad",
+    };
+
+    /// <summary>
+    /// The connection pieces of a hub, cargo bay or landing pad (graphics_set.connections, or on a
+    /// platform the bay's platform_graphics_set.connections), or null when it has none.
+    /// </summary>
+    public static ConnectionSet? ReadConnections(string type, JsonElement prototype, bool platform)
+    {
+        if (!ConnectedTypes.Contains(type)) return null;
+        JsonElement set = default;
+        bool found = (platform && prototype.TryGetProperty("platform_graphics_set", out set) && set.ValueKind == JsonValueKind.Object)
+            || (prototype.TryGetProperty("graphics_set", out set) && set.ValueKind == JsonValueKind.Object);
+        if (!found || !set.TryGetProperty("connections", out var c) || c.ValueKind != JsonValueKind.Object
+            || !c.TryGetProperty("tileset", out var tileset) || tileset.ValueKind != JsonValueKind.Array
+            || !c.TryGetProperty("tileset_mapping", out var mapping) || mapping.ValueKind != JsonValueKind.Object) return null;
+
+        var pieces = new List<IReadOnlyList<IReadOnlyList<IReadOnlyList<SpriteLayer>>>>();
+        foreach (var piece in tileset.EnumerateArray())
+        {
+            var groups = new List<IReadOnlyList<IReadOnlyList<SpriteLayer>>>();
+            if (piece.ValueKind == JsonValueKind.Array)
+                foreach (var group in piece.EnumerateArray()) groups.Add(ReadVariations(group));
+            pieces.Add(groups);
+        }
+        var map = new Dictionary<int, int[]>();
+        foreach (var entry in mapping.EnumerateObject())
+        {
+            if (!int.TryParse(entry.Name, out int mask)) continue;
+            map[mask] = entry.Value.ValueKind switch
+            {
+                JsonValueKind.Number => [entry.Value.GetInt32()],
+                JsonValueKind.Array => entry.Value.EnumerateArray().Where(v => v.ValueKind == JsonValueKind.Number).Select(v => v.GetInt32()).ToArray(),
+                _ => [],
+            };
+        }
+        IReadOnlyList<IReadOnlyList<SpriteLayer>> Bridge(string name) =>
+            c.TryGetProperty(name, out var b) ? ReadVariations(b) : [];
+        return new ConnectionSet(pieces, map,
+            Bridge("bridge_horizontal_narrow"), Bridge("bridge_horizontal_wide"),
+            Bridge("bridge_vertical_narrow"), Bridge("bridge_vertical_wide"), Bridge("bridge_crossing"));
+    }
+
+    /// <summary>A list of variations, each a list of layered parts.</summary>
+    private static IReadOnlyList<IReadOnlyList<SpriteLayer>> ReadVariations(JsonElement list)
+    {
+        var result = new List<IReadOnlyList<SpriteLayer>>();
+        if (list.ValueKind != JsonValueKind.Array) return result;
+        foreach (var variation in list.EnumerateArray())
+        {
+            var layers = new List<SpriteLayer>();
+            SpriteReader.Read(variation, 0, layers);
+            result.Add(layers);
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Where wires attach, for each of the four directions: connector id (1 red, 2 green, 3 and 4
+    /// a combinator's red and green outputs, 5 copper) to point. Null when the entity takes no wires.
+    /// </summary>
+    public static IReadOnlyDictionary<int, WirePoint>[]? ReadWirePoints(JsonElement prototype)
+    {
+        var result = new Dictionary<int, WirePoint>[4];
+        bool any = false;
+        for (int dir = 0; dir < 4; dir++)
+        {
+            var points = result[dir] = new Dictionary<int, WirePoint>();
+            void Take(JsonElement list, (string Colour, int Id)[] wires)
+            {
+                JsonElement p = list;
+                if (list.ValueKind == JsonValueKind.Array)
+                {
+                    int n = list.GetArrayLength();
+                    if (n == 0) return;
+                    p = list[dir % n];
+                }
+                if (p.ValueKind != JsonValueKind.Object) return;
+                if (p.TryGetProperty("points", out var inner)) p = inner; // a circuit connector's points
+                if (!p.TryGetProperty("wire", out var wire) || wire.ValueKind != JsonValueKind.Object) return;
+                p.TryGetProperty("shadow", out var shadow);
+                foreach (var (colour, id) in wires)
+                {
+                    if (!wire.TryGetProperty(colour, out var at)) continue;
+                    var (x, y) = ReadVector(at);
+                    var (sx, sy) = shadow.ValueKind == JsonValueKind.Object && shadow.TryGetProperty(colour, out var s) ? ReadVector(s) : (x, y);
+                    points[id] = new WirePoint(x, y, sx, sy);
+                }
+            }
+            (string, int)[] circuit = [("red", 1), ("green", 2)];
+            if (prototype.TryGetProperty("connection_points", out var poles)) Take(poles, [("copper", 5), ("red", 1), ("green", 2)]);
+            if (prototype.TryGetProperty("input_connection_points", out var input)) Take(input, circuit);
+            if (prototype.TryGetProperty("output_connection_points", out var output)) Take(output, [("red", 3), ("green", 4)]);
+            if (prototype.TryGetProperty("circuit_wire_connection_points", out var cw)) Take(cw, circuit);
+            if (prototype.TryGetProperty("circuit_connector", out var cc)) Take(cc, circuit);
+            any |= points.Count > 0;
+        }
+        return any ? result : null;
+    }
+
+    /// <summary>The parts of a circuit connector the game draws once a wire is attached and the entity is unpowered, in drawing order.</summary>
+    private static readonly string[] ConnectorParts = ["connector_shadow", "wire_pins_shadow", "connector_main", "wire_pins", "led_blue_off"];
+
+    /// <summary>
+    /// The little box where circuit wires attach (circuit_connector.sprites), for each of the four
+    /// directions. The game draws it only when the entity has a red or green wire. Null when the
+    /// entity has none.
+    /// </summary>
+    public static IReadOnlyList<SpriteLayer>[]? ReadCircuitConnector(JsonElement prototype)
+    {
+        if (!prototype.TryGetProperty("circuit_connector", out var cc)) return null;
+        var result = new IReadOnlyList<SpriteLayer>[4];
+        bool any = false;
+        for (int dir = 0; dir < 4; dir++)
+        {
+            var c = cc;
+            if (c.ValueKind == JsonValueKind.Array)
+            {
+                int n = c.GetArrayLength();
+                if (n == 0) return null;
+                c = c[dir % n];
+            }
+            var layers = new List<SpriteLayer>();
+            if (c.ValueKind == JsonValueKind.Object && c.TryGetProperty("sprites", out var sprites) && sprites.ValueKind == JsonValueKind.Object)
+                foreach (var part in ConnectorParts)
+                    if (sprites.TryGetProperty(part, out var sprite)) SpriteReader.Read(sprite, 0, layers);
+            result[dir] = layers;
+            any |= layers.Count > 0;
+        }
+        return any ? result : null;
+    }
+
+    /// <summary>
+    /// Cargo hatches, closed (frame 0 of their opening animation): a bay's lids
+    /// (hatch_definitions, each at its offset) and the big covers of hubs and landing pads
+    /// (cargo_station_parameters.giga_hatch_definitions, back and front).
+    /// </summary>
+    private static void ReadHatches(JsonElement prototype, List<SpriteLayer> into)
+    {
+        void Hatches(JsonElement owner)
+        {
+            if (owner.TryGetProperty("hatch_definitions", out var hatches) && hatches.ValueKind == JsonValueKind.Array)
+                foreach (var h in hatches.EnumerateArray())
+                {
+                    if (h.ValueKind != JsonValueKind.Object || !h.TryGetProperty("hatch_graphics", out var graphics)) continue;
+                    int layer = RenderLayers.Of(h.TryGetProperty("hatch_render_layer", out var r) && r.ValueKind == JsonValueKind.String ? r.GetString() : "cargo-hatch");
+                    (double dx, double dy) = h.TryGetProperty("offset", out var off) ? ReadVector(off) : (0, 0);
+                    var found = new List<SpriteLayer>();
+                    SpriteReader.Read(graphics, 0, found, layer);
+                    foreach (var l in found) into.Add(l with { ShiftX = l.ShiftX + dx, ShiftY = l.ShiftY + dy });
+                }
+            if (owner.TryGetProperty("giga_hatch_definitions", out var giga) && giga.ValueKind == JsonValueKind.Array)
+                foreach (var h in giga.EnumerateArray())
+                    foreach (string part in new[] { "back", "front" })
+                        if (h.ValueKind == JsonValueKind.Object && h.TryGetProperty("hatch_graphics_" + part, out var graphics))
+                        {
+                            string? name = h.TryGetProperty("hatch_render_layer_" + part, out var r) && r.ValueKind == JsonValueKind.String ? r.GetString() : "cargo-hatch";
+                            SpriteReader.Read(graphics, 0, into, RenderLayers.Of(name));
+                        }
+        }
+        Hatches(prototype);
+        if (prototype.TryGetProperty("cargo_station_parameters", out var station) && station.ValueKind == JsonValueKind.Object)
+            Hatches(station);
+    }
+
+    private static (double, double) ReadVector(JsonElement v) => v.ValueKind switch
+    {
+        JsonValueKind.Array when v.GetArrayLength() >= 2 => (v[0].GetDouble(), v[1].GetDouble()),
+        JsonValueKind.Object when v.TryGetProperty("x", out var x) && v.TryGetProperty("y", out var y) => (x.GetDouble(), y.GetDouble()),
+        _ => (0, 0),
+    };
+
+    private static void ReadSlot(JsonElement prototype, string slot, int dir, List<SpriteLayer> into)
+    {
+        foreach (string path in slot.Split('|'))
+        {
+            int before = into.Count;
+            foreach (var found in Walk(prototype, path.Split('.'), 0, dir))
+                SpriteReader.Read(found, dir, into);
+            if (into.Count > before) return;
+        }
+    }
+
+    private static IEnumerable<JsonElement> Walk(JsonElement e, string[] segments, int i, int dir)
+    {
+        if (i == segments.Length)
+        {
+            yield return e;
+            yield break;
+        }
+        string segment = segments[i];
+        if (segment == "*")
+        {
+            if (e.ValueKind != JsonValueKind.Array) yield break;
+            foreach (var item in e.EnumerateArray())
+            {
+                // The beacon's list marks parts shown only while working.
+                if (item.ValueKind == JsonValueKind.Object && item.TryGetProperty("always_draw", out var always)
+                    && always.ValueKind == JsonValueKind.False) continue;
+                foreach (var found in Walk(item, segments, i + 1, dir)) yield return found;
+            }
+            yield break;
+        }
+        if (e.ValueKind != JsonValueKind.Object) yield break;
+        if (segment.Contains("{dir}"))
+        {
+            foreach (int d in DirectionOrder(dir))
+            {
+                if (e.TryGetProperty(segment.Replace("{dir}", SpriteReader.DirectionNames[d]), out var child))
+                {
+                    foreach (var found in Walk(child, segments, i + 1, dir)) yield return found;
+                    yield break;
+                }
+            }
+            yield break;
+        }
+        if (e.TryGetProperty(segment, out var next))
+            foreach (var found in Walk(next, segments, i + 1, dir)) yield return found;
+    }
+
+    /// <summary>A direction, then its opposite (south falls back to north, west to east), then the rest.</summary>
+    private static int[] DirectionOrder(int dir) => dir switch
+    {
+        0 => [0, 2, 1, 3],
+        1 => [1, 3, 0, 2],
+        2 => [2, 0, 3, 1],
+        _ => [3, 1, 2, 0],
+    };
+}
+
+/// <summary>
+/// How hubs, cargo bays and landing pads join up. Each tile of such an entity takes a bitmask of
+/// which of its 8 neighbours also belong to one, clockwise from the top-left (bit 0 top-left,
+/// 1 top, 2 top-right, 3 right, 4 bottom-right, 5 bottom, 6 bottom-left, 7 left); Mapping turns
+/// the mask into pieces to draw (1-based: walls top, right, bottom, left; outer corners
+/// top-left, top-right, bottom-left, bottom-right; inner corners in the same order).
+/// </summary>
+/// <param name="Pieces">For each piece, its groups (picked by position), each a list of variations, each a list of layers.</param>
+public sealed record ConnectionSet(
+    IReadOnlyList<IReadOnlyList<IReadOnlyList<IReadOnlyList<SpriteLayer>>>> Pieces,
+    IReadOnlyDictionary<int, int[]> Mapping,
+    IReadOnlyList<IReadOnlyList<SpriteLayer>> BridgeHorizontalNarrow,
+    IReadOnlyList<IReadOnlyList<SpriteLayer>> BridgeHorizontalWide,
+    IReadOnlyList<IReadOnlyList<SpriteLayer>> BridgeVerticalNarrow,
+    IReadOnlyList<IReadOnlyList<SpriteLayer>> BridgeVerticalWide,
+    IReadOnlyList<IReadOnlyList<SpriteLayer>> BridgeCrossing);

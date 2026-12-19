@@ -1,12 +1,13 @@
-namespace Blueprint.App;
+﻿namespace Blueprint.App;
 
 /// <summary>
 /// Command line:
 ///   Blueprint.App [blueprint.txt] [--install DIR] [--dump FILE]
-///                 [--generate [N]] [--bench] [--bench-out FILE] [--exit] [--maximized] [--screenshot FILE.png]
+///                 [--generate [N]] [--bench] [--bench-out FILE] [--exit] [--maximized] [--screenshot FILE.png] [--zoom PX_PER_TILE] [--center X,Y]
 /// --generate and --bench are for development: a random N-entity blueprint (default 20,000),
 /// and a timed pan at several zooms. --exit closes the app once the benchmark is done.
-/// --screenshot saves the canvas as a PNG once icons have loaded, then exits.
+/// --screenshot saves the canvas as a PNG once icons have loaded, then exits; --zoom sets its zoom
+/// (pixels a tile, centred on the blueprint, or on world tile X,Y with --center) instead of fitting the whole blueprint.
 /// </summary>
 public sealed record StartupOptions
 {
@@ -19,6 +20,8 @@ public sealed record StartupOptions
     public bool ExitAfterBench { get; init; }
     public bool Maximized { get; init; }
     public string? Screenshot { get; init; }
+    public double? Zoom { get; init; }
+    public System.Windows.Point? Center { get; init; }
 
     public static StartupOptions Parse(string[] args)
     {
@@ -35,6 +38,13 @@ public sealed record StartupOptions
                 case "--exit": o = o with { ExitAfterBench = true }; break;
                 case "--maximized": o = o with { Maximized = true }; break;
                 case "--screenshot": o = o with { Screenshot = Next() }; break;
+                case "--center":
+                    var xy = Next()?.Split(',');
+                    if (xy is [var cx, var cy] && double.TryParse(cx, System.Globalization.CultureInfo.InvariantCulture, out double px)
+                        && double.TryParse(cy, System.Globalization.CultureInfo.InvariantCulture, out double py))
+                        o = o with { Center = new System.Windows.Point(px, py) };
+                    break;
+                case "--zoom": o = o with { Zoom = double.TryParse(Next(), System.Globalization.CultureInfo.InvariantCulture, out double z) ? z : null }; break;
                 case "--generate":
                     int count = 20000;
                     if (i + 1 < args.Length && int.TryParse(args[i + 1], out int n))

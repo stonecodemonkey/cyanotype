@@ -6,14 +6,14 @@ namespace Blueprint.App.Dev;
 
 /// <summary>
 /// Dev only: pans the canvas in a circle at several zooms, one phase each, and records how long
-/// frames take. The first half second of each phase is a warm-up (icons load lazily) and is not counted.
+/// frames take. The first 2 seconds of each phase are a warm-up (icons and sprites load lazily) and are not counted.
 /// </summary>
 public sealed class Benchmark
 {
     /// <summary>Pixels a tile in each phase; 0 means "the whole blueprint in view".</summary>
     public static readonly double[] Scales = [0, 4, 10, 16, 24, 32, 64];
-    private static readonly TimeSpan PhaseLength = TimeSpan.FromSeconds(4);
-    private static readonly TimeSpan WarmUp = TimeSpan.FromSeconds(0.5);
+    private static readonly TimeSpan PhaseLength = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan WarmUp = TimeSpan.FromSeconds(2);
 
     private readonly BlueprintCanvas _canvas;
     private readonly FrameMeter _meter;
@@ -22,7 +22,7 @@ public sealed class Benchmark
     private readonly TaskCompletionSource<IReadOnlyList<PhaseResult>> _done = new();
     private int _phase = -1;
     private DateTime _phaseStart;
-    private List<double> _frames = [], _renders = [], _visible = [];
+    private List<double> _frames = [], _renders = [], _visible = [], _images = [];
 
     public Benchmark(BlueprintCanvas canvas, FrameMeter meter)
     {
@@ -33,7 +33,7 @@ public sealed class Benchmark
     }
 
     public sealed record PhaseResult(double Scale, int Frames, double AverageMs, double P95Ms, double WorstMs,
-        double AverageRenderMs, double AverageVisible);
+        double AverageRenderMs, double AverageVisible, double AverageImages);
 
     public Task<IReadOnlyList<PhaseResult>> Run()
     {
@@ -52,7 +52,8 @@ public sealed class Benchmark
                 _frames.Count > 0 ? _frames[(int)(_frames.Count * 0.95)] : 0,
                 _frames.Count > 0 ? _frames[^1] : 0,
                 _renders.Count > 0 ? _renders.Average() : 0,
-                _visible.Count > 0 ? _visible.Average() : 0));
+                _visible.Count > 0 ? _visible.Average() : 0,
+                _images.Count > 0 ? _images.Average() : 0));
         }
         _phase++;
         if (_phase >= Scales.Length)
@@ -64,6 +65,7 @@ public sealed class Benchmark
         _frames = [];
         _renders = [];
         _visible = [];
+        _images = [];
         _phaseStart = DateTime.UtcNow;
         Move(0);
     }
@@ -78,6 +80,7 @@ public sealed class Benchmark
             _frames.Add(ms);
             _renders.Add(_canvas.LastRenderMs);
             _visible.Add(_canvas.LastVisibleCount);
+            _images.Add(_canvas.LastImageCount);
         }
         if (elapsed > PhaseLength)
         {
@@ -108,9 +111,9 @@ public sealed class Benchmark
         var sb = new StringBuilder();
         sb.AppendLine($"{entities} entities, viewport {viewport.Width:0}x{viewport.Height:0} px, "
                       + $"WPF render tier {System.Windows.Media.RenderCapability.Tier >> 16}");
-        sb.AppendLine("px/tile  frames  frame avg  p95     worst    OnRender avg  entities drawn");
+        sb.AppendLine("px/tile  frames  frame avg  p95     worst    OnRender avg  entities  images");
         foreach (var r in results)
-            sb.AppendLine($"{r.Scale,7:0.#}  {r.Frames,6}  {r.AverageMs,7:0.0} ms {r.P95Ms,5:0.0} ms {r.WorstMs,6:0.0} ms  {r.AverageRenderMs,9:0.00} ms  {r.AverageVisible,10:0}");
+            sb.AppendLine($"{r.Scale,7:0.#}  {r.Frames,6}  {r.AverageMs,7:0.0} ms {r.P95Ms,5:0.0} ms {r.WorstMs,6:0.0} ms  {r.AverageRenderMs,9:0.00} ms  {r.AverageVisible,8:0}  {r.AverageImages,6:0}");
         return sb.ToString();
     }
 }

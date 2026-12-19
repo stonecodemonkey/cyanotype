@@ -28,12 +28,31 @@ public sealed class BlueprintCanvas : FrameworkElement
     /// </summary>
     public const double OutlineMinScale = 16;
     public const double GridMinScale = 16;
+    /// <summary>From this zoom, entities with sprites are drawn with them instead of footprint and icon.</summary>
+    public const double SpriteMinScale = 24;
+    /// <summary>How dark shadows are: the game draws them at about half strength.</summary>
+    public const double ShadowOpacity = 0.5;
+    /// <summary>A quality badge's side, in tiles.</summary>
+    public const double QualityBadgeTiles = 0.4;
 
     private static readonly Brush Background = Frozen(new SolidColorBrush(Color.FromRgb(0x1E, 0x1F, 0x22)));
     private static readonly Pen GridPen = Frozen(new Pen(Frozen(new SolidColorBrush(Color.FromRgb(0x2A, 0x2C, 0x30))), 1));
+    /// <summary>Wires are this thick, in tiles (about 1 pixel at the game's default zoom, as the game draws them), and their shadows likewise.</summary>
+    public const double WireThickness = 0.03;
+    private static readonly Pen[] WirePens =
+    [
+        Frozen(new Pen(Frozen(new SolidColorBrush(Color.FromRgb(0xD8, 0x84, 0x48))), WireThickness)), // copper
+        Frozen(new Pen(Frozen(new SolidColorBrush(Color.FromRgb(0xD0, 0x30, 0x2C))), WireThickness)), // red
+        Frozen(new Pen(Frozen(new SolidColorBrush(Color.FromRgb(0x3C, 0xB0, 0x40))), WireThickness)), // green
+    ];
+    private static readonly Pen WireShadowPen = Frozen(new Pen(Frozen(new SolidColorBrush(Color.FromArgb(0x60, 0, 0, 0))), WireThickness));
     private static readonly Brush QuestionBrush = Frozen(new SolidColorBrush(Color.FromRgb(0xE0, 0xE0, 0xE0)));
 
     private readonly List<int> _visible = [];
+    /// <summary>Sprite draws of a frame: render layer, then entity order from the top down, then the entity's own layer order.</summary>
+    private readonly List<(int Layer, int Rank, int Item, int Index)> _draws = [];
+    private readonly List<int> _sorted = [];
+    private SpriteCache? _sprites;
     private readonly List<int> _cells = [];
     private Pen?[] _outlinePens = new Pen?[Styles.Count];
     private double _outlineScale;
@@ -44,11 +63,18 @@ public sealed class BlueprintCanvas : FrameworkElement
     private Point _dragStart;
     private Point _dragOrigin;
     private int _iconInvalidatePending;
+    private readonly HashSet<Key> _panKeys = [];
+    private TimeSpan _lastPanFrame;
+    private bool _panning;
+
+    /// <summary>How fast W, A, S, D and the arrow keys move the view, in screen pixels a second, as the game's remote view does at any zoom (matched by eye with the user).</summary>
+    public const double KeyPanSpeed = 2000;
 
     public BlueprintCanvas()
     {
         ClipToBounds = true;
         Focusable = true;
+        Loaded += (_, _) => Focus(); // so W, A, S, D pan straight away
         // Text and lines look better snapped; images keep their quality when shrunk.
         RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality);
     }
@@ -87,8 +113,23 @@ public sealed class BlueprintCanvas : FrameworkElement
         }
     }
 
+    public SpriteCache? Sprites
+    {
+        get => _sprites;
+        set
+        {
+            if (_sprites is not null) _sprites.SpriteLoaded -= OnIconLoaded;
+            _sprites = value;
+            if (_sprites is not null) _sprites.SpriteLoaded += OnIconLoaded;
+            InvalidateVisual();
+        }
+    }
+
     /// <summary>How long the last OnRender took, in milliseconds (building the drawing, not composing it).</summary>
     public double LastRenderMs { get; private set; }
+
+    /// <summary>Images (icons and sprite layers) drawn in the last frame.</summary>
+    public int LastImageCount { get; private set; }
 
     /// <summary>Entities in the last frame: those in view with icons on, else all in the cells drawn.</summary>
     public int LastVisibleCount { get; private set; }
@@ -131,8 +172,7 @@ public sealed class BlueprintCanvas : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         _renderWatch.Restart();
-        var size = new Rect(RenderSize);
-        dc.DrawRectangle(Background, null, size);
+        dc.DrawRectangle(Background, null, new Rect(RenderSize));
 
         var scene = _scene;
         if (scene is null)
@@ -142,57 +182,139 @@ public sealed class BlueprintCanvas : FrameworkElement
             return;
         }
 
-        double s = Scale, ox = Origin.X, oy = Origin.Y;
+        double s = Scale;
         Rect view = ViewInWorld;
         if (s >= GridMinScale) DrawGrid(dc, view);
 
+        var world = new MatrixTransform(s, 0, 0, s, -Origin.X * s, -Origin.Y * s);
+        world.Freeze();
+        dc.PushTransform(world);
         // Footprints: one shape per cell and style (WPF's cost is per draw, not per rectangle).
-        DrawFootprints(dc, scene, view, outlines: s >= OutlineMinScale);
-        if (s < IconMinScale || _icons is null)
+        // Where sprites are drawn, only the entities still drawn as icons keep a footprint.
+        bool sprites = s >= SpriteMinScale && _sprites is not null;
+
+        // Tiles: their art where sprites are drawn (one repeating patch per kind), else their map colour.
+        foreach (var tile in scene.Tiles)
+            dc.DrawGeometry(sprites && tile.Art is { } art && _sprites!.TileBrush(art) is { } texture ? texture : tile.Fill, null, tile.Geometry);
+
+        DrawFootprints(dc, scene, view, outlines: s >= OutlineMinScale, iconsOnly: sprites);
+
+        if (s < IconMinScale)
         {
+            dc.Pop();
+            LastImageCount = 0;
             LastRenderMs = _renderWatch.Elapsed.TotalMilliseconds;
             return;
         }
 
-        // Icons: one draw each, only for entities in view.
         _visible.Clear();
         scene.Query(view, _visible);
-        double devicePixelsPerTile = s * VisualTreeHelper.GetDpi(this).DpiScaleX;
         var items = scene.Items;
+        int images = 0;
+        double devicePixelsPerTile = s * VisualTreeHelper.GetDpi(this).DpiScaleX;
+
+        // Icons, for entities not drawn as sprites.
         foreach (int i in _visible)
         {
             ref readonly var it = ref items[i];
-            var iconRect = new Rect((it.IconX - ox) * s, (it.IconY - oy) * s, it.IconSize * s, it.IconSize * s);
-            if (it.Unknown)
-                DrawQuestion(dc, iconRect);
-            else if (it.Icon is not null && _icons.Get(it.Icon, it.IconSize * devicePixelsPerTile) is { } image)
-                dc.DrawImage(image, iconRect);
+            if (sprites && it.Sprites is not null) continue;
+            var iconRect = new Rect(it.IconX, it.IconY, it.IconSize, it.IconSize);
+            if (it.Unknown) DrawQuestion(dc, iconRect);
+            else if (it.Icon is not null && _icons?.Get(it.Icon, it.IconSize * devicePixelsPerTile) is { } image)
+                { dc.DrawImage(image, iconRect); images++; }
         }
 
+        if (sprites)
+        {
+            // Shadows first, under everything, at the game's shadow strength; then each entity's
+            // layers, entities in order of their position from the top down, as the game sorts them.
+            dc.PushOpacity(ShadowOpacity);
+            foreach (int i in _visible)
+            {
+                ref readonly var it = ref items[i];
+                if (it.Sprites is null) continue;
+                foreach (var layer in it.Sprites)
+                    if (layer.Shadow && _sprites!.Get(layer) is { } image)
+                    {
+                        dc.DrawImage(image, Scene.SpriteRect(it.PosX, it.PosY, layer));
+                        images++;
+                    }
+            }
+            dc.Pop();
+
+            _sorted.Clear();
+            foreach (int i in _visible)
+                if (items[i].Sprites is not null) _sorted.Add(i);
+            _sorted.Sort((a, b) =>
+            {
+                int byY = items[a].PosY.CompareTo(items[b].PosY);
+                return byY != 0 ? byY : items[a].PosX.CompareTo(items[b].PosX);
+            });
+            // Then by render layer: the hub's lower parts sit under the bays' tops beside it, and so on.
+            _draws.Clear();
+            for (int rank = 0; rank < _sorted.Count; rank++)
+            {
+                var layers = items[_sorted[rank]].Sprites!;
+                for (int k = 0; k < layers.Count; k++)
+                    if (!layers[k].Shadow) _draws.Add((layers[k].Layer, rank, _sorted[rank], k));
+            }
+            _draws.Sort();
+            foreach (var (_, _, i, k) in _draws)
+            {
+                ref readonly var it = ref items[i];
+                var layer = it.Sprites![k];
+                if (_sprites!.Get(layer) is { } image)
+                {
+                    dc.DrawImage(image, Scene.SpriteRect(it.PosX, it.PosY, layer));
+                    images++;
+                }
+            }
+        }
+
+        // Wires above everything, shadows first, as the game draws them.
+        foreach (var wire in scene.Wires) dc.DrawGeometry(null, WireShadowPen, wire.Shadows);
+        foreach (var wire in scene.Wires) dc.DrawGeometry(null, WirePens[(int)wire.Color], wire.Wires);
+
+        // Quality badges: bottom-left of the footprint, a third of a tile (at most half the footprint).
+        if (_icons is not null)
+        {
+            foreach (int i in _visible)
+            {
+                ref readonly var it = ref items[i];
+                if (it.QualityIcon is null) continue;
+                double size = Math.Min(QualityBadgeTiles, Math.Min(it.W, it.H) * 0.5);
+                if (_icons.Get(it.QualityIcon, size * devicePixelsPerTile) is { } badge)
+                {
+                    dc.DrawImage(badge, new Rect(it.X, it.Y + it.H - size, size, size));
+                    images++;
+                }
+            }
+        }
+
+        dc.Pop();
         LastVisibleCount = _visible.Count;
+        LastImageCount = images;
         LastRenderMs = _renderWatch.Elapsed.TotalMilliseconds;
     }
 
-    /// <summary>Every cell's footprints as one shape per style, under one transform; outlined when zoomed in enough.</summary>
-    private void DrawFootprints(DrawingContext dc, Scene scene, Rect view, bool outlines)
+    /// <summary>Every cell's footprints as one shape per style; outlined when zoomed in enough. Drawn in world tiles.</summary>
+    private void DrawFootprints(DrawingContext dc, Scene scene, Rect view, bool outlines, bool iconsOnly)
     {
         _cells.Clear();
         scene.CellsInView(view, _cells);
-        // The shapes are in tiles, so a 1-pixel outline is 1/Scale tiles thick: one pen per style per frame.
+        // The shapes are in tiles, so a 1-pixel outline is 1/Scale tiles thick: one pen per style per zoom.
         if (outlines && _outlineScale != Scale)
         {
             for (int style = 0; style < _outlinePens.Length; style++) _outlinePens[style] = null;
             _outlineScale = Scale;
         }
         int count = 0;
-        dc.PushTransform(new MatrixTransform(Scale, 0, 0, Scale, -Origin.X * Scale, -Origin.Y * Scale));
         foreach (int cell in _cells)
         {
-            foreach (var shape in scene.ShapesOf(cell))
+            foreach (var shape in scene.ShapesOf(cell, iconsOnly))
                 dc.DrawGeometry(Styles.Fill(shape.Style), outlines ? OutlinePen(shape.Style) : null, shape.Geometry);
             count += scene.CountIn(cell);
         }
-        dc.Pop();
         LastVisibleCount = count;
     }
 
@@ -259,7 +381,9 @@ public sealed class BlueprintCanvas : FrameworkElement
     {
         base.OnMouseDown(e);
         Focus();
-        if (e.ChangedButton is MouseButton.Right or MouseButton.Middle && CaptureMouse())
+        // Left drag pans, as in the game's map and remote views; the middle button too.
+        // The right button is kept free for deleting (M2), as it mines in the game.
+        if (e.ChangedButton is MouseButton.Left or MouseButton.Middle && CaptureMouse())
         {
             _dragStart = e.GetPosition(this);
             _dragOrigin = Origin;
@@ -279,7 +403,7 @@ public sealed class BlueprintCanvas : FrameworkElement
     protected override void OnMouseUp(MouseButtonEventArgs e)
     {
         base.OnMouseUp(e);
-        if (IsMouseCaptured && e.ChangedButton is MouseButton.Right or MouseButton.Middle)
+        if (IsMouseCaptured && e.ChangedButton is MouseButton.Left or MouseButton.Middle)
         {
             ReleaseMouseCapture();
             Cursor = null;
@@ -292,6 +416,72 @@ public sealed class BlueprintCanvas : FrameworkElement
         base.OnMouseWheel(e);
         ZoomAt(e.GetPosition(this), Math.Pow(1.2, e.Delta / 120.0));
         e.Handled = true;
+    }
+
+    /// <summary>The direction (x, y) a key moves the view in, or (0, 0) for any other key.</summary>
+    private static (int X, int Y) PanDirection(Key key) => key switch
+    {
+        Key.W or Key.Up => (0, -1),
+        Key.S or Key.Down => (0, 1),
+        Key.A or Key.Left => (-1, 0),
+        Key.D or Key.Right => (1, 0),
+        _ => (0, 0),
+    };
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (PanDirection(e.Key) == (0, 0) || Keyboard.Modifiers != ModifierKeys.None) return;
+        e.Handled = true;
+        if (_panKeys.Add(e.Key) && !_panning)
+        {
+            _panning = true;
+            _lastPanFrame = TimeSpan.Zero;
+            CompositionTarget.Rendering += PanFrame;
+        }
+    }
+
+    protected override void OnKeyUp(KeyEventArgs e)
+    {
+        base.OnKeyUp(e);
+        if (_panKeys.Remove(e.Key)) e.Handled = true;
+    }
+
+    protected override void OnLostKeyboardFocus(KeyboardFocusChangedEventArgs e)
+    {
+        base.OnLostKeyboardFocus(e);
+        _panKeys.Clear();
+    }
+
+    /// <summary>Moves the view each frame while a pan key is held; stops when none is.</summary>
+    private void PanFrame(object? sender, EventArgs e)
+    {
+        _panKeys.RemoveWhere(k => !Keyboard.IsKeyDown(k)); // a key let go while another window had focus
+        if (_panKeys.Count == 0)
+        {
+            CompositionTarget.Rendering -= PanFrame;
+            _panning = false;
+            return;
+        }
+        // Step by the time between the frames WPF presents, not a stopwatch, so each frame moves
+        // by what it shows; Rendering can fire twice for one frame, and the second call is skipped.
+        var now = ((System.Windows.Media.RenderingEventArgs)e).RenderingTime;
+        if (now == _lastPanFrame) return;
+        double seconds = _lastPanFrame == TimeSpan.Zero ? 1.0 / 60 : Math.Min((now - _lastPanFrame).TotalSeconds, 0.1);
+        _lastPanFrame = now;
+        int dx = 0, dy = 0;
+        foreach (var key in _panKeys)
+        {
+            var (x, y) = PanDirection(key);
+            dx += x;
+            dy += y;
+        }
+        dx = Math.Sign(dx);
+        dy = Math.Sign(dy);
+        if (dx == 0 && dy == 0) return;
+        double length = Math.Sqrt(dx * dx + dy * dy);
+        double step = KeyPanSpeed * seconds / Scale / length;
+        SetView(new Point(Origin.X + dx * step, Origin.Y + dy * step), Scale);
     }
 
     private static T Frozen<T>(T f) where T : Freezable

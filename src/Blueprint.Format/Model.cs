@@ -61,6 +61,16 @@ public sealed class BlueprintFile
 
 public sealed record BookEntry(string Title, Blueprint Blueprint);
 
+/// <summary>A tile in a blueprint; X and Y are its top-left corner in tiles.</summary>
+public sealed record BlueprintTile(string Name, int X, int Y);
+
+/// <summary>
+/// A wire between two entities' connectors, by entity_number. Connector ids are the game's
+/// wire_connector_id: 1 red and 2 green (a combinator's inputs), 3 red and 4 green (its outputs),
+/// 5 copper (a pole; a power switch's left side), 6 copper (a power switch's right side).
+/// </summary>
+public sealed record BlueprintWire(int Entity1, int Connector1, int Entity2, int Connector2);
+
 public sealed class Blueprint
 {
     private readonly List<BlueprintEntity> _entities;
@@ -79,6 +89,24 @@ public sealed class Blueprint
     public string? Label => Json["label"] is JsonValue v && v.TryGetValue(out string? s) ? s : null;
 
     public IReadOnlyList<BlueprintEntity> Entities => _entities;
+
+    /// <summary>The blueprint's tiles (concrete, landfill, platform foundation, ...): name and top-left corner.</summary>
+    public IReadOnlyList<BlueprintTile> Tiles =>
+        Json["tiles"] is JsonArray array
+            ? array.OfType<JsonObject>().Select(o => new BlueprintTile(
+                o["name"] is JsonValue n && n.TryGetValue(out string? name) ? name : "",
+                o["position"] is JsonObject p && p["x"] is JsonValue x && x.TryGetValue(out int tx) ? tx : 0,
+                o["position"] is JsonObject q && q["y"] is JsonValue y && y.TryGetValue(out int ty) ? ty : 0)).ToList()
+            : [];
+
+    /// <summary>The blueprint's wires (2.0 and later write them as [entity, connector, entity, connector]).</summary>
+    public IReadOnlyList<BlueprintWire> Wires =>
+        Json["wires"] is JsonArray array
+            ? array.OfType<JsonArray>().Where(w => w.Count >= 4).Select(w => new BlueprintWire(
+                Int(w[0]), Int(w[1]), Int(w[2]), Int(w[3]))).ToList()
+            : [];
+
+    private static int Int(JsonNode? node) => node is JsonValue v && v.TryGetValue(out int n) ? n : 0;
 
     /// <summary>A new, empty blueprint file, as the game would write one.</summary>
     public static BlueprintFile CreateFile(string label, long version = DefaultVersion)

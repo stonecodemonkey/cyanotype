@@ -6,6 +6,14 @@ namespace Blueprint.Format.Tests;
 [TestClass]
 public sealed class RoundTripTests
 {
+    [TestMethod]
+    public void WiresAreRead()
+    {
+        var bp = new BlueprintFile(BlueprintString.Decode(File.ReadAllText(Path.Combine(SamplesFolder(), "simple-platform.txt")))).Blueprints[0].Blueprint;
+        Assert.HasCount(113, bp.Wires);
+        Assert.AreEqual(new BlueprintWire(1, 1, 2, 1), bp.Wires[0]);
+    }
+
     public static IEnumerable<object[]> Samples() =>
         Directory.GetFiles(SamplesFolder(), "*.txt").Select(f => new object[] { Path.GetFileName(f) });
 
@@ -61,6 +69,14 @@ public sealed class RoundTripTests
         StringAssert.Contains(json, "\"x\":3.5");
         StringAssert.Contains(json, "\"direction\":4");
         StringAssert.Contains(json, "\"mystery\":{\"a\":[1,2]}");
+    }
+
+    [TestMethod]
+    public void ReadsTiles()
+    {
+        var file = BlueprintFile.Decode("""{"blueprint":{"tiles":[{"name":"refined-concrete","position":{"x":-3,"y":4}}]}}""");
+        Assert.AreEqual(new BlueprintTile("refined-concrete", -3, 4), file.Blueprints[0].Blueprint.Tiles.Single());
+        Assert.IsEmpty(Blueprint.CreateFile("x").Blueprints[0].Blueprint.Tiles);
     }
 
     [TestMethod]

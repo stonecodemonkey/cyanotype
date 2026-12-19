@@ -15,9 +15,6 @@
         <ToolBar DockPanel.Dock="Top" ToolBarTray.IsLocked="True">
             <Button Command="ApplicationCommands.Paste" ToolTip="Open a blueprint string from the clipboard (Ctrl+V)">Paste</Button>
             <Button Command="ApplicationCommands.Copy" ToolTip="Copy the blueprint string to the clipboard (Ctrl+C)">Copy</Button>
-            <ComboBox x:Name="BookList" MinWidth="240" Visibility="Collapsed"
-                      SelectionChanged="BookList_SelectionChanged" ToolTip="Blueprints in this book" />
-            <Separator />
             <Button Click="Fit_Click" ToolTip="Fit the blueprint in the window (Home)">Fit</Button>
             <Separator />
             <Button x:Name="GenerateButton" Click="Generate_Click" IsEnabled="False"
@@ -34,6 +31,33 @@
             <Separator />
             <StatusBarItem><TextBlock x:Name="MessageText" /></StatusBarItem>
         </StatusBar>
+        <!-- A book's blueprints. The list never takes keyboard focus, so W, A, S, D keep panning the canvas. -->
+        <Border x:Name="BookPanel" DockPanel.Dock="Left" Width="260" Visibility="Collapsed"
+                BorderBrush="{DynamicResource {x:Static SystemColors.ActiveBorderBrushKey}}" BorderThickness="0,0,1,0">
+            <DockPanel>
+                <TextBlock x:Name="BookTitle" DockPanel.Dock="Top" FontWeight="SemiBold" Margin="8,6"
+                           TextTrimming="CharacterEllipsis" />
+                <ListBox x:Name="BookList" Focusable="False" BorderThickness="0"
+                         SelectionChanged="BookList_SelectionChanged" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="Focusable" Value="False" />
+                            <Setter Property="Padding" Value="8,3" />
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <DockPanel ToolTip="{Binding Name}">
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding Detail}" Margin="8,0,0,0"
+                                           Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}" />
+                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                            </DockPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
+        </Border>
         <render:BlueprintCanvas x:Name="Canvas" />
     </DockPanel>
 </Window>

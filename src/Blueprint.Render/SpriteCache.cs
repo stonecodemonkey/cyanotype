@@ -1,0 +1,225 @@
+using System.Collections.Concurrent;
+using System.IO;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Blueprint.GameData;
+
+namespace Blueprint.Render;
+
+/// <summary>
+/// Sprite frames cut from the user's own game files, loaded lazily on a background thread.
+/// Only the cut rectangle is kept (sheets run to thousands of pixels a side); a tint is
+/// multiplied into the pixels once, at cut time.
+/// </summary>
+public sealed class SpriteCache(FactorioInstall install)
+{
+    /// <summary>The colour layers marked apply_runtime_tint take: the game's default player colour.</summary>
+    public static readonly Tint PlayerColor = new(0.869, 0.5, 0.130, 0.5);
+
+    private readonly ConcurrentDictionary<Key, Entry> _entries = new();
+    private readonly ConcurrentDictionary<string, object> _fileLocks = new(StringComparer.Ordinal);
+    private int _loaded, _failed;
+
+    /// <summary>Raised on a background thread when a sprite has finished loading.</summary>
+    public event Action? SpriteLoaded;
+
+    public int Loaded => _loaded;
+    public int Failed => _failed;
+
+    private readonly record struct Key(string File, int X, int Y, int W, int H, Tint Tint);
+
+    /// <summary>The cut frame, or null while it loads (or when it can't be loaded).</summary>
+    public BitmapSource? Get(SpriteLayer layer)
+    {
+        var tint = layer.RuntimeTint ? Multiply(layer.Tint, PlayerColor) : layer.Tint;
+        var key = new Key(layer.File, layer.X, layer.Y, layer.Width, layer.Height, tint);
+        if (_entries.TryGetValue(key, out var entry)) return entry.Image;
+        entry = new Entry();
+        if (_entries.TryAdd(key, entry))
+            Task.Run(() => Load(key, entry));
+        return null;
+    }
+
+    private void Load(Key key, Entry entry)
+    {
+        try
+        {
+            // One decode at a time per file: the four directions of a sheet arrive together.
+            BitmapSource? cut;
+            lock (_fileLocks.GetOrAdd(key.File, _ => new object()))
+                cut = Cut(key);
+            if (cut is null)
+            {
+                Interlocked.Increment(ref _failed);
+                return;
+            }
+            entry.Image = cut;
+            Interlocked.Increment(ref _loaded);
+        }
+        catch (Exception e) when (e is IOException or NotSupportedException or FileFormatException
+                                      or UnauthorizedAccessException or ArgumentException)
+        {
+            Interlocked.Increment(ref _failed);
+            return;
+        }
+        SpriteLoaded?.Invoke();
+    }
+
+    private BitmapSource? Cut(Key key)
+    {
+        using Stream? stream = install.Open(key.File);
+        if (stream is null) return null;
+        var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad);
+        BitmapSource sheet = decoder.Frames[0];
+        var rect = new Int32Rect(key.X, key.Y, key.W, key.H);
+        if (rect.X + rect.Width > sheet.PixelWidth || rect.Y + rect.Height > sheet.PixelHeight) return null;
+
+        // Copy the rectangle out in premultiplied BGRA, so the sheet can be let go.
+        var converted = new FormatConvertedBitmap(sheet, PixelFormats.Pbgra32, null, 0);
+        int stride = key.W * 4;
+        byte[] pixels = new byte[stride * key.H];
+        converted.CopyPixels(rect, pixels, stride, 0);
+        if (!key.Tint.IsWhite) Apply(pixels, key.Tint);
+
+        var result = BitmapSource.Create(key.W, key.H, 96, 96, PixelFormats.Pbgra32, null, pixels, stride);
+        result.Freeze();
+        return result;
+    }
+
+    /// <summary>Multiplies premultiplied pixels by a tint (colour and alpha alike, which keeps them premultiplied).</summary>
+    private static void Apply(byte[] pixels, Tint tint)
+    {
+        double b = tint.B * tint.A, g = tint.G * tint.A, r = tint.R * tint.A, a = tint.A;
+        for (int i = 0; i < pixels.Length; i += 4)
+        {
+            pixels[i] = (byte)(pixels[i] * b);
+            pixels[i + 1] = (byte)(pixels[i + 1] * g);
+            pixels[i + 2] = (byte)(pixels[i + 2] * r);
+            pixels[i + 3] = (byte)(pixels[i + 3] * a);
+        }
+    }
+
+    /// <summary>The side of a tile patch, in tiles: the texture repeats this often.</summary>
+    public const int TilePatch = 16;
+
+    private readonly ConcurrentDictionary<TileArt, TileEntry> _tiles = new();
+
+    /// <summary>
+    /// A brush that fills world tiles with the tile's art, a patch of <see cref="TilePatch"/> tiles
+    /// laid out once from random variations and repeated; null while it loads or when it can't.
+    /// For drawing under a transform where one unit is one tile.
+    /// </summary>
+    public Brush? TileBrush(TileArt art)
+    {
+        if (_tiles.TryGetValue(art, out var entry)) return entry.Brush;
+        entry = new TileEntry();
+        if (_tiles.TryAdd(art, entry))
+            Task.Run(() =>
+            {
+                try
+                {
+                    if (BuildPatch(art) is not { } patch) return;
+                    var brush = new ImageBrush(patch)
+                    {
+                        TileMode = TileMode.Tile,
+                        ViewportUnits = BrushMappingMode.Absolute,
+                        Viewport = new Rect(0, 0, TilePatch, TilePatch),
+                        Stretch = Stretch.Fill,
+                    };
+                    brush.Freeze();
+                    entry.Brush = brush;
+                }
+                catch (Exception e) when (e is IOException or NotSupportedException or FileFormatException
+                                              or UnauthorizedAccessException or ArgumentException)
+                {
+                    return;
+                }
+                SpriteLoaded?.Invoke();
+            });
+        return null;
+    }
+
+    /// <summary>
+    /// Lays out a patch of tiles. Material textures are copied panel by panel; variation sheets
+    /// place their bigger squares first (each free spot takes one with its probability), then fill
+    /// the rest with single tiles, as the game mixes them.
+    /// </summary>
+    private BitmapSource? BuildPatch(TileArt art)
+    {
+        var first = art.Material ?? art.Main[0];
+        int px = (int)Math.Round(32 / first.Scale); // pixels a tile in the sheets
+        int side = TilePatch * px;
+        var visual = new DrawingVisual();
+        var random = new Random(art.GetHashCode());
+        using (var dc = visual.RenderOpen())
+        {
+            if (art.Material is { } m)
+            {
+                if (Sheet(m.File) is not { } sheet) return null;
+                int panel = sheet.PixelHeight; // square panels side by side
+                int tilesPerPanel = Math.Max(1, panel / px);
+                for (int y = 0; y < TilePatch; y += tilesPerPanel)
+                    for (int x = 0; x < TilePatch; x += tilesPerPanel)
+                    {
+                        int v = random.Next(Math.Max(1, Math.Min(m.Count, sheet.PixelWidth / panel)));
+                        dc.DrawImage(new CroppedBitmap(sheet, new Int32Rect(v * panel, 0, panel, panel)),
+                            new Rect(x * px, y * px, panel, panel));
+                    }
+            }
+            else
+            {
+                var taken = new bool[TilePatch, TilePatch];
+                foreach (var variants in art.Main.OrderByDescending(v => v.Size))
+                {
+                    if (Sheet(variants.File) is not { } sheet) continue;
+                    int n = variants.Size, cell = n * px;
+                    int count = Math.Max(1, Math.Min(variants.Count, sheet.PixelWidth / cell));
+                    for (int y = 0; y + n <= TilePatch; y += n)
+                        for (int x = 0; x + n <= TilePatch; x += n)
+                        {
+                            if (Taken(taken, x, y, n) || (n > 1 && random.NextDouble() >= variants.Probability)) continue;
+                            for (int dy = 0; dy < n; dy++)
+                                for (int dx = 0; dx < n; dx++) taken[x + dx, y + dy] = true;
+                            dc.DrawImage(new CroppedBitmap(sheet, new Int32Rect(random.Next(count) * cell, 0, cell, cell)),
+                                new Rect(x * px, y * px, cell, cell));
+                        }
+                }
+            }
+        }
+        var bitmap = new RenderTargetBitmap(side, side, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        bitmap.Freeze();
+        return bitmap;
+    }
+
+    private static bool Taken(bool[,] taken, int x, int y, int n)
+    {
+        for (int dy = 0; dy < n; dy++)
+            for (int dx = 0; dx < n; dx++)
+                if (taken[x + dx, y + dy]) return true;
+        return false;
+    }
+
+    private BitmapSource? Sheet(string file)
+    {
+        using Stream? stream = install.Open(file);
+        if (stream is null) return null;
+        var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad);
+        var frame = new FormatConvertedBitmap(decoder.Frames[0], PixelFormats.Pbgra32, null, 0);
+        frame.Freeze();
+        return frame;
+    }
+
+    private sealed class TileEntry
+    {
+        public volatile Brush? Brush;
+    }
+
+    private static Tint Multiply(Tint a, Tint b) => new(a.R * b.R, a.G * b.G, a.B * b.B, a.A * b.A);
+
+    private sealed class Entry
+    {
+        public volatile BitmapSource? Image;
+    }
+}

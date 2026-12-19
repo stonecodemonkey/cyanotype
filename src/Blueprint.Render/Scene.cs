@@ -4,18 +4,35 @@ using Blueprint.GameData;
 
 namespace Blueprint.Render;
 
-/// <summary>One entity, ready to draw: its rectangle in tiles, its style and its icon.</summary>
+/// <summary>One entity, ready to draw. All positions are in world tiles.</summary>
 public struct SceneItem
 {
-    /// <summary>The collision box in world tiles (left, top, width, height).</summary>
+    /// <summary>The entity's position (its centre, as the blueprint gives it).</summary>
+    public double PosX, PosY;
+    /// <summary>The collision box (left, top, width, height).</summary>
     public double X, Y, W, H;
-    /// <summary>The icon's square, in world tiles: its left, top and side.</summary>
+    /// <summary>The icon's square: its left, top and side.</summary>
     public double IconX, IconY, IconSize;
+    /// <summary>Everything drawn for the entity: footprint, icon and sprites.</summary>
+    public Rect Bounds;
     public int Style;
     public IconLayer? Icon;
+    /// <summary>The sprite layers for the entity's direction, or null to draw its icon.</summary>
+    public IReadOnlyList<SpriteLayer>? Sprites;
+    /// <summary>The quality's icon, or null for normal quality.</summary>
+    public IconLayer? QualityIcon;
     /// <summary>The entity's name isn't in the prototypes (a mod that isn't installed).</summary>
     public bool Unknown;
 }
+
+/// <summary>A layer of merged squares in one colour (a blueprint's tiles).</summary>
+/// <param name="Art">The tile's art, drawn instead of Fill where sprites are drawn; null for none.</param>
+public sealed record TileShape(Brush Fill, Geometry Geometry, TileArt? Art = null);
+
+/// <summary>All wires of one colour, and their shadows, in world tiles.</summary>
+public sealed record WireShape(WireColor Color, Geometry Wires, Geometry Shadows);
+
+public enum WireColor { Copper, Red, Green }
 
 /// <summary>
 /// The entities of one blueprint, laid out for drawing, with a spatial grid so a frame
@@ -28,38 +45,43 @@ public sealed class Scene
     private readonly int _cellsX, _cellsY, _originCellX, _originCellY;
     private readonly int[] _cellStart; // index into _cellItems where each cell starts (CSR layout)
     private readonly int[] _cellItems;
-    private readonly double _maxHalfExtent;
-    private CellShapes[]?[]? _cellShapes;
+    private readonly double _maxReach; // how far an item's bounds reach past the cell of its centre
+    private CellShapes[]?[]? _allShapes, _iconShapes;
 
-    public Scene(SceneItem[] items)
+    public Scene(SceneItem[] items, IReadOnlyList<TileShape>? tiles = null, IReadOnlyList<WireShape>? wires = null)
     {
         Items = items;
+        Tiles = tiles ?? [];
+        Wires = wires ?? [];
         if (items.Length == 0)
         {
-            Bounds = Rect.Empty;
+            Rect tileBounds = Rect.Empty;
+            foreach (var tile in Tiles) tileBounds.Union(tile.Geometry.Bounds);
+            Bounds = tileBounds;
             _cellStart = [0, 0];
             _cellItems = [];
             _cellsX = _cellsY = 1;
             return;
         }
 
-        double l = double.MaxValue, t = double.MaxValue, r = double.MinValue, b = double.MinValue;
+        Rect bounds = Rect.Empty;
         foreach (ref readonly var it in items.AsSpan())
         {
-            l = Math.Min(l, Math.Min(it.X, it.IconX));
-            t = Math.Min(t, Math.Min(it.Y, it.IconY));
-            r = Math.Max(r, Math.Max(it.X + it.W, it.IconX + it.IconSize));
-            b = Math.Max(b, Math.Max(it.Y + it.H, it.IconY + it.IconSize));
-            _maxHalfExtent = Math.Max(_maxHalfExtent, Math.Max(Math.Max(it.W, it.H), it.IconSize) / 2);
+            bounds.Union(it.Bounds);
+            double cx = it.X + it.W / 2, cy = it.Y + it.H / 2;
+            _maxReach = Math.Max(_maxReach, Math.Max(
+                Math.Max(cx - it.Bounds.Left, it.Bounds.Right - cx),
+                Math.Max(cy - it.Bounds.Top, it.Bounds.Bottom - cy)));
         }
-        Bounds = new Rect(l, t, r - l, b - t);
+        foreach (var tile in Tiles) bounds.Union(tile.Geometry.Bounds);
+        Bounds = bounds;
 
-        _originCellX = (int)Math.Floor(l / CellSize);
-        _originCellY = (int)Math.Floor(t / CellSize);
-        _cellsX = (int)Math.Floor(r / CellSize) - _originCellX + 1;
-        _cellsY = (int)Math.Floor(b / CellSize) - _originCellY + 1;
+        _originCellX = (int)Math.Floor(bounds.Left / CellSize);
+        _originCellY = (int)Math.Floor(bounds.Top / CellSize);
+        _cellsX = (int)Math.Floor(bounds.Right / CellSize) - _originCellX + 1;
+        _cellsY = (int)Math.Floor(bounds.Bottom / CellSize) - _originCellY + 1;
 
-        // Each item goes in the cell of its centre; a query widens the view by the largest half-size.
+        // Each item goes in the cell of its footprint's centre; a query widens the view by the furthest reach.
         var cellOf = new int[items.Length];
         _cellStart = new int[_cellsX * _cellsY + 1];
         for (int i = 0; i < items.Length; i++)
@@ -78,19 +100,21 @@ public sealed class Scene
 
     public SceneItem[] Items { get; }
 
+    /// <summary>The blueprint's tiles, one merged shape per colour, drawn under everything.</summary>
+    public IReadOnlyList<TileShape> Tiles { get; }
+
+    public IReadOnlyList<WireShape> Wires { get; }
+
     /// <summary>Everything drawn, in world tiles.</summary>
     public Rect Bounds { get; }
 
     public int UnknownCount => Items.Count(i => i.Unknown);
 
-    /// <summary>Adds to <paramref name="result"/> the index of every item that may touch <paramref name="view"/> (world tiles).</summary>
+    /// <summary>Adds to <paramref name="result"/> the index of every item whose drawing may touch <paramref name="view"/>.</summary>
     public void Query(Rect view, List<int> result)
     {
         if (Items.Length == 0 || view.IsEmpty) return;
-        int x0 = Math.Max(0, (int)Math.Floor((view.Left - _maxHalfExtent) / CellSize) - _originCellX);
-        int y0 = Math.Max(0, (int)Math.Floor((view.Top - _maxHalfExtent) / CellSize) - _originCellY);
-        int x1 = Math.Min(_cellsX - 1, (int)Math.Floor((view.Right + _maxHalfExtent) / CellSize) - _originCellX);
-        int y1 = Math.Min(_cellsY - 1, (int)Math.Floor((view.Bottom + _maxHalfExtent) / CellSize) - _originCellY);
+        var (x0, y0, x1, y1) = CellRange(view);
         for (int cy = y0; cy <= y1; cy++)
         {
             for (int cx = x0; cx <= x1; cx++)
@@ -99,81 +123,86 @@ public sealed class Scene
                 for (int k = _cellStart[cell]; k < _cellStart[cell + 1]; k++)
                 {
                     int i = _cellItems[k];
-                    ref readonly var it = ref Items[i];
-                    double left = Math.Min(it.X, it.IconX), top = Math.Min(it.Y, it.IconY);
-                    double right = Math.Max(it.X + it.W, it.IconX + it.IconSize);
-                    double bottom = Math.Max(it.Y + it.H, it.IconY + it.IconSize);
-                    if (right >= view.Left && left <= view.Right && bottom >= view.Top && top <= view.Bottom)
-                        result.Add(i);
+                    if (Items[i].Bounds.IntersectsWith(view)) result.Add(i);
                 }
             }
         }
     }
 
-    public int CountIn(int cell) => _cellStart[cell + 1] - _cellStart[cell];
-
-    /// <summary>One cell's footprints in one style, as a single frozen shape in world tiles.</summary>
-    public readonly record struct CellShapes(int Style, Geometry Geometry);
-
-    /// <summary>Adds the index of every cell that may hold something in <paramref name="view"/> (world tiles).</summary>
+    /// <summary>Adds the index of every cell that may hold something in <paramref name="view"/>.</summary>
     public void CellsInView(Rect view, List<int> result)
     {
         if (Items.Length == 0 || view.IsEmpty) return;
-        int x0 = Math.Max(0, (int)Math.Floor((view.Left - _maxHalfExtent) / CellSize) - _originCellX);
-        int y0 = Math.Max(0, (int)Math.Floor((view.Top - _maxHalfExtent) / CellSize) - _originCellY);
-        int x1 = Math.Min(_cellsX - 1, (int)Math.Floor((view.Right + _maxHalfExtent) / CellSize) - _originCellX);
-        int y1 = Math.Min(_cellsY - 1, (int)Math.Floor((view.Bottom + _maxHalfExtent) / CellSize) - _originCellY);
+        var (x0, y0, x1, y1) = CellRange(view);
         for (int cy = y0; cy <= y1; cy++)
             for (int cx = x0; cx <= x1; cx++)
                 if (_cellStart[cy * _cellsX + cx + 1] > _cellStart[cy * _cellsX + cx])
                     result.Add(cy * _cellsX + cx);
     }
 
+    private (int, int, int, int) CellRange(Rect view) => (
+        Math.Max(0, (int)Math.Floor((view.Left - _maxReach) / CellSize) - _originCellX),
+        Math.Max(0, (int)Math.Floor((view.Top - _maxReach) / CellSize) - _originCellY),
+        Math.Min(_cellsX - 1, (int)Math.Floor((view.Right + _maxReach) / CellSize) - _originCellX),
+        Math.Min(_cellsY - 1, (int)Math.Floor((view.Bottom + _maxReach) / CellSize) - _originCellY));
+
+    public int CountIn(int cell) => _cellStart[cell + 1] - _cellStart[cell];
+
+    /// <summary>One cell's footprints in one style, as a single frozen shape in world tiles.</summary>
+    public readonly record struct CellShapes(int Style, Geometry Geometry);
+
     /// <summary>
     /// A cell's footprints merged into one shape per style, built the first time it is asked for.
-    /// Zoomed far out this turns thousands of rectangles into a few hundred draws: WPF's cost
-    /// is per draw, not per rectangle.
+    /// WPF's cost is per draw, not per rectangle. With <paramref name="iconsOnly"/>, only the
+    /// entities without sprites (those drawn as icons, which keep their footprint at every zoom).
     /// </summary>
-    public CellShapes[] ShapesOf(int cell)
+    public CellShapes[] ShapesOf(int cell, bool iconsOnly)
     {
-        _cellShapes ??= new CellShapes[]?[_cellsX * _cellsY];
-        if (_cellShapes[cell] is { } built) return built;
+        ref var cache = ref iconsOnly ? ref _iconShapes : ref _allShapes;
+        cache ??= new CellShapes[]?[_cellsX * _cellsY];
+        if (cache[cell] is { } built) return built;
 
-        var byStyle = new Dictionary<int, StreamGeometry>();
-        var contexts = new Dictionary<int, StreamGeometryContext>();
+        var byStyle = new Dictionary<int, (StreamGeometry Geometry, StreamGeometryContext Context)>();
         for (int k = _cellStart[cell]; k < _cellStart[cell + 1]; k++)
         {
             ref readonly var it = ref Items[_cellItems[k]];
-            if (!contexts.TryGetValue(it.Style, out var ctx))
+            if (iconsOnly && it.Sprites is not null) continue;
+            if (!byStyle.TryGetValue(it.Style, out var entry))
             {
                 var geometry = new StreamGeometry { FillRule = FillRule.Nonzero };
-                byStyle[it.Style] = geometry;
-                contexts[it.Style] = ctx = geometry.Open();
+                byStyle[it.Style] = entry = (geometry, geometry.Open());
             }
-            ctx.BeginFigure(new Point(it.X, it.Y), isFilled: true, isClosed: true);
-            ctx.PolyLineTo([new Point(it.X + it.W, it.Y), new Point(it.X + it.W, it.Y + it.H), new Point(it.X, it.Y + it.H)],
-                isStroked: false, isSmoothJoin: false);
+            AddRect(entry.Context, new Rect(it.X, it.Y, it.W, it.H));
         }
         var shapes = new CellShapes[byStyle.Count];
         int n = 0;
-        foreach (var (style, geometry) in byStyle)
+        foreach (var (style, (geometry, context)) in byStyle)
         {
-            contexts[style].Close();
+            context.Close();
             geometry.Freeze();
             shapes[n++] = new CellShapes(style, geometry);
         }
-        return _cellShapes[cell] = shapes;
+        return cache[cell] = shapes;
     }
 
-    /// <summary>Lays out a blueprint's entities. Without prototypes every entity is unknown.</summary>
+    private static void AddRect(StreamGeometryContext ctx, Rect r)
+    {
+        ctx.BeginFigure(r.TopLeft, isFilled: true, isClosed: true);
+        ctx.PolyLineTo([r.TopRight, r.BottomRight, r.BottomLeft], isStroked: false, isSmoothJoin: false);
+    }
+
+    /// <summary>Lays out a blueprint. Without prototypes every entity is unknown.</summary>
     public static Scene Build(Format.Blueprint blueprint, Prototypes? prototypes)
     {
         var entities = blueprint.Entities;
         var items = new SceneItem[entities.Count];
+        bool platform = IsPlatform(blueprint, prototypes);
+        var circuitWired = CircuitWired(blueprint);
         for (int i = 0; i < items.Length; i++)
         {
             var e = entities[i];
             EntityInfo? info = prototypes?.Find(e.Name);
+            var sprites = platform && info?.PlatformSprites is { } onPlatform ? onPlatform : info?.Sprites;
             Box box = info?.CollisionBox ?? new Box(-0.5, -0.5, 0.5, 0.5);
             if (e.IsTurned) box = new Box(box.Top, box.Left, box.Bottom, box.Right); // swap width and height
 
@@ -182,8 +211,10 @@ public sealed class Scene
             double iconSize = Math.Min(tilesW, tilesH) * 0.8;
             double cx = e.X + (box.Left + box.Right) / 2, cy = e.Y + (box.Top + box.Bottom) / 2;
 
-            items[i] = new SceneItem
+            var item = new SceneItem
             {
+                PosX = e.X,
+                PosY = e.Y,
                 X = e.X + box.Left,
                 Y = e.Y + box.Top,
                 W = box.Width,
@@ -193,10 +224,267 @@ public sealed class Scene
                 IconSize = iconSize,
                 Style = info is null ? Styles.UnknownStyle : Styles.For(info.Type),
                 Icon = info?.Icon.Count > 0 ? info.Icon[0] : null,
+                Sprites = sprites?[SpriteReader.Direction4(e.Direction)] is { Count: > 0 } layers
+                    ? circuitWired.Contains(e.EntityNumber) && info?.CircuitConnector?[SpriteReader.Direction4(e.Direction)] is { Count: > 0 } connector
+                        ? [.. layers, .. connector]
+                        : layers
+                    : null,
+                QualityIcon = prototypes?.QualityIcon(e.Quality),
                 Unknown = info is null,
             };
+            var bounds = new Rect(item.X, item.Y, item.W, item.H);
+            bounds.Union(new Rect(item.IconX, item.IconY, iconSize, iconSize));
+            if (item.Sprites is not null)
+                foreach (var layer in item.Sprites) bounds.Union(SpriteRect(e.X, e.Y, layer));
+            item.Bounds = bounds;
+            items[i] = item;
         }
-        return new Scene(items);
+        AddConnections(items, entities, prototypes, platform);
+        return new Scene(items, BuildTiles(blueprint, prototypes), BuildWires(blueprint, items, prototypes));
+    }
+
+    /// <summary>The entity numbers with a red or green wire attached (connectors 1 to 4).</summary>
+    private static HashSet<int> CircuitWired(Format.Blueprint blueprint)
+    {
+        var result = new HashSet<int>();
+        foreach (var w in blueprint.Wires)
+        {
+            if (w.Connector1 is >= 1 and <= 4) result.Add(w.Entity1);
+            if (w.Connector2 is >= 1 and <= 4) result.Add(w.Entity2);
+        }
+        return result;
+    }
+
+    /// <summary>How far a wire sags at its middle, as a share of its length.</summary>
+    private const double WireSag = 0.02;
+
+    /// <summary>
+    /// The blueprint's wires, from connector to connector (the entity's centre when the dump gives
+    /// no point), sagging a little as the game's do; shadows run straight between the shadow points.
+    /// </summary>
+    private static IReadOnlyList<WireShape> BuildWires(Format.Blueprint blueprint, SceneItem[] items, Prototypes? prototypes)
+    {
+        var wires = blueprint.Wires;
+        if (wires.Count == 0) return [];
+        var entities = blueprint.Entities;
+        var byNumber = new Dictionary<int, int>();
+        for (int i = 0; i < entities.Count; i++) byNumber.TryAdd(entities[i].EntityNumber, i);
+
+        WirePoint PointOf(int i, int connector)
+        {
+            var e = entities[i];
+            var points = prototypes?.Find(e.Name)?.WirePoints?[SpriteReader.Direction4(e.Direction)];
+            if (points is not null && (points.TryGetValue(connector, out var p)
+                || (connector is 3 or 4 && points.TryGetValue(connector - 2, out p))
+                || (connector == 6 && points.TryGetValue(5, out p))))
+                return p with { X = p.X + e.X, Y = p.Y + e.Y, ShadowX = p.ShadowX + e.X, ShadowY = p.ShadowY + e.Y };
+            ref readonly var it = ref items[i];
+            double cx = it.X + it.W / 2, cy = it.Y + it.H / 2;
+            return new WirePoint(cx, cy, cx, cy);
+        }
+
+        var shapes = new List<WireShape>();
+        foreach (var group in wires.GroupBy(w => w.Connector1 switch { 1 or 3 => WireColor.Red, 2 or 4 => WireColor.Green, _ => WireColor.Copper }))
+        {
+            var lines = new StreamGeometry();
+            var shadows = new StreamGeometry();
+            using (var ctx = lines.Open())
+            using (var sctx = shadows.Open())
+            {
+                foreach (var w in group)
+                {
+                    if (!byNumber.TryGetValue(w.Entity1, out int a) || !byNumber.TryGetValue(w.Entity2, out int b)) continue;
+                    var p = PointOf(a, w.Connector1);
+                    var q = PointOf(b, w.Connector2);
+                    double length = Math.Sqrt((q.X - p.X) * (q.X - p.X) + (q.Y - p.Y) * (q.Y - p.Y));
+                    var mid = new Point((p.X + q.X) / 2, (p.Y + q.Y) / 2 + 2 * WireSag * length); // a quadratic's control point: twice the sag
+                    ctx.BeginFigure(new Point(p.X, p.Y), isFilled: false, isClosed: false);
+                    ctx.QuadraticBezierTo(mid, new Point(q.X, q.Y), isStroked: true, isSmoothJoin: false);
+                    sctx.BeginFigure(new Point(p.ShadowX, p.ShadowY), isFilled: false, isClosed: false);
+                    sctx.LineTo(new Point(q.ShadowX, q.ShadowY), isStroked: true, isSmoothJoin: false);
+                }
+            }
+            lines.Freeze();
+            shadows.Freeze();
+            shapes.Add(new WireShape(group.Key, lines, shadows));
+        }
+        return shapes;
+    }
+
+    /// <summary>
+    /// The side of a connection cell, in tiles: a bay is 2×2 cells, a hub 4×4. (Matched against the
+    /// game's screenshots; 1-tile cells draw walls too thin and too many.)
+    /// </summary>
+    private const int ConnectionCell = 2;
+
+    /// <summary>
+    /// Hubs, cargo bays and landing pads that touch draw as one structure: every cell they cover
+    /// takes the pieces its neighbour mask maps to (see <see cref="ConnectionSet"/>), added to the
+    /// layers of the entity that owns the cell.
+    /// </summary>
+    private static void AddConnections(SceneItem[] items, IReadOnlyList<Format.BlueprintEntity> entities, Prototypes? prototypes, bool platform)
+    {
+        if (prototypes is null) return;
+        int c = ConnectionCell;
+        var owner = new Dictionary<(int X, int Y), int>();
+        var sets = new Dictionary<int, ConnectionSet>();
+        for (int i = 0; i < items.Length; i++)
+        {
+            var info = prototypes.Find(entities[i].Name);
+            if ((platform ? info?.PlatformConnections ?? info?.Connections : info?.Connections) is not { } set) continue;
+            sets[i] = set;
+            ref readonly var it = ref items[i];
+            int left = (int)Math.Round(it.X), top = (int)Math.Round(it.Y);
+            int right = (int)Math.Round(it.X + it.W), bottom = (int)Math.Round(it.Y + it.H);
+            for (int x = left; x < right; x++)
+                for (int y = top; y < bottom; y++)
+                    owner[(FloorDiv(x, c), FloorDiv(y, c))] = i;
+        }
+        if (owner.Count == 0) return;
+
+        (int dx, int dy)[] ring = [(-1, -1), (0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0)];
+        var extra = new Dictionary<int, List<SpriteLayer>>();
+        void Add(int i, IReadOnlyList<SpriteLayer> variation, double wx, double wy)
+        {
+            if (!extra.TryGetValue(i, out var list)) extra[i] = list = [.. items[i].Sprites ?? []];
+            double ox = wx - items[i].PosX, oy = wy - items[i].PosY;
+            foreach (var layer in variation)
+                list.Add(layer with { ShiftX = layer.ShiftX + ox, ShiftY = layer.ShiftY + oy });
+        }
+        foreach (var ((cx, cy), i) in owner)
+        {
+            int mask = 0;
+            for (int bit = 0; bit < 8; bit++)
+                if (owner.ContainsKey((cx + ring[bit].dx, cy + ring[bit].dy))) mask |= 1 << bit;
+            var set = sets[i];
+            if (!set.Mapping.TryGetValue(mask, out var pieces)) continue;
+            double wx = cx * c + c / 2.0, wy = cy * c + c / 2.0;
+            foreach (int piece in pieces)
+            {
+                if (piece < 1 || piece > set.Pieces.Count || set.Pieces[piece - 1] is not { Count: > 0 } groups) continue;
+                var group = groups[Mod(cx + cy, groups.Count)];
+                if (group.Count == 0) continue;
+                Add(i, group[Mod(Hash(cx, cy), group.Count)], wx, wy);
+            }
+        }
+
+        // Bridges join different entities where they meet, on the corners between cells.
+        var corners = new HashSet<(int X, int Y)>();
+        foreach (var (cx, cy) in owner.Keys)
+        {
+            corners.Add((cx, cy));
+            corners.Add((cx + 1, cy));
+            corners.Add((cx, cy + 1));
+            corners.Add((cx + 1, cy + 1));
+        }
+        foreach (var (vx, vy) in corners)
+        {
+            int Owner(int x, int y) => owner.TryGetValue((x, y), out int o) ? o : -1;
+            int a = Owner(vx - 1, vy - 1), b = Owner(vx, vy - 1), d = Owner(vx - 1, vy), e = Owner(vx, vy);
+            int any = a >= 0 ? a : b >= 0 ? b : d >= 0 ? d : e;
+            if (any < 0) continue;
+            var (bridge, dx, dy) = BridgeAt(a, b, d, e, sets[any]);
+            if (bridge is not { Count: > 0 }) continue;
+            Add(any, bridge[Mod(Hash(vx, vy), bridge.Count)], (vx + dx) * c, (vy + dy) * c);
+        }
+        foreach (var (i, list) in extra)
+        {
+            ref var it = ref items[i];
+            it.Sprites = list;
+            var bounds = it.Bounds;
+            foreach (var layer in list) bounds.Union(SpriteRect(it.PosX, it.PosY, layer));
+            it.Bounds = bounds;
+        }
+    }
+
+    /// <summary>
+    /// The bridge for a corner whose four cells (top-left, top-right, bottom-left, bottom-right)
+    /// have these owners (-1 for none), and where it goes relative to the corner, in cells; null
+    /// when no seam between entities meets there. Wide bridges and crossings sit on the corner; a
+    /// narrow one, where a seam reaches the structure's edge, sits on the edge cells' centre line
+    /// (matched against the game's own screenshots).
+    /// </summary>
+    private static (IReadOnlyList<IReadOnlyList<SpriteLayer>>? Bridge, double Dx, double Dy) BridgeAt(
+        int tl, int tr, int bl, int br, ConnectionSet set)
+    {
+        bool all = tl >= 0 && tr >= 0 && bl >= 0 && br >= 0;
+        if (all)
+        {
+            if (tl == bl && tr == br && tl != tr) return (set.BridgeHorizontalWide, 0, 0);
+            if (tl == tr && bl == br && tl != bl) return (set.BridgeVerticalWide, 0, 0);
+            if (tl == tr && tr == bl && bl == br) return (null, 0, 0);
+            return (set.BridgeCrossing, 0, 0);
+        }
+        if (tl < 0 && tr < 0 && bl >= 0 && br >= 0 && bl != br) return (set.BridgeHorizontalNarrow, 0, 0.5);
+        if (bl < 0 && br < 0 && tl >= 0 && tr >= 0 && tl != tr) return (set.BridgeHorizontalNarrow, 0, -0.5);
+        if (tl < 0 && bl < 0 && tr >= 0 && br >= 0 && tr != br) return (set.BridgeVerticalNarrow, 0.5, 0);
+        if (tr < 0 && br < 0 && tl >= 0 && bl >= 0 && tl != bl) return (set.BridgeVerticalNarrow, -0.5, 0);
+        return (null, 0, 0);
+    }
+
+    private static int FloorDiv(int a, int b) => (int)Math.Floor(a / (double)b);
+    private static int Mod(int a, int b) => ((a % b) + b) % b;
+    private static int Hash(int x, int y) => (int)((uint)(x * 73856093 ^ y * 19349663) >> 4);
+
+    /// <summary>
+    /// A blueprint is drawn as a space platform when it holds a platform hub or platform
+    /// foundation tiles. (The blueprint doesn't say where it was made; this is what it shows.)
+    /// </summary>
+    private static bool IsPlatform(Format.Blueprint blueprint, Prototypes? prototypes)
+    {
+        foreach (var tile in blueprint.Tiles)
+            if (tile.Name == "space-platform-foundation") return true;
+        foreach (var e in blueprint.Entities)
+            if (prototypes?.Find(e.Name)?.Type == "space-platform-hub") return true;
+        return false;
+    }
+
+    /// <summary>Where a sprite layer lands, in world tiles, for an entity at (x, y).</summary>
+    public static Rect SpriteRect(double x, double y, SpriteLayer layer)
+    {
+        double w = layer.TilesWide, h = layer.TilesHigh;
+        return new Rect(x + layer.ShiftX - w / 2, y + layer.ShiftY - h / 2, w, h);
+    }
+
+    /// <summary>Tiles as squares in their map colour, one shape per colour, with each row's runs merged.</summary>
+    private static IReadOnlyList<TileShape> BuildTiles(Format.Blueprint blueprint, Prototypes? prototypes)
+    {
+        var tiles = blueprint.Tiles;
+        if (tiles.Count == 0) return [];
+        // One shape per kind of tile (its colour on the map, and its art).
+        var byKind = tiles
+            .GroupBy(t => (Color: prototypes?.TileColor(t.Name) ?? ((byte)90, (byte)90, (byte)90), Art: prototypes?.TileArtOf(t.Name)))
+            .ToList();
+        var shapes = new List<TileShape>();
+        foreach (var group in byKind)
+        {
+            var geometry = new StreamGeometry { FillRule = FillRule.Nonzero };
+            using (var ctx = geometry.Open())
+            {
+                foreach (var row in group.GroupBy(t => t.Y))
+                {
+                    var xs = row.Select(t => t.X).Distinct().Order().ToList();
+                    int start = xs[0], end = xs[0];
+                    foreach (int x in xs.Skip(1))
+                    {
+                        if (x == end + 1)
+                        {
+                            end = x;
+                            continue;
+                        }
+                        AddRect(ctx, new Rect(start, row.Key, end - start + 1, 1));
+                        start = end = x;
+                    }
+                    AddRect(ctx, new Rect(start, row.Key, end - start + 1, 1));
+                }
+            }
+            geometry.Freeze();
+            var (r, g, b) = group.Key.Color;
+            var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
+            brush.Freeze();
+            shapes.Add(new TileShape(brush, geometry, group.Key.Art));
+        }
+        return shapes;
     }
 
     /// <summary>A collision box's size in whole tiles: the game makes boxes a little smaller than their tiles.</summary>

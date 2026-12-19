@@ -43,7 +43,11 @@ public partial class MainWindow : Window
         Canvas.Focus();
 
         _install = FindInstall();
-        if (_install is not null) Canvas.Icons = new IconCache(_install);
+        if (_install is not null)
+        {
+            Canvas.Icons = new IconCache(_install);
+            Canvas.Sprites = new SpriteCache(_install);
+        }
 
         string? dump = FindDump();
         if (dump is not null)
@@ -75,7 +79,9 @@ public partial class MainWindow : Window
     /// <summary>Dev: saves the canvas as a PNG (to check drawing without a person looking), then exits.</summary>
     private async Task SaveScreenshotAsync(string path)
     {
-        await Task.Delay(1500); // icons load in the background
+        if (_options.Zoom is { } zoom && Canvas.Scene is { Bounds.IsEmpty: false } scene)
+            Canvas.CenterOn(_options.Center ?? new Point(scene.Bounds.X + scene.Bounds.Width / 2, scene.Bounds.Y + scene.Bounds.Height / 2), zoom);
+        await Task.Delay(2500); // icons and sprites load in the background
         Canvas.InvalidateVisual();
         await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
         var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(Canvas);
@@ -159,18 +165,33 @@ public partial class MainWindow : Window
             return;
         }
         _file = file;
-        BookList.ItemsSource = blueprints;
-        BookList.DisplayMemberPath = nameof(BookEntry.Title);
-        BookList.Visibility = file.IsBook ? Visibility.Visible : Visibility.Collapsed;
-        BookList.SelectedIndex = 0; // shows it, through SelectionChanged
-        if (!file.IsBook) ShowBlueprint(blueprints[0].Blueprint);
+        if (file.IsBook)
+        {
+            // Titles start with the book's own name ("Starships / Hub"); the header shows it once instead.
+            string book = file.Root["blueprint_book"]?["label"]?.GetValue<string>() ?? "(unnamed book)";
+            string prefix = book + " / ";
+            BookTitle.Text = book;
+            BookTitle.ToolTip = book;
+            BookList.ItemsSource = blueprints.Select(b => new BookItem(
+                b.Title.StartsWith(prefix, StringComparison.Ordinal) ? b.Title[prefix.Length..] : b.Title,
+                b.Blueprint.Entities.Count > 0 ? b.Blueprint.Entities.Count.ToString("N0") : b.Blueprint.Tiles.Count > 0 ? "tiles" : "empty",
+                b)).ToList();
+            BookPanel.Visibility = Visibility.Visible;
+            BookList.SelectedIndex = 0; // shows it, through SelectionChanged
+        }
+        else
+        {
+            BookPanel.Visibility = Visibility.Collapsed;
+            BookList.ItemsSource = null;
+            ShowBlueprint(blueprints[0].Blueprint);
+        }
         Message($"Opened from {source}" + (file.IsBook ? $": a book of {blueprints.Count} blueprints" : ""));
         CommandManager.InvalidateRequerySuggested();
     }
 
     private void BookList_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
     {
-        if (BookList.SelectedItem is BookEntry entry) ShowBlueprint(entry.Blueprint);
+        if (BookList.SelectedItem is BookItem item) ShowBlueprint(item.Entry.Blueprint);
     }
 
     private void ShowBlueprint(Format.Blueprint blueprint)
@@ -207,7 +228,7 @@ public partial class MainWindow : Window
         }
         var watch = Stopwatch.StartNew();
         _file = TestBlueprint.Generate(_prototypes, count);
-        BookList.Visibility = Visibility.Collapsed;
+        BookPanel.Visibility = Visibility.Collapsed;
         ShowBlueprint(_file.Blueprints[0].Blueprint);
         Message($"Generated {count:N0} entities in {watch.ElapsedMilliseconds} ms");
         CommandManager.InvalidateRequerySuggested();
@@ -225,7 +246,7 @@ public partial class MainWindow : Window
         }
         _benchmarking = true;
         BenchButton.IsEnabled = false;
-        Message("Benchmark running: hands off the mouse for about 30 seconds…");
+        Message("Benchmark running: hands off the mouse for about 35 seconds…");
         var results = await new Benchmark(Canvas, _meter).Run();
         string report = Benchmark.Report(results, Canvas.Scene.Items.Length, Canvas.RenderSize);
         _benchmarking = false;
@@ -248,7 +269,11 @@ public partial class MainWindow : Window
     private void UpdateFrameText() =>
         FrameText.Text = $"frame {_meter.AverageMs,5:0.0} ms (worst {_meter.WorstMs,5:0.0})  "
                          + $"OnRender {Canvas.LastRenderMs,5:0.00} ms  drawn {Canvas.LastVisibleCount:N0}"
-                         + (Canvas.Icons is { } icons ? $"  icons {icons.Loaded}" + (icons.Failed > 0 ? $" ({icons.Failed} missing)" : "") : "");
+                         + (Canvas.Icons is { } icons ? $"  icons {icons.Loaded}" + (icons.Failed > 0 ? $" ({icons.Failed} missing)" : "") : "")
+                         + (Canvas.Sprites is { } sprites ? $"  sprites {sprites.Loaded}" + (sprites.Failed > 0 ? $" ({sprites.Failed} missing)" : "") : "");
 
     private void Message(string text) => MessageText.Text = text;
 }
+
+/// <summary>A line in the book list: the blueprint's name inside the book, and its building count (or "tiles", "empty").</summary>
+public sealed record BookItem(string Name, string Detail, BookEntry Entry);
