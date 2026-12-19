@@ -4,8 +4,8 @@ A visual Factorio blueprint designer that runs outside the game: open a blueprin
 
 ## Start here
 
-- **Status (2026-12-19):** M0 done and accepted. **M1 in progress** on branch `m0-speed-spike` (uncommitted): sprites, shadows, quality badges, tile art, wires, and hubs/cargo bays/landing pads joined up as in the game; 42 tests pass; 60 fps holds with sprites from 24 px/tile. See [docs/m1-plan.md](docs/m1-plan.md) and [docs/m1-results.md](docs/m1-results.md).
-- **Next step:** hub, cargo bays and foundation on `samples/simple-platform.txt` confirmed by the user (2026-12-19); wire points confirmed, connector boxes and thinner wires to recheck; then the user's book against the game; fix what looks wrong outside the M3/M5 types.
+- **Status (2026-12-19):** M0 and M1 committed (`3be2137`). **M2 in progress** on branch `m0-speed-spike`: the library (`4583dba`, then the tree, uncommitted); 49 tests pass. See [docs/m2-plan.md](docs/m2-plan.md); M1's open items are in [docs/m1-results.md](docs/m1-results.md).
+- **Next step:** the user tries the library tree on `C:\My\factorio\blueprints` (the whole library, 48 items, exported with tools/library-export); then empty slots and Make selected, then the editor. The Starships ships still need comparing with the game (M1).
 - **Decided:** M2 starts with the library: files and folders under `C:\My\factorio\blueprints` (books are folders that keep the game's slots in a `book.json`, blueprints `.txt` strings, plain folders sorted as Explorer does, auto-save, a JSON view); see [docs/m2-plan.md](docs/m2-plan.md). C# and WPF on .NET 10; name Blueprint Designer; mods' buildings supported through the user's dump; Windows only; email Wube (factorio@factorio.com) only once there's something to show.
 - **Background:** this came out of work in `C:\My\factorio\mods` (the user's Factorio mods: Ratio combinator, Railnet Health, Factory Stats). The designer is a separate product and shares nothing with them except the dump and `blueprint.py` in `mods\_shared`.
 
@@ -34,7 +34,8 @@ blueprint-designer/
   docs/        proposal.md, research.md, m0-plan.md, m0-results.md, m1-plan.md, m1-results.md, m2-plan.md
   src/         BlueprintDesigner.sln: Blueprint.Format, .GameData, .Render, .Library, .App
   tests/       Blueprint.Format.Tests, .GameData.Tests, .Library.Tests (MSTest, dev only)
-  tools/       dev-only scripts (game-capture: the game's own screenshots of a blueprint)
+  tools/       dev-only scripts (game-capture: the game's own screenshots of a blueprint;
+               library-export: the user's whole blueprint library as strings, through LuaPlayer.blueprints)
   samples/     the user's own blueprint strings for round-trip tests; never game files
                (egg-burner.txt: pipes, inserters, chests and wires; simple-platform.txt: a small platform;
                starships.txt: the user's book of 29 platforms, up to 4,695 entities)

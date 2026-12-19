@@ -431,14 +431,23 @@ public sealed class BlueprintCanvas : FrameworkElement
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
-        if (PanDirection(e.Key) == (0, 0) || Keyboard.Modifiers != ModifierKeys.None) return;
-        e.Handled = true;
-        if (_panKeys.Add(e.Key) && !_panning)
+        if (StartPan(e.Key)) e.Handled = true;
+    }
+
+    /// <summary>
+    /// Starts panning while <paramref name="key"/> (W, A, S, D or an arrow, no modifiers) is held;
+    /// false for any other key. The window calls it for W, A, S, D when another control has focus.
+    /// </summary>
+    public bool StartPan(Key key)
+    {
+        if (PanDirection(key) == (0, 0) || Keyboard.Modifiers != ModifierKeys.None) return false;
+        if (_panKeys.Add(key) && !_panning)
         {
             _panning = true;
             _lastPanFrame = TimeSpan.Zero;
             CompositionTarget.Rendering += PanFrame;
         }
+        return true;
     }
 
     protected override void OnKeyUp(KeyEventArgs e)

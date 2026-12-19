@@ -67,9 +67,9 @@ public sealed class LibraryTests
     [TestMethod]
     public void NestedBooksBecomeSubfolders()
     {
-        var inner = new JsonObject { ["blueprint_book"] = new JsonObject { ["item"] = "blueprint-book", ["label"] = "Inner", ["blueprints"] = new JsonArray(Holder("A", 0)), ["active_index"] = 0 }, ["index"] = 4 };
+        var inner = new JsonObject { ["blueprint_book"] = new JsonObject { ["item"] = "blueprint-book", ["label"] = "Inner", ["blueprints"] = new JsonArray(Holder("A", 0)), ["active_index"] = 0, ["version"] = 562949958139904L }, ["index"] = 4 };
         var planner = new JsonObject { ["deconstruction_planner"] = new JsonObject { ["item"] = "deconstruction-planner", ["label"] = "Clear" }, ["index"] = 1 };
-        var outer = new JsonObject { ["blueprint_book"] = new JsonObject { ["item"] = "blueprint-book", ["label"] = "Outer", ["blueprints"] = new JsonArray(Holder("B", 0), planner, inner), ["active_index"] = 0 } };
+        var outer = new JsonObject { ["blueprint_book"] = new JsonObject { ["item"] = "blueprint-book", ["label"] = "Outer", ["blueprints"] = new JsonArray(Holder("B", 0), planner, inner), ["active_index"] = 0, ["version"] = 562949958139904L } };
         var copy = outer.DeepClone();
         string dir = Library.Import(outer, _root);
         Assert.IsTrue(File.Exists(Path.Combine(dir, "Inner", "A.txt")));

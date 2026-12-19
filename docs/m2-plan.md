@@ -65,9 +65,22 @@ C:\My\factorio\blueprints\
 
 Changes made outside the app (Explorer, another program) show up straight away, through a `FileSystemWatcher`. A file changed outside while the app has unsaved edits to it: the app keeps its own and says so.
 
+### Getting the library out of the game
+
+Factorio 2.1's Lua API reads the blueprint library (checked in the install's `doc-html/runtime-api.json`, API 2.1.25): `LuaPlayer.blueprints` is the "My blueprints" shelf, an array of `LuaRecord`, read-only; `LuaGameScript.blueprints` is "Game blueprints", read/write. A record has `type`, `label`, `contents` (a book's slots, a sparse dictionary) and `export_record()`, which returns the game's string; a book's string holds everything in it. `is_preview` marks records not fully loaded.
+
+So a few lines of Lua can export the whole library: one `export_record()` per top-level record, written with `helpers.write_file` to `script-output`, then read by the importer. Run from our own capture scenario (as `tools/game-capture` does) or a tiny mod of our own, written from scratch: the mod `blueprint-exporter-fork` (github.com/serjevski/blueprint-exporter-fork, no licence stated) does this and is a reference for the API only. Writing back into "My blueprints" isn't possible (read-only); paste stays the way in.
+
+**Built (2026-12-19):** `tools/library-export` (our own `control.lua` and `run.ps1`) exports every top-level record as a scenario and stops the game; the first run exported all 48 of the user's records, none a preview, and all imported with identical JSON. Unlabelled blueprints come in as "Unnamed blueprint (n)"; naming them from their icons is a possible improvement.
+
 ### Code
 
-**Started (2026-12-19):** `Blueprint.Library` imports a string into folders and reads them back (`Library.Import`, `Library.Read`, `Library.Slots`), with 7 tests, the user's book among them. Until the tree exists, `Blueprint.App --import FILE --library DIR` saves every string in FILE into DIR and writes FILE-report.txt.
+**Built (2026-12-19):**
+
+- `Blueprint.Library`: `Library` (import a string into folders, read them back, slots, names) and `LibraryOperations` (save into a book's first free slot, rename label and file together, move and copy between books, forget a deleted item, new book or folder, a book's selected item, an item's kind from its first bytes). 14 tests, the user's book among them.
+- The tree in `Blueprint.App` (`MainWindow.Library.cs`, `LibraryNode.cs`): the library on the left with a splitter; click to draw (a book draws its selected blueprint); Ctrl+V saves into the selected folder; Ctrl+C copies a blueprint, or a folder as a book; F2, Delete (Recycle Bin), drag to move, Ctrl+drag to copy; New book, New folder, View JSON, Show in Explorer on the right-click menu. Changes from outside show up through a watcher. The folder and the last selection are kept in `%APPDATA%\BlueprintDesigner\settings.json`; the library folder is asked for once.
+- Still to do: showing empty slots and dropping onto a slot (moves land in the first free slot for now), Make selected, the game's icons in the tree, and auto-save once there are edits to save (M2 editing).
+- `Blueprint.App --import FILE --library DIR` stays as a dev tool.
 
 
 A new `Blueprint.Library` project (no WPF): the folder model, names, reading and writing, book to folder and back. The tree is WPF, in `Blueprint.App`. Recycle Bin through .NET's `Microsoft.VisualBasic.FileIO`, Explorer's sort through `StrCmpLogicalW`: both part of Windows and .NET, no third-party code.

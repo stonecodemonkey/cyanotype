@@ -20,7 +20,8 @@ public static class Library
     /// <summary>The kinds of thing a blueprint string or a book slot can hold.</summary>
     public static readonly string[] Kinds = ["blueprint", "blueprint_book", "deconstruction_planner", "upgrade_planner"];
 
-    private static readonly JsonSerializerOptions Indented = new()
+    /// <summary>Indented JSON that keeps labels readable (no \u escapes).</summary>
+    public static readonly JsonSerializerOptions IndentedOptions = new()
     {
         WriteIndented = true,
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
@@ -74,7 +75,7 @@ public static class Library
             }
         }
         var file = new JsonObject { ["book"] = book, ["slots"] = slots };
-        WriteAllTextSafely(Path.Combine(dir, BookFile), file.ToJsonString(Indented));
+        WriteAllTextSafely(Path.Combine(dir, BookFile), file.ToJsonString(IndentedOptions));
         return dir;
     }
 
@@ -101,16 +102,15 @@ public static class Library
                 holder["index"] = n++;
                 entries.Add(holder);
             }
-            return new JsonObject
+            var plain = new JsonObject
             {
-                ["blueprint_book"] = new JsonObject
-                {
-                    ["item"] = "blueprint-book",
-                    ["label"] = Path.GetFileName(path),
-                    ["blueprints"] = entries,
-                    ["active_index"] = 0,
-                },
+                ["item"] = "blueprint-book",
+                ["label"] = Path.GetFileName(path),
+                ["blueprints"] = entries,
+                ["active_index"] = 0,
             };
+            AddVersion(plain);
+            return new JsonObject { ["blueprint_book"] = plain };
         }
 
         var file = JsonNode.Parse(File.ReadAllText(bookPath)) as JsonObject ?? throw new FormatException($"{bookPath} is not a JSON object.");
@@ -123,7 +123,22 @@ public static class Library
             list.Add(holder);
         }
         book["blueprints"] = list;
+        AddVersion(book);
         return new JsonObject { ["blueprint_book"] = book };
+    }
+
+    /// <summary>
+    /// A book the designer made has no version; the game's books carry one. Give it the newest
+    /// of its contents' versions (books from the game keep theirs untouched).
+    /// </summary>
+    private static void AddVersion(JsonObject book)
+    {
+        if (book.ContainsKey("version") || book["blueprints"] is not JsonArray children) return;
+        long newest = 0;
+        foreach (var child in children.OfType<JsonObject>())
+            if (KindOf(child) is { } kind && child[kind]?["version"] is JsonValue v && v.TryGetValue(out long version))
+                newest = Math.Max(newest, version);
+        if (newest > 0) book["version"] = newest;
     }
 
     /// <summary>

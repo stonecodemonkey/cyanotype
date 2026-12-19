@@ -1,0 +1,439 @@
+using System.Diagnostics;
+using System.IO;
+using System.Text.Json.Nodes;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Blueprint.Format;
+using Blueprint.Library;
+using Microsoft.Win32;
+
+namespace Blueprint.App;
+
+/// <summary>The library tree: books are folders, blueprints files (docs/m2-plan.md).</summary>
+public partial class MainWindow
+{
+    private const string DragFormat = "BlueprintDesigner.LibraryPath";
+
+    private readonly Settings _settings = Settings.Load();
+    private string? _libraryFolder;
+    private FileSystemWatcher? _watcher;
+    private DispatcherTimer? _refreshTimer;
+    private string? _shownPath;     // the library file now on the canvas
+    private int _showToken;         // newer selections win over slower loads
+    private bool _restoring;        // selection set by a refresh, not the user
+    private Point _dragStart;
+    private LibraryNode? _dragNode;
+
+    // The toolbar asks whether Copy is available while the window is still being built, before the tree exists.
+    private LibraryNode? SelectedNode => LibraryTree?.SelectedItem as LibraryNode;
+
+    private IEnumerable<LibraryNode> AllNodes =>
+        LibraryTree?.ItemsSource is IEnumerable<LibraryNode> roots ? roots.SelectMany(n => n.SelfAndDescendants()) : [];
+
+    /// <summary>Opens the library at start: the folder from the command line, else the settings, else asks.</summary>
+    private async Task OpenLibraryAsync()
+    {
+        string? folder = _options.LibraryFolder ?? _settings.LibraryFolder;
+        if (folder is null)
+        {
+            MessageBox.Show(this, "Choose a folder for your blueprint library. Books become folders in it, and blueprints files.",
+                "Blueprint Designer", MessageBoxButton.OK, MessageBoxImage.Information);
+            folder = AskForLibraryFolder();
+        }
+        if (folder is null)
+        {
+            LibraryTitle.Text = "No library: use Library folder…";
+            return;
+        }
+        await SetLibraryFolderAsync(folder, _settings.LastSelected);
+    }
+
+    private string? AskForLibraryFolder()
+    {
+        var dialog = new OpenFolderDialog { Title = "Choose your blueprint library folder" };
+        if (_libraryFolder is not null) dialog.InitialDirectory = _libraryFolder;
+        return dialog.ShowDialog(this) == true ? dialog.FolderName : null;
+    }
+
+    private async void ChooseLibrary_Click(object sender, RoutedEventArgs e)
+    {
+        if (AskForLibraryFolder() is { } folder) await SetLibraryFolderAsync(folder, null);
+    }
+
+    private async Task SetLibraryFolderAsync(string folder, string? select)
+    {
+        try
+        {
+            Directory.CreateDirectory(folder);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Message($"Can't open the library folder {folder}: {e.Message}");
+            return;
+        }
+        _libraryFolder = folder;
+        _settings.LibraryFolder = folder;
+        _settings.Save();
+        LibraryTitle.Text = Path.GetFileName(folder.TrimEnd('\\'));
+        LibraryTitle.ToolTip = folder;
+        WatchLibrary(folder);
+        await RefreshLibraryAsync(select, show: select is not null);
+    }
+
+    /// <summary>Changes made outside the app (Explorer, another program) show up straight away.</summary>
+    private void WatchLibrary(string folder)
+    {
+        _watcher?.Dispose();
+        _refreshTimer ??= new DispatcherTimer(TimeSpan.FromMilliseconds(400), DispatcherPriority.Background, async (_, _) =>
+        {
+            _refreshTimer!.Stop();
+            await RefreshLibraryAsync();
+        }, Dispatcher);
+        _watcher = new FileSystemWatcher(folder)
+        {
+            IncludeSubdirectories = true,
+            NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite,
+        };
+        void Changed(object _, FileSystemEventArgs e)
+        {
+            if (e.FullPath.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) return; // our own safe writes
+            Dispatcher.BeginInvoke(() =>
+            {
+                _refreshTimer.Stop();
+                _refreshTimer.Start();
+            });
+        }
+        _watcher.Created += Changed;
+        _watcher.Deleted += Changed;
+        _watcher.Renamed += Changed;
+        _watcher.Changed += Changed;
+        _watcher.EnableRaisingEvents = true;
+    }
+
+    /// <summary>
+    /// Reloads the tree, keeping what was open and selected. <paramref name="select"/> picks a new
+    /// selection; <paramref name="show"/> draws it even when it is already on the canvas.
+    /// </summary>
+    private async Task RefreshLibraryAsync(string? select = null, bool show = false)
+    {
+        if (_libraryFolder is not { } root) return;
+        var expanded = AllNodes.Where(n => n.IsExpanded).Select(n => n.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        string? selected = select ?? SelectedNode?.Path;
+        var nodes = await Task.Run(() => LibraryNode.Load(root));
+        if (!string.Equals(root, _libraryFolder, StringComparison.OrdinalIgnoreCase)) return; // the folder changed meanwhile
+
+        _restoring = !show;
+        try
+        {
+            LibraryTree.ItemsSource = nodes;
+            LibraryNode? hit = null;
+            foreach (var node in nodes.SelectMany(n => n.SelfAndDescendants()))
+            {
+                if (expanded.Contains(node.Path)) node.IsExpanded = true;
+                if (selected is not null && string.Equals(node.Path, selected, StringComparison.OrdinalIgnoreCase)) hit = node;
+            }
+            if (hit is not null)
+            {
+                for (var p = hit.Parent; p is not null; p = p.Parent) p.IsExpanded = true;
+                hit.IsSelected = true;
+            }
+        }
+        finally
+        {
+            _restoring = false;
+        }
+        if (show && SelectedNode is { } now) await ShowNodeAsync(now);
+    }
+
+    private async void LibraryTree_SelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
+    {
+        if (_restoring || e.NewValue is not LibraryNode node) return;
+        _settings.LastSelected = node.Path;
+        _settings.Save();
+        await ShowNodeAsync(node);
+    }
+
+    /// <summary>Draws a library item: a blueprint itself; a book its selected blueprint, as the game does.</summary>
+    private async Task ShowNodeAsync(LibraryNode node)
+    {
+        int token = ++_showToken;
+        string? path = node.Path;
+        for (int depth = 0; path is not null && Directory.Exists(path) && depth < 16; depth++)
+        {
+            if (!LibraryOperations.IsBook(path))
+            {
+                Message($"{Path.GetFileName(path)}: a folder");
+                return;
+            }
+            path = LibraryOperations.ActiveItem(path);
+        }
+        if (path is null || Directory.Exists(path))
+        {
+            Message($"{node.Name}: an empty book");
+            return;
+        }
+        switch (LibraryOperations.KindOf(path))
+        {
+            case ItemKind.DeconstructionPlanner:
+                Message($"{Path.GetFileNameWithoutExtension(path)}: a deconstruction planner, nothing to draw");
+                return;
+            case ItemKind.UpgradePlanner:
+                Message($"{Path.GetFileNameWithoutExtension(path)}: an upgrade planner, nothing to draw");
+                return;
+        }
+        BlueprintFile file;
+        try
+        {
+            file = await Task.Run(() => BlueprintFile.Decode(File.ReadAllText(path)));
+        }
+        catch (Exception e) when (e is IOException or FormatException or System.Text.Json.JsonException or UnauthorizedAccessException)
+        {
+            if (token == _showToken) Message($"{Path.GetFileName(path)}: not a blueprint string ({e.Message})");
+            return;
+        }
+        if (token != _showToken) return; // the user has moved on
+        if (file.Blueprints.Count == 0)
+        {
+            Message($"{Path.GetFileNameWithoutExtension(path)}: nothing to draw");
+            return;
+        }
+        _file = file;
+        _shownPath = path;
+        ShowBlueprint(file.Blueprints[0].Blueprint);
+        Message(path == node.Path ? "" : $"{node.Name}: showing its selected blueprint, {Path.GetFileNameWithoutExtension(path)}");
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    /// <summary>The folder a paste or new item goes into: the selected folder, the selected file's folder, or the root.</summary>
+    private string? TargetFolder => SelectedNode?.TargetFolder ?? _libraryFolder;
+
+    /// <summary>Saves a pasted string into the library and selects it. False when there is no library.</summary>
+    private async Task<bool> PasteIntoLibraryAsync(string text)
+    {
+        if (TargetFolder is not { } folder) return false;
+        JsonObject holder;
+        try
+        {
+            holder = BlueprintString.Decode(text) as JsonObject ?? throw new FormatException("not a JSON object");
+        }
+        catch (Exception e) when (e is FormatException or System.Text.Json.JsonException)
+        {
+            Message($"Not a blueprint string: {e.Message}");
+            return true;
+        }
+        if (Library.Library.KindOf(holder) is null)
+        {
+            Message("That string holds no blueprint, book or planner.");
+            return true;
+        }
+        string made;
+        try
+        {
+            made = await Task.Run(() => LibraryOperations.Save(holder, folder));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Message($"Couldn't save it: {e.Message}");
+            return true;
+        }
+        await RefreshLibraryAsync(made, show: true);
+        Message($"Saved as {Path.GetRelativePath(_libraryFolder!, made)}");
+        return true;
+    }
+
+    /// <summary>The string for a library item: a file's own text, or a folder as a book.</summary>
+    private static string StringOf(LibraryNode node) =>
+        node.IsDirectory ? BlueprintString.Encode(Library.Library.Read(node.Path)) : File.ReadAllText(node.Path).Trim();
+
+    private void LibraryTree_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (Keyboard.Modifiers != ModifierKeys.None) return;
+        switch (e.Key)
+        {
+            case Key.F2:
+                Rename_Click(sender, e);
+                e.Handled = true;
+                break;
+            case Key.Delete:
+                Delete_Click(sender, e);
+                e.Handled = true;
+                break;
+        }
+    }
+
+    private async void Rename_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedNode is not { } node) return;
+        string current = node.Name;
+        try
+        {
+            // The label inside (it may hold characters a file name can't), else the name shown.
+            if (node.Kind == ItemKind.Book && node.IsDirectory)
+                current = LibraryOperations.ReadBookFile(node.Path)["book"]?["label"]?.GetValue<string>() ?? current;
+            else if (!node.IsDirectory && Library.Library.Read(node.Path) is { } holder && Library.Library.KindOf(holder) is { } kind)
+                current = holder[kind]?["label"]?.GetValue<string>() ?? current;
+        }
+        catch (Exception ex) when (ex is IOException or FormatException or System.Text.Json.JsonException or InvalidOperationException)
+        {
+        }
+        if (NameDialog.Ask(this, "Rename", "New name:", current) is not { } name || name == current) return;
+        try
+        {
+            string renamed = LibraryOperations.Rename(node.Path, name);
+            await RefreshLibraryAsync(renamed);
+            if (string.Equals(_shownPath, node.Path, StringComparison.OrdinalIgnoreCase)) _shownPath = renamed;
+        }
+        catch (Exception ex) when (ex is IOException or FormatException or UnauthorizedAccessException)
+        {
+            Message($"Couldn't rename it: {ex.Message}");
+        }
+    }
+
+    private async void Delete_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedNode is not { } node) return;
+        if (node.IsDirectory)
+        {
+            int files = node.SelfAndDescendants().Count(n => !n.IsDirectory);
+            string what = node.Kind == ItemKind.Book ? "book" : "folder";
+            if (MessageBox.Show(this, $"Delete the {what} \"{node.Name}\" and the {files} blueprint{(files == 1 ? "" : "s")} in it? It goes to the Recycle Bin.",
+                    "Delete", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+        }
+        // Select a neighbour, so the tree doesn't jump to the top.
+        var siblings = node.Parent?.Children ?? (LibraryTree.ItemsSource as IList<LibraryNode>);
+        int at = siblings?.IndexOf(node) ?? -1;
+        string? next = siblings is not null && siblings.Count > 1 ? siblings[at + 1 < siblings.Count ? at + 1 : at - 1].Path : node.Parent?.Path;
+        try
+        {
+            if (node.IsDirectory)
+                Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(node.Path,
+                    Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+            else
+                Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(node.Path,
+                    Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+            LibraryOperations.Forget(node.Path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException)
+        {
+            Message($"Couldn't delete it: {ex.Message}");
+            return;
+        }
+        Message($"{node.Name} went to the Recycle Bin");
+        await RefreshLibraryAsync(next, show: true);
+    }
+
+    private async void NewBook_Click(object sender, RoutedEventArgs e)
+    {
+        if (TargetFolder is not { } folder) return;
+        if (NameDialog.Ask(this, "New book", "Name of the book:", "New book") is not { } name) return;
+        await RefreshLibraryAsync(LibraryOperations.NewBook(folder, name));
+    }
+
+    private async void NewFolder_Click(object sender, RoutedEventArgs e)
+    {
+        if (TargetFolder is not { } folder) return;
+        if (NameDialog.Ask(this, "New folder", "Name of the folder (a plain folder, not a book):", "New folder") is not { } name) return;
+        await RefreshLibraryAsync(LibraryOperations.NewFolder(folder, name));
+    }
+
+    private void ViewJson_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedNode is not { } node) return;
+        try
+        {
+            var json = Library.Library.Read(node.Path).ToJsonString(Library.Library.IndentedOptions);
+            new JsonWindow(this, node.Name, json).Show();
+        }
+        catch (Exception ex) when (ex is IOException or FormatException or System.Text.Json.JsonException)
+        {
+            Message($"Couldn't read it: {ex.Message}");
+        }
+    }
+
+    private void ShowInExplorer_Click(object sender, RoutedEventArgs e)
+    {
+        string? path = SelectedNode?.Path ?? _libraryFolder;
+        if (path is null) return;
+        Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
+    }
+
+    /// <summary>A right click selects what it is on, so the menu acts on that.</summary>
+    private void LibraryTree_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (ItemAt(e.OriginalSource) is { } item)
+        {
+            item.IsSelected = true;
+            item.Focus();
+        }
+    }
+
+    private void LibraryTree_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _dragStart = e.GetPosition(LibraryTree);
+        _dragNode = ItemAt(e.OriginalSource)?.DataContext as LibraryNode;
+    }
+
+    private void LibraryTree_PreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (e.LeftButton != MouseButtonState.Pressed || _dragNode is null) return;
+        var moved = e.GetPosition(LibraryTree) - _dragStart;
+        if (Math.Abs(moved.X) < SystemParameters.MinimumHorizontalDragDistance && Math.Abs(moved.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+        var node = _dragNode;
+        _dragNode = null;
+        DragDrop.DoDragDrop(LibraryTree, new DataObject(DragFormat, node.Path), DragDropEffects.Move | DragDropEffects.Copy);
+    }
+
+    /// <summary>Where a drop would go, or null when it can't: a folder can't go inside itself, nor move to where it is.</summary>
+    private string? DropTarget(DragEventArgs e, out string? source, out bool copy)
+    {
+        source = e.Data.GetData(DragFormat) as string;
+        copy = (e.KeyStates & DragDropKeyStates.ControlKey) != 0;
+        if (source is null) return null;
+        string? target = (ItemAt(e.OriginalSource)?.DataContext as LibraryNode)?.TargetFolder ?? _libraryFolder;
+        if (target is null) return null;
+        if (Directory.Exists(source) && LibraryOperations.IsInside(target, source)) return null;
+        if (!copy && string.Equals(Path.GetDirectoryName(source), target, StringComparison.OrdinalIgnoreCase)) return null;
+        return target;
+    }
+
+    private void LibraryTree_DragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = DropTarget(e, out _, out bool copy) is null ? DragDropEffects.None : copy ? DragDropEffects.Copy : DragDropEffects.Move;
+        e.Handled = true;
+    }
+
+    private async void LibraryTree_Drop(object sender, DragEventArgs e)
+    {
+        if (DropTarget(e, out string? source, out bool copy) is not { } target || source is null) return;
+        e.Handled = true;
+        try
+        {
+            string made = copy ? LibraryOperations.Copy(source, target) : LibraryOperations.Move(source, target);
+            if (!copy && string.Equals(_shownPath, source, StringComparison.OrdinalIgnoreCase)) _shownPath = made;
+            await RefreshLibraryAsync(made);
+            Message($"{(copy ? "Copied" : "Moved")} to {Path.GetRelativePath(_libraryFolder!, made)}");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException)
+        {
+            Message($"Couldn't {(copy ? "copy" : "move")} it: {ex.Message}");
+        }
+    }
+
+    /// <summary>The tree item an event came from, if any.</summary>
+    private static TreeViewItem? ItemAt(object source)
+    {
+        for (var d = source as DependencyObject; d is not null; d = d is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d))
+            if (d is TreeViewItem item) return item;
+        return null;
+    }
+
+    /// <summary>W, A, S, D pan the canvas wherever the focus is (not while typing), as in the game.</summary>
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (Keyboard.FocusedElement is TextBox || Keyboard.FocusedElement == Canvas) return;
+        if (e.Key is Key.W or Key.A or Key.S or Key.D && Canvas.StartPan(e.Key)) e.Handled = true;
+    }
+}

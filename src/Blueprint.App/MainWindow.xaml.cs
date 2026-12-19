@@ -34,7 +34,11 @@ public partial class MainWindow : Window
         _statusTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(250), DispatcherPriority.Background,
             (_, _) => UpdateFrameText(), Dispatcher);
         Loaded += async (_, _) => await StartAsync();
-        Closed += (_, _) => _meter.Dispose();
+        Closed += (_, _) =>
+        {
+            _meter.Dispose();
+            _watcher?.Dispose();
+        };
     }
 
     private async Task StartAsync()
@@ -46,6 +50,7 @@ public partial class MainWindow : Window
         }
         _statusTimer.Start();
         Canvas.Focus();
+        if (_options.BlueprintFile is null && _options.Generate is null && !_options.Bench) await OpenLibraryAsync();
 
         _install = FindInstall();
         if (_install is not null)
@@ -169,7 +174,7 @@ public partial class MainWindow : Window
         return dialog.ShowDialog(this) == true ? dialog.FileName : null;
     }
 
-    private void Paste_Executed(object sender, ExecutedRoutedEventArgs e)
+    private async void Paste_Executed(object sender, ExecutedRoutedEventArgs e)
     {
         string text;
         try
@@ -186,6 +191,7 @@ public partial class MainWindow : Window
             Message("The clipboard holds no text. Copy a blueprint string first.");
             return;
         }
+        if (await PasteIntoLibraryAsync(text)) return;
         Open(text, "clipboard");
     }
 
@@ -208,33 +214,10 @@ public partial class MainWindow : Window
             return;
         }
         _file = file;
-        if (file.IsBook)
-        {
-            // Titles start with the book's own name ("Starships / Hub"); the header shows it once instead.
-            string book = file.Root["blueprint_book"]?["label"]?.GetValue<string>() ?? "(unnamed book)";
-            string prefix = book + " / ";
-            BookTitle.Text = book;
-            BookTitle.ToolTip = book;
-            BookList.ItemsSource = blueprints.Select(b => new BookItem(
-                b.Title.StartsWith(prefix, StringComparison.Ordinal) ? b.Title[prefix.Length..] : b.Title,
-                b.Blueprint.Entities.Count > 0 ? b.Blueprint.Entities.Count.ToString("N0") : b.Blueprint.Tiles.Count > 0 ? "tiles" : "empty",
-                b)).ToList();
-            BookPanel.Visibility = Visibility.Visible;
-            BookList.SelectedIndex = 0; // shows it, through SelectionChanged
-        }
-        else
-        {
-            BookPanel.Visibility = Visibility.Collapsed;
-            BookList.ItemsSource = null;
-            ShowBlueprint(blueprints[0].Blueprint);
-        }
+        _shownPath = null;
+        ShowBlueprint(blueprints[0].Blueprint);
         Message($"Opened from {source}" + (file.IsBook ? $": a book of {blueprints.Count} blueprints" : ""));
         CommandManager.InvalidateRequerySuggested();
-    }
-
-    private void BookList_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
-    {
-        if (BookList.SelectedItem is BookItem item) ShowBlueprint(item.Entry.Blueprint);
     }
 
     private void ShowBlueprint(Format.Blueprint blueprint)
@@ -251,12 +234,23 @@ public partial class MainWindow : Window
 
     private void Copy_Executed(object sender, ExecutedRoutedEventArgs e)
     {
-        if (_file is null) return;
-        Clipboard.SetText(_file.Encode());
-        Message("Blueprint string copied: paste it in the game.");
+        string text;
+        try
+        {
+            if (SelectedNode is { } node) text = StringOf(node);
+            else if (_file is not null) text = _file.Encode();
+            else return;
+        }
+        catch (Exception ex) when (ex is IOException or FormatException or System.Text.Json.JsonException or UnauthorizedAccessException)
+        {
+            Message($"Couldn't read it: {ex.Message}");
+            return;
+        }
+        Clipboard.SetText(text);
+        Message(SelectedNode is { IsDirectory: true } ? "Book string copied: paste it in the game." : "Blueprint string copied: paste it in the game.");
     }
 
-    private void HasBlueprint(object sender, CanExecuteRoutedEventArgs e) => e.CanExecute = _file is not null;
+    private void HasBlueprint(object sender, CanExecuteRoutedEventArgs e) => e.CanExecute = _file is not null || SelectedNode is not null;
 
     private void Fit_Click(object sender, RoutedEventArgs e) => Canvas.FitToView();
 
@@ -271,7 +265,7 @@ public partial class MainWindow : Window
         }
         var watch = Stopwatch.StartNew();
         _file = TestBlueprint.Generate(_prototypes, count);
-        BookPanel.Visibility = Visibility.Collapsed;
+        _shownPath = null;
         ShowBlueprint(_file.Blueprints[0].Blueprint);
         Message($"Generated {count:N0} entities in {watch.ElapsedMilliseconds} ms");
         CommandManager.InvalidateRequerySuggested();
@@ -316,7 +310,4 @@ public partial class MainWindow : Window
                          + (Canvas.Sprites is { } sprites ? $"  sprites {sprites.Loaded}" + (sprites.Failed > 0 ? $" ({sprites.Failed} missing)" : "") : "");
 
     private void Message(string text) => MessageText.Text = text;
-}
-
-/// <summary>A line in the book list: the blueprint's name inside the book, and its building count (or "tiles", "empty").</summary>
-public sealed record BookItem(string Name, string Detail, BookEntry Entry);
+}
