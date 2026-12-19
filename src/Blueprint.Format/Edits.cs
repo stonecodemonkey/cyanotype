@@ -1,0 +1,280 @@
+using System.Text.Json.Nodes;
+
+namespace Blueprint.Format;
+
+/// <summary>
+/// One change to a blueprint, undoable. Undo brings back the same JSON, not just the same look:
+/// the same objects, keys in the same order, in the same places in their arrays.
+/// </summary>
+public interface IEdit
+{
+    /// <summary>What it did, for the status bar ("Placed 3 buildings").</summary>
+    string Description { get; }
+    void Do(Blueprint blueprint);
+    void Undo(Blueprint blueprint);
+}
+
+/// <summary>A blueprint's edits, for undo and redo. Edits are made through <see cref="Apply"/>.</summary>
+public sealed class EditHistory(Blueprint blueprint)
+{
+    private readonly List<IEdit> _done = [];
+    private readonly List<IEdit> _undone = [];
+
+    public Blueprint Blueprint { get; } = blueprint;
+
+    public bool CanUndo => _done.Count > 0;
+    public bool CanRedo => _undone.Count > 0;
+
+    /// <summary>Whether the blueprint differs from when it was opened or last saved (as far as edits go).</summary>
+    public bool IsDirty => _done.Count != _savedAt || _savedEdit != (_done.Count > 0 ? _done[^1] : null);
+
+    private int _savedAt;
+    private IEdit? _savedEdit;
+
+    /// <summary>Raised after every apply, undo and redo.</summary>
+    public event Action<IEdit>? Changed;
+
+    public void Apply(IEdit edit)
+    {
+        edit.Do(Blueprint);
+        _done.Add(edit);
+        _undone.Clear();
+        Changed?.Invoke(edit);
+    }
+
+    public IEdit? Undo()
+    {
+        if (_done.Count == 0) return null;
+        var edit = _done[^1];
+        _done.RemoveAt(_done.Count - 1);
+        edit.Undo(Blueprint);
+        _undone.Add(edit);
+        Changed?.Invoke(edit);
+        return edit;
+    }
+
+    public IEdit? Redo()
+    {
+        if (_undone.Count == 0) return null;
+        var edit = _undone[^1];
+        _undone.RemoveAt(_undone.Count - 1);
+        edit.Do(Blueprint);
+        _done.Add(edit);
+        Changed?.Invoke(edit);
+        return edit;
+    }
+
+    /// <summary>Marks the blueprint as saved as it is now.</summary>
+    public void MarkSaved()
+    {
+        _savedAt = _done.Count;
+        _savedEdit = _done.Count > 0 ? _done[^1] : null;
+    }
+}
+
+/// <summary>
+/// Buildings to add: their JSON (positions relative to the place they're put at) and the wires
+/// among them, by their numbers in <see cref="Entities"/>. A copied selection, or one building in hand.
+/// </summary>
+public sealed record Fragment(IReadOnlyList<JsonObject> Entities, IReadOnlyList<BlueprintWire> Wires);
+
+/// <summary>Adds buildings, with fresh entity numbers, and the wires among them.</summary>
+public sealed class AddEntities : IEdit
+{
+    private readonly List<JsonObject> _added = [];
+    private readonly List<JsonArray> _wires = [];
+    private bool _madeEntities, _madeWires;
+
+    /// <summary>Copies of <paramref name="fragment"/>'s buildings, moved by (dx, dy). The fragment isn't changed.</summary>
+    public AddEntities(Blueprint blueprint, Fragment fragment, double dx = 0, double dy = 0)
+    {
+        int next = blueprint.NextEntityNumber();
+        var numbers = new Dictionary<int, int>();
+        foreach (var source in fragment.Entities)
+        {
+            var copy = (JsonObject)source.DeepClone();
+            int old = copy["entity_number"] is JsonValue v && v.TryGetValue(out int n) ? n : 0;
+            numbers[old] = next;
+            copy["entity_number"] = next++;
+            var entity = new BlueprintEntity(copy);
+            if (dx != 0) entity.X += dx;
+            if (dy != 0) entity.Y += dy;
+            _added.Add(copy);
+        }
+        foreach (var w in fragment.Wires)
+            if (numbers.TryGetValue(w.Entity1, out int a) && numbers.TryGetValue(w.Entity2, out int b))
+                _wires.Add(new JsonArray(a, w.Connector1, b, w.Connector2));
+        Description = _added.Count == 1 ? $"Placed {Name(_added[0])}" : $"Placed {_added.Count} buildings";
+    }
+
+    public string Description { get; }
+
+    /// <summary>The added buildings' JSON (they're in the blueprint while done).</summary>
+    public IReadOnlyList<JsonObject> Added => _added;
+
+    public void Do(Blueprint blueprint)
+    {
+        _madeEntities = blueprint.Json["entities"] is not JsonArray;
+        var entities = blueprint.EntitiesArray();
+        foreach (var e in _added) entities.Add(e);
+        if (_wires.Count > 0)
+        {
+            _madeWires = blueprint.Json["wires"] is not JsonArray;
+            var wires = blueprint.WiresArray();
+            foreach (var w in _wires) wires.Add(w);
+        }
+        blueprint.Sync();
+    }
+
+    public void Undo(Blueprint blueprint)
+    {
+        if (blueprint.Json["entities"] is JsonArray entities)
+            foreach (var e in _added) entities.Remove(e);
+        if (_wires.Count > 0 && blueprint.Json["wires"] is JsonArray wires)
+            foreach (var w in _wires) wires.Remove(w);
+        if (_madeEntities) blueprint.Json.Remove("entities");
+        if (_madeWires) blueprint.Json.Remove("wires");
+        blueprint.Sync();
+    }
+
+    internal static string Name(JsonObject e) => e["name"] is JsonValue v && v.TryGetValue(out string? s) ? s : "building";
+}
+
+/// <summary>Removes buildings and the wires to them, remembering where each was to put it back.</summary>
+public sealed class RemoveEntities : IEdit
+{
+    private readonly HashSet<JsonObject> _targets;
+    private List<(int Index, JsonNode Node)> _entities = [];
+    private List<(int Index, JsonNode Node)> _wires = [];
+
+    public RemoveEntities(IEnumerable<BlueprintEntity> entities)
+    {
+        _targets = entities.Select(e => e.Json).ToHashSet(); // JsonObject compares by reference
+        Description = _targets.Count == 1 ? $"Removed {AddEntities.Name(_targets.First())}" : $"Removed {_targets.Count} buildings";
+    }
+
+    public string Description { get; }
+
+    public void Do(Blueprint blueprint)
+    {
+        _entities = [];
+        _wires = [];
+        var numbers = new HashSet<int>();
+        if (blueprint.Json["entities"] is JsonArray entities)
+        {
+            for (int i = 0; i < entities.Count; i++)
+                if (entities[i] is JsonObject o && _targets.Contains(o))
+                {
+                    _entities.Add((i, o));
+                    if (o["entity_number"] is JsonValue v && v.TryGetValue(out int n)) numbers.Add(n);
+                }
+            for (int k = _entities.Count - 1; k >= 0; k--) entities.RemoveAt(_entities[k].Index);
+        }
+        if (blueprint.Json["wires"] is JsonArray wires)
+        {
+            for (int i = 0; i < wires.Count; i++)
+                if (wires[i] is JsonArray w && w.Count >= 4 && (numbers.Contains(Int(w[0])) || numbers.Contains(Int(w[2]))))
+                    _wires.Add((i, w));
+            for (int k = _wires.Count - 1; k >= 0; k--) wires.RemoveAt(_wires[k].Index);
+        }
+        blueprint.Sync();
+    }
+
+    public void Undo(Blueprint blueprint)
+    {
+        // Back in ascending order, so each lands at its old index.
+        if (_entities.Count > 0)
+        {
+            var entities = blueprint.EntitiesArray();
+            foreach (var (index, node) in _entities) entities.Insert(index, node);
+        }
+        if (_wires.Count > 0)
+        {
+            var wires = blueprint.WiresArray();
+            foreach (var (index, node) in _wires) wires.Insert(index, node);
+        }
+        blueprint.Sync();
+    }
+
+    private static int Int(JsonNode? node) => node is JsonValue v && v.TryGetValue(out int n) ? n : 0;
+}
+
+/// <summary>
+/// Changes buildings in place (position, direction, mirror, ...): each building's whole JSON is
+/// kept before and after, and put back key by key, so the order of its keys survives an undo.
+/// </summary>
+public sealed class ChangeEntities : IEdit
+{
+    private readonly List<(JsonObject Target, JsonObject Before, JsonObject After)> _changes = [];
+
+    /// <summary>Runs <paramref name="change"/> on the buildings now, and keeps what it did.</summary>
+    public ChangeEntities(string description, IEnumerable<BlueprintEntity> entities, Action<BlueprintEntity> change)
+    {
+        Description = description;
+        foreach (var entity in entities)
+        {
+            var before = (JsonObject)entity.Json.DeepClone();
+            change(entity);
+            _changes.Add((entity.Json, before, (JsonObject)entity.Json.DeepClone()));
+        }
+    }
+
+    public string Description { get; }
+
+    /// <summary>Whether it changed anything at all.</summary>
+    public bool IsEmpty => _changes.All(c => JsonNode.DeepEquals(c.Before, c.After));
+
+    public void Do(Blueprint blueprint)
+    {
+        foreach (var (target, _, after) in _changes) Restore(target, after);
+    }
+
+    public void Undo(Blueprint blueprint)
+    {
+        foreach (var (target, before, _) in _changes) Restore(target, before);
+    }
+
+    private static void Restore(JsonObject target, JsonObject state)
+    {
+        target.Clear();
+        foreach (var (key, value) in state) target[key] = value?.DeepClone();
+    }
+}
+
+/// <summary>Turning and flipping a group of buildings, as the game does to a blueprint in hand.</summary>
+public static class Transform
+{
+    /// <summary>
+    /// Turns buildings a quarter clockwise (or back) about (cx, cy): positions turn with the group;
+    /// directions turn by 4 of the format's 16 for buildings that <paramref name="turns"/> says can.
+    /// </summary>
+    public static void Rotate(IEnumerable<BlueprintEntity> entities, double cx, double cy, bool clockwise, Func<BlueprintEntity, bool> turns)
+    {
+        foreach (var e in entities)
+        {
+            double dx = e.X - cx, dy = e.Y - cy;
+            (double nx, double ny) = clockwise ? (cx - dy, cy + dx) : (cx + dy, cy - dx);
+            e.X = nx;
+            e.Y = ny;
+            if (turns(e)) e.Direction = (e.Direction + (clockwise ? 4 : 12)) % 16;
+        }
+    }
+
+    /// <summary>
+    /// Flips buildings left to right (<paramref name="horizontal"/>) or top to bottom about (cx, cy):
+    /// positions reflect; directions reflect (east and west swap left to right, north and south top
+    /// to bottom) for buildings <paramref name="turns"/> says can turn; buildings <paramref name="mirrors"/> says
+    /// can mirror toggle their mirror flag.
+    /// </summary>
+    public static void Flip(IEnumerable<BlueprintEntity> entities, double cx, double cy, bool horizontal,
+        Func<BlueprintEntity, bool> turns, Func<BlueprintEntity, bool> mirrors)
+    {
+        foreach (var e in entities)
+        {
+            if (horizontal) e.X = 2 * cx - e.X;
+            else e.Y = 2 * cy - e.Y;
+            if (turns(e)) e.Direction = horizontal ? (16 - e.Direction) % 16 : (24 - e.Direction) % 16;
+            if (mirrors(e)) e.Mirror = !e.Mirror;
+        }
+    }
+}

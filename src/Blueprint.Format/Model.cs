@@ -74,7 +74,6 @@ public sealed record BlueprintWire(int Entity1, int Connector1, int Entity2, int
 public sealed class Blueprint
 {
     private readonly List<BlueprintEntity> _entities;
-    private int? _nextNumber;
 
     public Blueprint(JsonObject json)
     {
@@ -127,13 +126,43 @@ public sealed class Blueprint
     /// <summary>Map version 2.0.0.0, packed as the game packs it (16 bits each part).</summary>
     public const long DefaultVersion = 2L << 48;
 
+    /// <summary>The number a new building takes: one past the highest in use.</summary>
+    public int NextEntityNumber() => _entities.Count == 0 ? 1 : _entities.Max(e => e.EntityNumber) + 1;
+
+    /// <summary>The entities array, made when missing.</summary>
+    internal JsonArray EntitiesArray()
+    {
+        if (Json["entities"] is not JsonArray array) Json["entities"] = array = new JsonArray();
+        return array;
+    }
+
+    /// <summary>The wires array, made when missing.</summary>
+    internal JsonArray WiresArray()
+    {
+        if (Json["wires"] is not JsonArray array) Json["wires"] = array = new JsonArray();
+        return array;
+    }
+
+    /// <summary>
+    /// Brings the entity list back in line with the JSON after an edit, keeping the wrapper of
+    /// each building still there (so references held elsewhere stay good).
+    /// </summary>
+    internal void Sync()
+    {
+        var known = _entities.ToDictionary(e => e.Json); // JsonObject compares by reference
+        _entities.Clear();
+        if (Json["entities"] is JsonArray array)
+            foreach (var o in array.OfType<JsonObject>())
+                _entities.Add(known.TryGetValue(o, out var e) ? e : new BlueprintEntity(o));
+    }
+
+    /// <summary>The building whose JSON this is, or null.</summary>
+    public BlueprintEntity? EntityOf(JsonObject json) => _entities.FirstOrDefault(e => ReferenceEquals(e.Json, json));
+
     public BlueprintEntity AddEntity(string name, double x, double y, int direction = 0)
     {
-        if (Json["entities"] is not JsonArray array)
-            Json["entities"] = array = new JsonArray();
-        _nextNumber ??= _entities.Count == 0 ? 1 : _entities.Max(e => e.EntityNumber) + 1;
-        int number = _nextNumber.Value;
-        _nextNumber = number + 1;
+        var array = EntitiesArray();
+        int number = NextEntityNumber();
         var obj = new JsonObject
         {
             ["entity_number"] = number,
@@ -184,7 +213,7 @@ public sealed class BlueprintEntity
         {
             if (Direction == value) return;
             if (value == 0) Json.Remove("direction");
-            else Json["direction"] = value;
+            else SetAfter("direction", value, "position");
         }
     }
 
@@ -200,8 +229,43 @@ public sealed class BlueprintEntity
         }
     }
 
+    /// <summary>Whether it is mirrored (2.0: crafting machines with fluid connections can be); the game leaves out false.</summary>
+    public bool Mirror
+    {
+        get => Json["mirror"] is JsonValue v && v.TryGetValue(out bool b) && b;
+        set
+        {
+            if (Mirror == value) return;
+            if (!value) Json.Remove("mirror");
+            else SetAfter("mirror", true, "direction", "position");
+        }
+    }
+
     /// <summary>True when the entity faces east or west, so its footprint is turned a quarter.</summary>
     public bool IsTurned => Direction is 4 or 12;
+
+    /// <summary>
+    /// Sets a key the game sometimes leaves out; a new one goes after the first of
+    /// <paramref name="after"/> there is, where the game writes it, not at the end.
+    /// </summary>
+    private void SetAfter(string key, JsonNode value, params string[] after)
+    {
+        if (Json.ContainsKey(key))
+        {
+            Json[key] = value;
+            return;
+        }
+        foreach (var previous in after)
+        {
+            int at = Json.IndexOf(previous);
+            if (at >= 0)
+            {
+                Json.Insert(at + 1, key, value);
+                return;
+            }
+        }
+        Json[key] = value;
+    }
 
     private double ReadPosition(string axis) =>
         Json["position"] is JsonObject p && p[axis] is JsonValue v && v.TryGetValue(out double d) ? d : 0;

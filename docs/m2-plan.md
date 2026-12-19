@@ -130,6 +130,7 @@ And between buildings: **overlap,** footprints from `collision_box` against each
 - **Directions:** 16 values in the format, 0 north, 4 east, 8 south, 12 west. R turns by the building's own steps (four for most; two for things that only go north and east, as the storage tank; none for things that don't turn).
 - **Mirroring:** F flips left to right, G top to bottom, on the hand. Positions reflect across the hand's centre, directions reflect (east and west swap under F; north and south under G), and buildings that can mirror in 2.0 (crafting machines with fluid connections, such as the chemical plant) toggle their `mirror` field. The exact list comes from the game: checked in game before this step is called done.
 - **Entity numbers:** new buildings take the next free number; deleting leaves a gap and removes the wires to the deleted building. Cut and placed buildings keep the wires among themselves. The game accepts gaps: checked in game as part of this milestone.
+- **Tiles are not buildings** (from the user, 2026-12-19): deleting a building, by the held right button or any other way, never removes the foundation, concrete or other tiles under it. Right-click never removes tiles at all; only a deconstruction tool does, and only for a box with no buildings in it (the game takes the buildings first, and the tiles take a second pass once they are gone). The deconstruction tool comes with placing tiles, after M2. Whether the game's copy and cut tools take tiles with the buildings is checked in game before step 5.
 - **What isn't touched:** an entity's other fields (recipe, modules, filters, tags, anything unknown) travel with it untouched, through copy, cut and paste too. Nothing is re-sorted or renumbered. An unedited blueprint is never written.
 
 ### How it is built
@@ -151,6 +152,11 @@ And between buildings: **overlap,** footprints from `collision_box` against each
 6. Undo and redo through the window.
 7. Mirror (F and G), checked in game building by building for the ones that mirror.
 8. Done check: every sample still round-trips unedited; an edited blueprint (each kind of edit) pastes in the game and builds as drawn.
+
+### Built
+
+- **Step 1 (2026-12-19):** `Blueprint.Format/Edits.cs`: `IEdit` with `AddEntities` (fresh numbers, the wires among the added), `RemoveEntities` (and the wires to them, each put back at its old place in its array), `ChangeEntities` (each building's JSON kept before and after, restored key by key), `EditHistory` (undo, redo, and whether there is anything to save), and `Transform.Rotate` and `Transform.Flip` for a group (which buildings turn or mirror is the caller's, from the game data). The model gained `Mirror`, `NextEntityNumber` and `EntityOf`; `direction` and `mirror`, when added back, go after `position` as the game writes them, so four quarter turns give back the same JSON. 7 tests.
+- **Redrawing, measured** on Aquilo Class Mk3a (4,695 buildings, 19,179 tiles), Release: a whole scene takes 43 ms (worst 62 ms), over the 30 ms aimed for; without its tiles, 8.5 ms (worst 20 ms). The tiles (shapes and edges) are the cost, and no M2 edit changes them, so an edit rebuilds the buildings and keeps the scene's tiles: no incremental update needed.
 
 ### Not in M2
 
