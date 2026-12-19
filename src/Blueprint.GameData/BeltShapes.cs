@@ -98,6 +98,29 @@ public static class BeltShapes
         return pieces;
     }
 
+    /// <summary>
+    /// The pieces of a splitter at (x, y) going <paramref name="way"/>: each tile it covers
+    /// (<paramref name="tiles"/>) as a straight belt that starts where nothing feeds it and ends
+    /// where nothing takes its items in, then its body.
+    /// </summary>
+    public static List<SpriteLayer> SplitterPieces(SplitterArt art, Func<int, int, Conveyor?> at, double x, double y, int way,
+        IEnumerable<(int X, int Y)> tiles)
+    {
+        var pieces = new List<SpriteLayer>();
+        var back = Step[(way + 2) % 4];
+        var ahead = Step[way];
+        foreach (var (tx, ty) in tiles)
+        {
+            double dx = tx + 0.5 - x, dy = ty + 0.5 - y;
+            pieces.Add(art.Belt.Layer(Straight[way], dx, dy));
+            if (!Feeds(at, tx + back.X, ty + back.Y, way)) pieces.Add(art.Belt.Layer(Starting[way], dx + back.X, dy + back.Y));
+            if (!TakesIn(at, tx + ahead.X, ty + ahead.Y, way)) pieces.Add(art.Belt.Layer(Ending[way], dx + ahead.X, dy + ahead.Y));
+        }
+        pieces.AddRange(art.Patch[way]);
+        pieces.AddRange(art.Structure[way]);
+        return pieces;
+    }
+
     /// <summary>Whether the building on (x, y) takes in what comes to it going <paramref name="way"/>: from behind, or as the one side a belt curves in from.</summary>
     private static bool TakesIn(Func<int, int, Conveyor?> at, int x, int y, int way)
     {

@@ -42,7 +42,7 @@ public sealed class BeltArt
     /// <paramref name="dx"/>, <paramref name="dy"/> tiles from the belt: the line ends sit on the
     /// next tile. Ends draw in the game's transport-belt-endings layer, over the belts.
     /// </summary>
-    public SpriteLayer Layer(BeltPiece piece, int dx = 0, int dy = 0) => _first with
+    public SpriteLayer Layer(BeltPiece piece, double dx = 0, double dy = 0) => _first with
     {
         Y = _first.Y + _rows[(int)piece] * _first.Height,
         ShiftX = _first.ShiftX + dx,
@@ -62,6 +62,36 @@ public sealed class BeltArt
         for (int i = 0; i < rows.Length; i++)
             rows[i] = (set.TryGetProperty(IndexKeys[i], out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt32() : i + 1) - 1;
         return new BeltArt(first, rows);
+    }
+}
+
+/// <summary>
+/// A splitter's pictures (checked against the game, 2026-12-19): each tile it covers is drawn
+/// as a belt in the line, from its own belt sheet, and its body over them. Going east or west
+/// the body is cut in two: <c>structure_patch</c> is its top, over the tile north of the middle.
+/// </summary>
+public sealed record SplitterArt(BeltArt Belt, IReadOnlyList<SpriteLayer>[] Structure, IReadOnlyList<SpriteLayer>[] Patch)
+{
+    public static SplitterArt? Read(JsonElement prototype)
+    {
+        if (BeltArt.Read(prototype) is not { } belt) return null;
+        if (Ways(prototype, "structure") is not { } structure) return null;
+        return new SplitterArt(belt, structure, Ways(prototype, "structure_patch") ?? [[], [], [], []]);
+    }
+
+    private static IReadOnlyList<SpriteLayer>[]? Ways(JsonElement prototype, string key)
+    {
+        if (!prototype.TryGetProperty(key, out var picture) || picture.ValueKind != JsonValueKind.Object) return null;
+        var ways = new IReadOnlyList<SpriteLayer>[4];
+        for (int way = 0; way < 4; way++)
+        {
+            var layers = new List<SpriteLayer>();
+            SpriteReader.Read(picture, way, layers);
+            // The game's blank picture stands for "nothing" (a splitter going north or south has no patch).
+            layers.RemoveAll(l => l.File.EndsWith("/empty.png", StringComparison.Ordinal));
+            ways[way] = layers;
+        }
+        return ways;
     }
 }
 

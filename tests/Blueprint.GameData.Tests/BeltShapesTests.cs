@@ -150,6 +150,58 @@ public sealed class BeltShapesTests
         Assert.AreEqual("in1", UndergroundAt(fromNorth, 0, 1).Last()); // a belt from the north passes behind it
     }
 
+    // Bodies and patches told apart by their file name: body0..body3, patch0..patch3.
+    private static readonly SplitterArt Splitter = new(Art, Housing("body"), Housing("patch"));
+
+    /// <summary>The pieces of a splitter centred at (x, y) on <paramref name="tiles"/>, with shifts from its centre.</summary>
+    private static List<string> SplitterAt(Dictionary<(int X, int Y), Conveyor> map, double x, double y, int way, params (int, int)[] tiles)
+    {
+        foreach (var t in tiles) map[t] = new Conveyor(99, ConveyorKind.Splitter, way);
+        return BeltShapes.SplitterPieces(Splitter, (px, py) => map.TryGetValue((px, py), out var v) ? v : null, x, y, way, tiles)
+            .Select(l => l.File == "belt.png"
+                ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{(BeltPiece)(l.Y / 128)}@{l.ShiftX},{l.ShiftY}")
+                : l.File).ToList();
+    }
+
+    [TestMethod]
+    public void EachHalfOfASplitterIsABeltInTheLine()
+    {
+        // A lone splitter going north on tiles (0,0) and (1,0), centred at (1, 0.5): both halves start and end.
+        CollectionAssert.AreEqual(new[]
+            {
+                "North@-0.5,0", "StartingSouth@-0.5,1", "EndingNorth@-0.5,-1",
+                "North@0.5,0", "StartingSouth@0.5,1", "EndingNorth@0.5,-1",
+                "patch0", "body0",
+            },
+            SplitterAt([], 1, 0.5, 0, (0, 0), (1, 0)));
+        // Going east on (0,0) and (0,1), centred at (0.5, 1), with a belt in and out on the top lane only.
+        var map = Map("> >", "   ");
+        CollectionAssert.AreEqual(new[]
+            {
+                "East@0,-0.5",
+                "East@0,0.5", "StartingWest@-1,0.5", "EndingEast@1,0.5",
+                "patch1", "body1",
+            },
+            SplitterAt(map, 1.5, 1, 1, (1, 0), (1, 1)));
+        // The belts on either side join it as they join a belt.
+        CollectionAssert.AreEqual(new[] { (BeltPiece.East, 0, 0), (BeltPiece.StartingWest, -1, 0) }, At(map, 0, 0));
+        CollectionAssert.AreEqual(new[] { (BeltPiece.East, 0, 0), (BeltPiece.EndingEast, 1, 0) }, At(map, 2, 0));
+    }
+
+    [TestMethod]
+    public void TheGamesSplittersHaveAPatchGoingEastOrWestOnly()
+    {
+        var dump = Prototypes.DefaultDumpPath;
+        if (dump is null || !File.Exists(dump)) Assert.Inconclusive("No prototype dump.");
+        var art = Prototypes.Load(dump).Find("splitter")?.Splitter;
+        Assert.IsNotNull(art);
+        Assert.IsEmpty(art.Patch[0]);
+        Assert.IsEmpty(art.Patch[2]);
+        Assert.IsNotEmpty(art.Patch[1]);
+        Assert.IsNotEmpty(art.Patch[3]);
+        Assert.IsNotEmpty(art.Structure[0]);
+    }
+
     [TestMethod]
     public void TheGamesBeltsUseTheDefaultRows()
     {

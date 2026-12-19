@@ -255,12 +255,28 @@ public sealed class Scene
             case "splitter" or "lane-splitter": kind = ConveyorKind.Splitter; break;
             default: return;
         }
+        var c = new Conveyor(index, kind, BeltShapes.Way(e.Direction));
+        foreach (var tile in TilesUnder(e, info)) into[tile] = c;
+    }
+
+    /// <summary>The tiles a building covers.</summary>
+    private static IEnumerable<(int X, int Y)> TilesUnder(Format.BlueprintEntity e, EntityInfo info)
+    {
         Box box = info.CollisionBox;
         if (e.IsTurned) box = new Box(box.Top, box.Left, box.Bottom, box.Right);
-        var c = new Conveyor(index, kind, BeltShapes.Way(e.Direction));
         for (int x = (int)Math.Floor(e.X + box.Left + 0.01); x <= (int)Math.Floor(e.X + box.Right - 0.01); x++)
             for (int y = (int)Math.Floor(e.Y + box.Top + 0.01); y <= (int)Math.Floor(e.Y + box.Bottom - 0.01); y++)
-                into[(x, y)] = c;
+                yield return (x, y);
+    }
+
+    /// <summary>A belt's, underground's or splitter's pictures among the conveyors <paramref name="at"/>; null for anything else.</summary>
+    private static List<SpriteLayer>? ConveyorSprites(Format.BlueprintEntity e, EntityInfo info, Func<int, int, Conveyor?> at)
+    {
+        int x = (int)Math.Floor(e.X), y = (int)Math.Floor(e.Y), way = BeltShapes.Way(e.Direction);
+        if (info.Belt is { } belt) return BeltShapes.Pieces(belt, at, x, y, way);
+        if (info.Underground is { } underground) return BeltShapes.UndergroundPieces(underground, at, x, y, way, exit: IsExit(e));
+        if (info.Splitter is { } splitter) return BeltShapes.SplitterPieces(splitter, at, e.X, e.Y, way, TilesUnder(e, info));
+        return null;
     }
 
     /// <summary>
@@ -296,14 +312,13 @@ public sealed class Scene
             foreach (var (x, y) in hand.Keys)
                 for (int dx = -2; dx <= 2; dx++)
                     for (int dy = -2 + Math.Abs(dx); dy <= 2 - Math.Abs(dx); dy++)
-                        if (placed.TryGetValue((x + dx, y + dy), out var c) && c.Kind == ConveyorKind.Belt && !hand.ContainsKey((x + dx, y + dy)))
+                        if (placed.TryGetValue((x + dx, y + dy), out var c) && !hand.ContainsKey((x + dx, y + dy)))
                             near.Add(c.Index);
             foreach (int i in near)
             {
                 if (i >= blueprint.Entities.Count || i >= scene!.Items.Length) continue;
                 var e = blueprint.Entities[i];
-                if (prototypes.Find(e.Name)?.Belt is not { } art) continue;
-                var pieces = BeltShapes.Pieces(art, at, (int)Math.Floor(e.X), (int)Math.Floor(e.Y), BeltShapes.Way(e.Direction));
+                if (prototypes.Find(e.Name) is not { } info || ConveyorSprites(e, info, at) is not { } pieces) continue;
                 if (scene.Items[i].Sprites is { } now && now.SequenceEqual(pieces)) continue;
                 ref readonly var it = ref scene.Items[i];
                 parts.Add(new GhostPart(it.PosX, it.PosY, pieces, null, 0, new Rect(it.X, it.Y, it.W, it.H), Solid: true));
@@ -350,11 +365,7 @@ public sealed class Scene
             QualityIcon = prototypes?.QualityIcon(e.Quality),
             Unknown = info is null,
         };
-        if (info?.Belt is { } belt)
-            item.Sprites = BeltShapes.Pieces(belt, conveyors ?? ((_, _) => null), (int)Math.Floor(e.X), (int)Math.Floor(e.Y), BeltShapes.Way(e.Direction));
-        else if (info?.Underground is { } underground)
-            item.Sprites = BeltShapes.UndergroundPieces(underground, conveyors ?? ((_, _) => null), (int)Math.Floor(e.X), (int)Math.Floor(e.Y),
-                BeltShapes.Way(e.Direction), exit: IsExit(e));
+        if (info is not null && ConveyorSprites(e, info, conveyors ?? ((_, _) => null)) is { } pieces) item.Sprites = pieces;
         if (item.Sprites is null && info?.Directions > 0) item.Facing = e.Direction + 1;
         var bounds = new Rect(item.X, item.Y, item.W, item.H);
         bounds.Union(new Rect(item.IconX, item.IconY, iconSize, iconSize));

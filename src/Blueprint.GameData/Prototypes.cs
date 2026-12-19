@@ -34,12 +34,13 @@ public sealed record TileVariants(string File, int Count, int Size, double Scale
 /// <param name="PlacedTurn">What R does to it once it is placed (the game is stricter than with one in hand).</param>
 /// <param name="Belt">A transport belt's pieces (straights, corners, line ends), drawn by its neighbours; else null.</param>
 /// <param name="Underground">An underground belt's pictures and reach; else null.</param>
+/// <param name="Splitter">A splitter's (or lane splitter's) pictures; else null.</param>
 public sealed record EntityInfo(string Name, string Type, Box CollisionBox, IReadOnlyList<IconLayer> Icon, bool Placeable,
     IReadOnlyList<SpriteLayer>[]? Sprites = null, IReadOnlyList<SpriteLayer>[]? PlatformSprites = null,
     ConnectionSet? Connections = null, ConnectionSet? PlatformConnections = null,
     IReadOnlyDictionary<int, WirePoint>[]? WirePoints = null, IReadOnlyList<SpriteLayer>[]? CircuitConnector = null,
     int Directions = 4, int BuildGrid = 1, PlacedTurn PlacedTurn = PlacedTurn.Full, BeltArt? Belt = null,
-    UndergroundArt? Underground = null);
+    UndergroundArt? Underground = null, SplitterArt? Splitter = null);
 
 /// <summary>What R does to a building already placed, as the game's own rotate does.</summary>
 public enum PlacedTurn
@@ -179,7 +180,8 @@ public sealed class Prototypes
                     connections, platformConnections, wirePoints, circuitConnector, directions, grid,
                     PlacedTurnOf(type.Name, p, directions, box),
                     placeable && type.Name == "transport-belt" ? BeltArt.Read(p) : null,
-                    placeable && type.Name == "underground-belt" ? UndergroundArt.Read(p) : null));
+                    placeable && type.Name == "underground-belt" ? UndergroundArt.Read(p) : null,
+                    placeable && type.Name is "splitter" or "lane-splitter" ? SplitterArt.Read(p) : null));
             }
         }
         var tileColors = new Dictionary<string, (byte, byte, byte)>(StringComparer.Ordinal);
