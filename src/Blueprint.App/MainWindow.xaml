@@ -5,6 +5,7 @@
         xmlns:local="clr-namespace:Blueprint.App"
         Title="Blueprint Designer" Width="1400" Height="900"
         WindowStartupLocation="CenterScreen"
+        Style="{StaticResource {x:Type Window}}"
         PreviewKeyDown="Window_PreviewKeyDown">
     <Window.CommandBindings>
         <CommandBinding Command="ApplicationCommands.Paste" Executed="Paste_Executed" />
@@ -55,7 +56,7 @@
                           PreviewMouseRightButtonDown="LibraryTree_PreviewMouseRightButtonDown"
                           DragOver="LibraryTree_DragOver" Drop="LibraryTree_Drop">
                     <TreeView.ItemContainerStyle>
-                        <Style TargetType="TreeViewItem">
+                        <Style TargetType="TreeViewItem" BasedOn="{StaticResource {x:Type TreeViewItem}}">
                             <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
                             <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}" />
                             <Setter Property="Padding" Value="2,1" />
@@ -66,7 +67,18 @@
                             <StackPanel Orientation="Horizontal" ToolTip="{Binding ToolTip}">
                                 <TextBlock Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                            VerticalAlignment="Center" Margin="0,0,6,0" Opacity="0.75" />
-                                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                                <ItemsControl ItemsSource="{Binding IconImages}" VerticalAlignment="Center" Focusable="False" Width="72">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Image Source="{Binding}" Width="16" Height="16" Margin="0,0,2,0"
+                                                   RenderOptions.BitmapScalingMode="HighQuality" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" Margin="4,0,0,0" />
                             </StackPanel>
                         </HierarchicalDataTemplate>
                     </TreeView.ItemTemplate>
@@ -88,8 +100,7 @@
                 </TreeView>
             </DockPanel>
 
-            <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch" ResizeBehavior="PreviousAndNext"
-                          Background="{DynamicResource {x:Static SystemColors.ActiveBorderBrushKey}}" />
+            <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch" ResizeBehavior="PreviousAndNext" />
 
             <render:BlueprintCanvas x:Name="Canvas" Grid.Column="2" />
         </Grid>

@@ -17,7 +17,33 @@ public sealed class LibraryNode : INotifyPropertyChanged
         Kind = kind;
         Parent = parent;
         IsDirectory = Directory.Exists(path);
+        Signals = kind == ItemKind.Unreadable ? [] : IconsOf(path);
     }
+
+    /// <summary>
+    /// An item's icons; a book with none of its own shows its selected item's, as the game does
+    /// (Starships shows the foundation tile of its first blueprint).
+    /// </summary>
+    private static IReadOnlyList<(string? Type, string Name)> IconsOf(string path)
+    {
+        for (int depth = 0; depth < 8; depth++)
+        {
+            var icons = LibraryOperations.ReadIcons(path);
+            if (icons.Count > 0 || !Directory.Exists(path) || !LibraryOperations.IsBook(path)) return icons;
+            if (LibraryOperations.ActiveItem(path) is not { } active) return icons;
+            path = active;
+        }
+        return [];
+    }
+
+    /// <summary>The icons the game shows for it (up to 4 signals), as (type, name); type null for items.</summary>
+    public IReadOnlyList<(string? Type, string Name)> Signals { get; }
+
+    /// <summary>The icons, once loaded: the window fills this in as the game's images arrive.</summary>
+    public ObservableCollection<System.Windows.Media.ImageSource> IconImages { get; } = [];
+
+    /// <summary>Whether every icon that can be shown is in <see cref="IconImages"/>.</summary>
+    public bool IconsDone { get; set; }
 
     public string Path { get; }
     public ItemKind Kind { get; }

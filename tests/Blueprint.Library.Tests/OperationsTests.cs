@@ -117,6 +117,26 @@ public sealed class OperationsTests
         Assert.HasCount(29, children);
     }
 
+    [TestMethod]
+    public void IconsAreReadWithoutDecodingTheWholeBlueprint()
+    {
+        var source = (JsonObject)BlueprintString.Decode(File.ReadAllText(Path.Combine(SamplesFolder(), "starships.txt")));
+        string book = LibraryOperations.Save(source, _root);
+        int withIcons = 0;
+        foreach (var file in Directory.GetFiles(book, "*.txt"))
+        {
+            var full = Library.Read(file)["blueprint"]?["icons"] as JsonArray;
+            var expected = full?.OfType<JsonObject>().OrderBy(i => i["index"]!.GetValue<int>())
+                .Select(i => (i["signal"]!["type"]?.GetValue<string>() is { } t && t != "item" ? t : null, i["signal"]!["name"]!.GetValue<string>()))
+                .ToArray() ?? [];
+            CollectionAssert.AreEqual(expected, LibraryOperations.ReadIcons(file).ToArray(), Path.GetFileName(file));
+            if (expected.Length > 0) withIcons++;
+        }
+        Assert.IsGreaterThan(20, withIcons, "most of the book's blueprints have icons");
+        var hub = LibraryOperations.Save(new JsonObject { ["blueprint_book"] = new JsonObject { ["item"] = "blueprint-book", ["label"] = "B", ["blueprints"] = new JsonArray(), ["icons"] = new JsonArray(new JsonObject { ["signal"] = new JsonObject { ["type"] = "virtual", ["name"] = "signal-A" }, ["index"] = 1 }) } }, _root);
+        CollectionAssert.AreEqual(new (string?, string)[] { ("virtual", "signal-A") }, LibraryOperations.ReadIcons(hub).ToArray(), "a book's icons come from book.json");
+    }
+
     private static string SamplesFolder()
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)

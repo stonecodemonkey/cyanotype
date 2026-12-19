@@ -48,6 +48,7 @@ public sealed class Prototypes
 
     private readonly Dictionary<string, (byte R, byte G, byte B)> _tileColors;
     private readonly Dictionary<string, TileArt> _tileArt = new(StringComparer.Ordinal);
+    private readonly Dictionary<(string Type, string Name), IconLayer> _signalIcons = new();
     private readonly Dictionary<string, IconLayer> _qualityIcons;
 
     private Prototypes(Dictionary<string, EntityInfo> entities, Dictionary<string, (byte, byte, byte)> tileColors,
@@ -83,6 +84,14 @@ public sealed class Prototypes
 
     /// <summary>A tile's art, or null for a tile the dump doesn't have or that has none.</summary>
     public TileArt? TileArtOf(string name) => _tileArt.GetValueOrDefault(name);
+
+    /// <summary>
+    /// The icon for a signal, as blueprint icons name them: type "item" (the default when a
+    /// signal has no type), "fluid", "virtual", "entity", "recipe", "space-location",
+    /// "asteroid-chunk" or "quality". The first layer of the icon; null when unknown.
+    /// </summary>
+    public IconLayer? SignalIcon(string? type, string name) =>
+        _signalIcons.GetValueOrDefault((type ?? "item", name));
 
     /// <summary>A quality's icon ("uncommon", "rare", ...), or null for normal and unknown names.</summary>
     public IconLayer? QualityIcon(string quality) =>
@@ -155,6 +164,7 @@ public sealed class Prototypes
         if (tiles.ValueKind == JsonValueKind.Object)
             foreach (var tile in tiles.EnumerateObject())
                 if (ReadTileArt(tile.Value) is { } art) result._tileArt[tile.Name] = art;
+        ReadSignalIcons(raw, entities, result._signalIcons);
         return result;
     }
 
@@ -174,6 +184,56 @@ public sealed class Prototypes
                 if (Read(e) is { } variants) main.Add(variants);
         var material = v.TryGetProperty("material_background", out var mb) ? Read(mb) : null;
         return main.Count > 0 || material is not null ? new TileArt(main, material) : null;
+    }
+
+    /// <summary>Every icon a blueprint's icons can name, by signal type and name.</summary>
+    private static void ReadSignalIcons(JsonElement raw, Dictionary<string, EntityInfo> entities, Dictionary<(string, string), IconLayer> into)
+    {
+        void Add(string signalType, string name, JsonElement p)
+        {
+            if (ReadIcon(p) is [var first, ..]) into.TryAdd((signalType, name), first);
+        }
+        foreach (var type in raw.EnumerateObject())
+        {
+            if (type.Value.ValueKind != JsonValueKind.Object) continue;
+            string? signalType = type.Name switch
+            {
+                "fluid" => "fluid",
+                "virtual-signal" => "virtual",
+                "space-location" or "planet" => "space-location",
+                "asteroid-chunk" => "asteroid-chunk",
+                "quality" => "quality",
+                _ => null,
+            };
+            foreach (var proto in type.Value.EnumerateObject())
+            {
+                if (proto.Value.ValueKind != JsonValueKind.Object) continue;
+                if (signalType is not null) Add(signalType, proto.Name, proto.Value);
+                else if (proto.Value.TryGetProperty("stack_size", out _)) Add("item", proto.Name, proto.Value); // every kind of item has a stack size
+            }
+        }
+        foreach (var e in entities.Values)
+            if (e.Icon is [var first, ..]) into.TryAdd(("entity", e.Name), first);
+        // A recipe without its own icon shows its main product's.
+        if (raw.TryGetProperty("recipe", out var recipes) && recipes.ValueKind == JsonValueKind.Object)
+            foreach (var recipe in recipes.EnumerateObject())
+            {
+                if (ReadIcon(recipe.Value) is [var own, ..])
+                {
+                    into.TryAdd(("recipe", recipe.Name), own);
+                    continue;
+                }
+                string? product = recipe.Value.TryGetProperty("main_product", out var mp) && mp.ValueKind == JsonValueKind.String ? mp.GetString() : null;
+                string productType = "item";
+                if (product is null && recipe.Value.TryGetProperty("results", out var results) && results.ValueKind == JsonValueKind.Array
+                    && results.GetArrayLength() > 0 && results[0].TryGetProperty("name", out var rn))
+                {
+                    product = rn.GetString();
+                    if (results[0].TryGetProperty("type", out var rt) && rt.GetString() == "fluid") productType = "fluid";
+                }
+                if (product is not null && (into.GetValueOrDefault((productType, product)) ?? into.GetValueOrDefault(("item", product))) is { } icon)
+                    into.TryAdd(("recipe", recipe.Name), icon);
+            }
     }
 
     private static IReadOnlyList<IconLayer> ReadIcon(JsonElement p)

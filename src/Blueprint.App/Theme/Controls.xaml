@@ -1,0 +1,1028 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!--
+    Original control templates for Monolith's flat, VS Code-like chrome (see the
+    devide-ux-consistency skill for the convention this follows: CornerRadius=0, BorderThickness=1,
+    flat hover/pressed via background-color change only, disabled via Opacity on the template root,
+    focus shown via FocusBorderBrush distinct from HoverBrush). Written from scratch against
+    Palette.xaml's tokens — structurally informed by the same visual language DevIDE already
+    established, but not copied from ShinyBlue.xaml (a vendored third-party theme); this file is
+    what gives MonolithTheme its own product identity rather than being a re-export.
+
+    Scope: originally only the controls Monolith.ScreenEngine's Editing controls (ControlPalette,
+    PropertyGrid, ScreenEditor) used — TextBlock, Button, RepeatButton, CheckBox,
+    ComboBox/ComboBoxItem, TextBox, ListBox/ListBoxItem, Window. Extended 2026-08-03 with
+    ScrollBar/Thumb/ScrollViewer, Menu/MenuItem/Separator, and TreeView/TreeViewItem as part of
+    migrating DevIDE off its old vendored ShinyBlue.xaml theme onto this one (see the migration
+    plan referenced from project memory). Same incremental scope-boundary precedent
+    devide-ux-consistency itself uses ("controls NOT yet touched... check before first real
+    usage") — Slider/ProgressBar/GroupBox/Expander/TabControl etc. still aren't covered because
+    nothing uses them yet.
+
+    Extended 2026-08-05 with ToolBar/ToolBarTray/ToolBarPanel/ToolBarOverflowPanel for
+    Monolith.HMI's DesignerShellPreview toolbar rows, replacing a StackPanel-of-Buttons stand-in
+    with the real controls. Horizontal-only — no Orientation="Vertical" trigger branch, since
+    nothing consuming this theme needs a side-docked toolbar today; same incremental-scope
+    precedent as everything else in this comment. ToolBarTray and ToolBarPanel/ToolBarOverflowPanel
+    are not Controls (FrameworkElement/Panel respectively) and cannot be re-templated — only
+    ToolBarTray's Background is themed via a plain Style; the panels' Background is set inline
+    inside ToolBar's own ControlTemplate below. Important gotcha: WPF's ToolBar automatically
+    re-styles Button/ToggleButton/Separator/CheckBox/RadioButton/ComboBox/TextBox/Menu items placed
+    directly inside it via its own ToolBar.XxxStyleKey resource lookup (PrepareContainerForItemOverride),
+    bypassing the implicit TargetType styles above entirely unless a matching keyed Style exists —
+    see the comment above the ToolBar.ButtonStyleKey/ComboBoxStyleKey/SeparatorStyleKey/
+    ToggleButtonStyleKey styles below.
+
+    Extended 2026-08-05 (same day, second pass) with ToolTip — user report: toolbar icon ToolTips
+    rendered unreadable (white text inherited from the Window onto WPF's default near-white
+    tooltip chrome, since ToolTip was never covered here at all). See the comment above that style,
+    near the end of this file.
+
+    Extended 2026-08-07 with PasswordBox — Monolith.HMI's Pillar 15 property editor prototype
+    (phase 3, composite editors) needs a masked-text editor for password-typed properties; PasswordBox
+    was never covered here either, so it fell back to WPF default chrome the same way ToolTip did.
+
+    Extended 2026-08-07 (second pass) with ComboBox editable-text support (PART_EditableTextBox) —
+    Monolith.HMI's Pillar 15 property editor prototype (phase 5, tag reference editor) needs
+    IsEditable="True" so an engineer can type a tag name, not just pick one; ComboBox's original
+    template here only had a ContentPresenter for the non-editable display, so IsEditable silently
+    did nothing (no part for WPF to route editing into) before this addition.
+    -->
+
+    <Style TargetType="{x:Type Window}">
+        <Setter Property="Background" Value="{DynamicResource WindowBackgroundBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+        <Setter Property="FontFamily" Value="Segoe UI"/>
+        <Setter Property="FontSize" Value="12"/>
+    </Style>
+
+    <Style TargetType="{x:Type TextBlock}">
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+    </Style>
+
+    <Style TargetType="{x:Type Button}">
+        <Setter Property="Background" Value="{DynamicResource NormalBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource NormalBorderBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Padding" Value="8,4"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type Button}">
+                    <Border x:Name="Root"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="0">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Root" Property="Background" Value="{DynamicResource HoverBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Root" Property="Background" Value="{DynamicResource SelectedBackgroundBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource FocusBorderBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Root" Property="Opacity" Value="0.4"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="{x:Type RepeatButton}">
+        <Setter Property="Background" Value="{DynamicResource NormalBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource NormalBorderBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type RepeatButton}">
+                    <Border x:Name="Root"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="0">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Root" Property="Background" Value="{DynamicResource HoverBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Root" Property="Background" Value="{DynamicResource SelectedBackgroundBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Root" Property="Opacity" Value="0.4"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="{x:Type CheckBox}">
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type CheckBox}">
+                    <Grid x:Name="Root">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Border x:Name="Box"
+                                Grid.Column="0"
+                                Width="14" Height="14"
+                                Background="{DynamicResource NormalBrush}"
+                                BorderBrush="{DynamicResource NormalBorderBrush}"
+                                BorderThickness="1"
+                                VerticalAlignment="Center">
+                            <Path x:Name="Check"
+                                  Data="M 2,7 L 6,10 L 12,3"
+                                  Stroke="{DynamicResource CheckIconBrush}"
+                                  StrokeThickness="2"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  Visibility="Collapsed"/>
+                        </Border>
+                        <ContentPresenter Grid.Column="1" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Check" Property="Visibility" Value="Visible"/>
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Box" Property="Background" Value="{DynamicResource HoverBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource FocusBorderBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Root" Property="Opacity" Value="0.4"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!--
+    Added 2026-08-09 for Monolith.HMI's Pillar 11 Radio Button object (Per-Object Design Pipeline
+    step 3 prototype). No implicit RadioButton style existed anywhere in this theme before this -
+    same gap CheckBox above already had before it was added, same visual language (14x14 indicator,
+    DynamicResource brushes, hover/focus/disabled triggers) just circular with a filled-dot "checked"
+    state instead of a checkmark path, matching the conventional radio-button affordance.
+    -->
+    <Style TargetType="{x:Type RadioButton}">
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type RadioButton}">
+                    <Grid x:Name="Root">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Border x:Name="Circle"
+                                Grid.Column="0"
+                                Width="14" Height="14"
+                                CornerRadius="7"
+                                Background="{DynamicResource NormalBrush}"
+                                BorderBrush="{DynamicResource NormalBorderBrush}"
+                                BorderThickness="1"
+                                VerticalAlignment="Center">
+                            <Ellipse x:Name="Dot"
+                                     Width="6" Height="6"
+                                     Fill="{DynamicResource CheckIconBrush}"
+                                     Visibility="Collapsed"/>
+                        </Border>
+                        <ContentPresenter Grid.Column="1" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Dot" Property="Visibility" Value="Visible"/>
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Circle" Property="Background" Value="{DynamicResource HoverBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Circle" Property="BorderBrush" Value="{DynamicResource FocusBorderBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Root" Property="Opacity" Value="0.4"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="{x:Type TextBox}">
+        <Setter Property="Background" Value="{DynamicResource NormalBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource NormalBorderBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Padding" Value="4,2"/>
+        <Setter Property="CaretBrush" Value="{DynamicResource TextBrush}"/>
+        <Setter Property="SelectionBrush" Value="{DynamicResource SelectedBackgroundBrush}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type TextBox}">
+                    <Border x:Name="Root"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}">
+                        <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource FocusBorderBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Root" Property="Opacity" Value="0.4"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!--
+    Added 2026-08-07 for Monolith.HMI's Pillar 15 property editor (masked/password text editor,
+    phase 3 of the prototype build order). Same PART_ContentHost/ScrollViewer contract and
+    focus/disabled trigger pair as TextBox above - PasswordBox is templated identically apart from
+    PasswordChar/Password itself not being part of the template.
+    -->
+    <Style TargetType="{x:Type PasswordBox}">
+        <Setter Property="Background" Value="{DynamicResource NormalBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource NormalBorderBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Padding" Value="4,2"/>
+        <Setter Property="CaretBrush" Value="{DynamicResource TextBrush}"/>
+        <Setter Property="SelectionBrush" Value="{DynamicResource SelectedBackgroundBrush}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type PasswordBox}">
+                    <Border x:Name="Root"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}">
+                        <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource FocusBorderBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Root" Property="Opacity" Value="0.4"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="{x:Type ComboBoxItem}">
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+        <Setter Property="Padding" Value="4,2"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type ComboBoxItem}">
+                    <Border x:Name="Root" Background="Transparent" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsHighlighted" Value="True">
+                            <Setter TargetName="Root" Property="Background" Value="{DynamicResource HoverBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="Root" Property="Background" Value="{DynamicResource SelectedBackgroundBrush}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="{x:Type ComboBox}">
+        <Setter Property="Background" Value="{DynamicResource NormalBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource NormalBorderBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Padding" Value="4,2"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type ComboBox}">
+                    <Grid x:Name="Root">
+                        <ToggleButton x:Name="PART_ToggleButton"
+                                      Focusable="False"
+                                      ClickMode="Press"
+                                      IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+                            <ToggleButton.Template>
+                                <ControlTemplate TargetType="{x:Type ToggleButton}">
+                                    <Border Background="{DynamicResource NormalBrush}"
+                                            BorderBrush="{DynamicResource NormalBorderBrush}"
+                                            BorderThickness="1">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="18"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Path Grid.Column="1"
+                                                  Data="M 0,0 L 4,4 L 8,0"
+                                                  Fill="{DynamicResource TextBrush}"
+                                                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Border>
+                                </ControlTemplate>
+                            </ToggleButton.Template>
+                        </ToggleButton>
+                        <ContentPresenter x:Name="ContentSite"
+                                          IsHitTestVisible="False"
+                                          Content="{TemplateBinding SelectionBoxItem}"
+                                          ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                          Margin="{TemplateBinding Padding}"
+                                          HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                        <!--
+                        Only rendered/hit-testable when IsEditable="True" (trigger below). Right
+                        margin hardcoded to clear PART_ToggleButton's own 18px arrow column (above)
+                        rather than bound to Padding, so a click on the arrow still reaches the
+                        ToggleButton beneath instead of being captured by this TextBox - later
+                        Grid children paint (and hit-test) on top of earlier ones, so without that
+                        gap an editable ComboBox's arrow would stop opening the dropdown by click.
+                        -->
+                        <TextBox x:Name="PART_EditableTextBox"
+                                 Visibility="Collapsed"
+                                 Background="Transparent"
+                                 BorderThickness="0"
+                                 Focusable="True"
+                                 IsReadOnly="{TemplateBinding IsReadOnly}"
+                                 Margin="4,2,22,2"
+                                 Padding="0"
+                                 VerticalAlignment="Center"
+                                 VerticalContentAlignment="Center"/>
+                        <Popup x:Name="PART_Popup"
+                               Placement="Bottom"
+                               IsOpen="{TemplateBinding IsDropDownOpen}"
+                               AllowsTransparency="True"
+                               Focusable="False"
+                               PopupAnimation="None">
+                            <Border Background="{DynamicResource NormalBrush}"
+                                    BorderBrush="{DynamicResource NormalBorderBrush}"
+                                    BorderThickness="1"
+                                    MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
+                                    MaxHeight="200">
+                                <ScrollViewer>
+                                    <ItemsPresenter/>
+                                </ScrollViewer>
+                            </Border>
+                        </Popup>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Root" Property="Opacity" Value="0.4"/>
+                        </Trigger>
+                        <Trigger Property="IsEditable" Value="True">
+                            <Setter TargetName="ContentSite" Property="Visibility" Value="Collapsed"/>
+                            <Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="{x:Type ListBoxItem}">
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+        <Setter Property="Padding" Value="6,4"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type ListBoxItem}">
+                    <Border x:Name="Root" Background="Transparent" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Root" Property="Background" Value="{DynamicResource HoverBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="Root" Property="Background" Value="{DynamicResource SelectedBackgroundBrush}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="{x:Type ListBox}">
+        <Setter Property="Background" Value="{DynamicResource WindowBackgroundBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource NormalBorderBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+    </Style>
+
+    <Style TargetType="{x:Type Thumb}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type Thumb}">
+                    <Border x:Name="Root" Background="{DynamicResource NormalBorderBrush}" CornerRadius="0"/>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Root" Property="Background" Value="{DynamicResource HoverBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsDragging" Value="True">
+                            <Setter TargetName="Root" Property="Background" Value="{DynamicResource SelectedBackgroundBrush}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!--
+    Single template handles both orientations via a -90 degree LayoutTransform on Horizontal,
+    same structural trick ShinyBlue.xaml's own ScrollBar template used (proven layout, kept
+    verbatim; only the visual language underneath is original). The Track's own page-jump
+    RepeatButtons stay fully transparent/non-interactive-looking (a plain flat Rectangle, no
+    hover feedback); only the Thumb and the two line up/down RepeatButtons show state, matching
+    the VS Code-style convention every other template here follows. The up/down RepeatButtons
+    deliberately use the app's default global RepeatButton style (bordered box, defined above)
+    rather than a borderless variant, consistent with this app's established BorderThickness=1
+    everywhere convention, not a ShinyBlue-style borderless "nuclear" button.
+    -->
+    <Style TargetType="{x:Type ScrollBar}">
+        <Setter Property="Background" Value="{DynamicResource WindowBackgroundBrush}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type ScrollBar}">
+                    <Grid x:Name="Root"
+                          Width="{DynamicResource {x:Static SystemParameters.VerticalScrollBarWidthKey}}"
+                          Background="{TemplateBinding Background}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition MaxHeight="16"/>
+                            <RowDefinition Height="0.00001*"/>
+                            <RowDefinition MaxHeight="16"/>
+                        </Grid.RowDefinitions>
+
+                        <RepeatButton Grid.Row="0" x:Name="DecreaseRepeat" Command="ScrollBar.LineUpCommand">
+                            <Path Data="M 0,4 L 8,4 L 4,0 Z" Fill="{DynamicResource TextBrush}"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </RepeatButton>
+
+                        <Track Grid.Row="1" x:Name="PART_Track" Orientation="Vertical" IsDirectionReversed="True">
+                            <Track.Thumb>
+                                <Thumb MinHeight="20"/>
+                            </Track.Thumb>
+                            <Track.IncreaseRepeatButton>
+                                <RepeatButton Command="ScrollBar.PageDownCommand">
+                                    <RepeatButton.Template>
+                                        <ControlTemplate TargetType="{x:Type RepeatButton}">
+                                            <Rectangle Fill="Transparent"/>
+                                        </ControlTemplate>
+                                    </RepeatButton.Template>
+                                </RepeatButton>
+                            </Track.IncreaseRepeatButton>
+                            <Track.DecreaseRepeatButton>
+                                <RepeatButton Command="ScrollBar.PageUpCommand">
+                                    <RepeatButton.Template>
+                                        <ControlTemplate TargetType="{x:Type RepeatButton}">
+                                            <Rectangle Fill="Transparent"/>
+                                        </ControlTemplate>
+                                    </RepeatButton.Template>
+                                </RepeatButton>
+                            </Track.DecreaseRepeatButton>
+                        </Track>
+
+                        <RepeatButton Grid.Row="2" x:Name="IncreaseRepeat" Command="ScrollBar.LineDownCommand">
+                            <Path Data="M 0,0 L 4,4 L 8,0 Z" Fill="{DynamicResource TextBrush}"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </RepeatButton>
+                    </Grid>
+
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Orientation" Value="Horizontal">
+                            <Setter TargetName="Root" Property="LayoutTransform">
+                                <Setter.Value>
+                                    <RotateTransform Angle="-90"/>
+                                </Setter.Value>
+                            </Setter>
+                            <Setter TargetName="PART_Track" Property="Orientation" Value="Vertical"/>
+                            <Setter TargetName="DecreaseRepeat" Property="Command" Value="ScrollBar.LineLeftCommand"/>
+                            <Setter TargetName="IncreaseRepeat" Property="Command" Value="ScrollBar.LineRightCommand"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!--
+    Matches WPF's default ScrollViewer template minus the bottom-right corner Rectangle (WPF's
+    stock template fills it with SystemColors.ControlColor, a light-theme artifact that would
+    show as a stray bright square against a dark theme whenever both scrollbars are visible at
+    once), same simplification ShinyBlue.xaml's own ScrollViewer template made. Otherwise
+    unchanged from the WPF default: hosting two ScrollBars picks up the reskinned style above
+    automatically, no ShinyBlue-specific brush keys were ever involved here.
+    -->
+    <Style TargetType="{x:Type ScrollViewer}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type ScrollViewer}">
+                    <Grid Background="{TemplateBinding Background}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <ScrollContentPresenter Grid.Column="0" Grid.Row="0" Margin="{TemplateBinding Padding}"
+                                                 Content="{TemplateBinding Content}"
+                                                 ContentTemplate="{TemplateBinding ContentTemplate}"
+                                                 CanContentScroll="{TemplateBinding CanContentScroll}"/>
+                        <ScrollBar Grid.Column="0" Grid.Row="1" x:Name="PART_HorizontalScrollBar"
+                                   Orientation="Horizontal"
+                                   Visibility="{TemplateBinding ComputedHorizontalScrollBarVisibility}"
+                                   Value="{Binding HorizontalOffset, Mode=OneWay, RelativeSource={RelativeSource TemplatedParent}}"
+                                   ViewportSize="{TemplateBinding ViewportWidth}" Minimum="0"
+                                   Maximum="{TemplateBinding ScrollableWidth}"
+                                   AutomationProperties.AutomationId="HorizontalScrollBar"/>
+                        <ScrollBar Grid.Column="1" Grid.Row="0" x:Name="PART_VerticalScrollBar"
+                                   Orientation="Vertical"
+                                   Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}"
+                                   Value="{Binding VerticalOffset, Mode=OneWay, RelativeSource={RelativeSource TemplatedParent}}"
+                                   ViewportSize="{TemplateBinding ViewportHeight}" Minimum="0"
+                                   Maximum="{TemplateBinding ScrollableHeight}"
+                                   AutomationProperties.AutomationId="VerticalScrollBar"/>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="{x:Type Separator}">
+        <Setter Property="Height" Value="1"/>
+        <Setter Property="Margin" Value="0,2,0,2"/>
+        <Setter Property="Background" Value="{DynamicResource NormalBorderBrush}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type Separator}">
+                    <Border BorderBrush="{TemplateBinding Background}" BorderThickness="0,1,0,0"/>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!--
+    ToolBarTray is a plain FrameworkElement (no Template property, cannot be re-templated) — only
+    Background is themed. ToolBarPanel and ToolBarOverflowPanel are Panels (no Template either);
+    their Background is set inline inside ToolBar's own ControlTemplate below rather than via a
+    separate implicit Style, since both are single-purpose elements fully owned by that template.
+    -->
+    <Style TargetType="{x:Type ToolBarTray}">
+        <Setter Property="Background" Value="{DynamicResource WindowBackgroundBrush}"/>
+    </Style>
+
+    <Style x:Key="MonolithToolBarOverflowButtonStyle" TargetType="{x:Type ToggleButton}">
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type ToggleButton}">
+                    <Border x:Name="Root" Width="18" Background="Transparent">
+                        <Path Data="M 0,0 L 4,4 L 8,0"
+                              Fill="{DynamicResource TextBrush}"
+                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Root" Property="Background" Value="{DynamicResource HoverBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Root" Property="Background" Value="{DynamicResource SelectedBackgroundBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Root" Property="Opacity" Value="0.4"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!--
+    Horizontal-only (see the top-of-file scope comment). The ToolBarThumb drag grip reuses the
+    plain Thumb style already defined above (no dedicated dot-grid gripper art, unlike
+    ShinyBlue.xaml's DrawingBrush-tiled version) — a solid NormalBorderBrush bar is consistent with
+    this theme's flat chrome and needs no new resource.
+
+    Structure deliberately mirrors ShinyBlue.xaml's own proven ToolBar template shape (outer Grid;
+    OverflowGrid as a separate HorizontalAlignment="Right" sibling overlaid on top of a
+    MainPanelBorder that reserves right-margin space for it) rather than putting the overflow
+    button and PART_ToolBarPanel in one shared DockPanel — confirmed by direct testing that the
+    shared-DockPanel version never flips HasOverflowItems true (items past the available width
+    were silently clipped instead of moving to the overflow popup, with no visible affordance).
+    Root-caused to the DockPanel structure, not to anything Monolith-specific; not fully explained
+    from documentation alone, so flagged here rather than asserted with false confidence — re-test
+    if this template is ever restructured again.
+    -->
+    <Style TargetType="{x:Type ToolBar}">
+        <Setter Property="Background" Value="{DynamicResource WindowBackgroundBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource NormalBorderBrush}"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type ToolBar}">
+                    <Grid x:Name="Root">
+                        <Grid x:Name="OverflowGrid" HorizontalAlignment="Right">
+                            <ToggleButton x:Name="OverflowButton"
+                                          Style="{StaticResource MonolithToolBarOverflowButtonStyle}"
+                                          ClickMode="Press"
+                                          IsEnabled="{TemplateBinding HasOverflowItems}"
+                                          IsChecked="{Binding IsOverflowOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"/>
+                            <Popup x:Name="OverflowPopup"
+                                   Placement="Bottom"
+                                   AllowsTransparency="True"
+                                   Focusable="False"
+                                   StaysOpen="False"
+                                   PopupAnimation="None"
+                                   IsOpen="{Binding IsOverflowOpen, RelativeSource={RelativeSource TemplatedParent}}">
+                                <Border Background="{DynamicResource NormalBrush}"
+                                        BorderBrush="{DynamicResource NormalBorderBrush}"
+                                        BorderThickness="1">
+                                    <ToolBarOverflowPanel x:Name="PART_ToolBarOverflowPanel"
+                                                           Focusable="True"
+                                                           Margin="2"
+                                                           WrapWidth="200"
+                                                           Background="{DynamicResource NormalBrush}"
+                                                           KeyboardNavigation.DirectionalNavigation="Cycle"
+                                                           KeyboardNavigation.TabNavigation="Cycle"/>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                        <Border x:Name="MainPanelBorder"
+                                Margin="0,0,20,0"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="0">
+                            <DockPanel KeyboardNavigation.TabNavigation="Local">
+                                <Thumb x:Name="ToolBarThumb"
+                                       DockPanel.Dock="Left"
+                                       Width="10"
+                                       Margin="2,2,4,2"
+                                       Cursor="SizeAll"/>
+                                <ContentPresenter x:Name="ToolBarHeader"
+                                                  DockPanel.Dock="Left"
+                                                  Margin="0,0,4,0"
+                                                  VerticalAlignment="Center"
+                                                  ContentSource="Header"/>
+                                <ToolBarPanel x:Name="PART_ToolBarPanel"
+                                              IsItemsHost="True"
+                                              Orientation="Horizontal"
+                                              Margin="2"
+                                              Background="{TemplateBinding Background}"/>
+                            </DockPanel>
+                        </Border>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsOverflowOpen" Value="True">
+                            <Setter TargetName="ToolBarThumb" Property="IsEnabled" Value="False"/>
+                        </Trigger>
+                        <Trigger Property="Header" Value="{x:Null}">
+                            <Setter TargetName="ToolBarHeader" Property="Visibility" Value="Collapsed"/>
+                        </Trigger>
+                        <Trigger Property="HasOverflowItems" Value="False">
+                            <Setter TargetName="OverflowGrid" Property="Visibility" Value="Collapsed"/>
+                            <Setter TargetName="MainPanelBorder" Property="Margin" Value="0"/>
+                        </Trigger>
+                        <Trigger Property="ToolBarTray.IsLocked" Value="True">
+                            <Setter TargetName="ToolBarThumb" Property="Visibility" Value="Collapsed"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Root" Property="Opacity" Value="0.4"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!--
+    WPF re-styles Button/ToggleButton/Separator/CheckBox/RadioButton/ComboBox/TextBox/Menu items
+    dropped directly into a ToolBar's Items via its own ToolBar.XxxStyleKey resource lookup
+    (ToolBar.PrepareContainerForItemOverride — confirmed against dotnet/wpf's actual ToolBar.cs
+    source), which fires for any item without a locally-set Style (i.e. every control in this app,
+    since nothing here uses explicit Style= — all styling is implicit TargetType lookup). Without a
+    matching keyed Style, that lookup falls through to the OS's default ToolBar chrome instead of
+    this theme's flat look — a silent, build-invisible failure (see devide-ux-consistency's
+    Verification discipline section). These four keyed Styles route that lookup back to this
+    theme's own implicit styles. ToolBar.SeparatorStyleKey also resolves the vertical-divider
+    concern: a plain <Separator/> dropped into a ToolBar picks this up automatically and renders as
+    a 1px vertical bar, while the existing Style TargetType="Separator" above (Menu's horizontal
+    hairline) is untouched. ToolBar.ToggleButtonStyleKey (added 2026-08-05 for the Grid/Snap-to-Grid
+    toolbar toggles, REQ-EDIT-010) has no unkeyed implicit ToggleButton style to BasedOn — none
+    exists elsewhere in this file — so it's written out in full, following Button's exact idiom
+    with IsChecked swapped in for IsPressed as the "active" state signal, appropriate for a
+    persistent on/off toggle rather than a momentary press. Only these four are defined — nothing
+    places a CheckBox/RadioButton/TextBox/Menu inside a ToolBar yet; check for this same gotcha
+    before the first real usage of any of those inside a ToolBar, matching this file's established
+    scope precedent.
+    -->
+    <Style x:Key="{x:Static ToolBar.ButtonStyleKey}" TargetType="{x:Type Button}" BasedOn="{StaticResource {x:Type Button}}"/>
+
+    <Style x:Key="{x:Static ToolBar.ComboBoxStyleKey}" TargetType="{x:Type ComboBox}" BasedOn="{StaticResource {x:Type ComboBox}}"/>
+
+    <Style x:Key="{x:Static ToolBar.SeparatorStyleKey}" TargetType="{x:Type Separator}">
+        <Setter Property="Width" Value="1"/>
+        <Setter Property="Margin" Value="4,2,4,2"/>
+        <Setter Property="Background" Value="{DynamicResource NormalBorderBrush}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type Separator}">
+                    <Border BorderBrush="{TemplateBinding Background}" BorderThickness="1,0,0,0"/>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="{x:Static ToolBar.ToggleButtonStyleKey}" TargetType="{x:Type ToggleButton}">
+        <Setter Property="Background" Value="{DynamicResource NormalBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource NormalBorderBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Padding" Value="4"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type ToggleButton}">
+                    <Border x:Name="Root"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="0">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Root" Property="Background" Value="{DynamicResource HoverBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Root" Property="Background" Value="{DynamicResource SelectedBackgroundBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource FocusBorderBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Root" Property="Opacity" Value="0.4"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="{x:Type Menu}">
+        <Setter Property="Background" Value="{DynamicResource WindowBackgroundBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type Menu}">
+                    <Border Background="{TemplateBinding Background}">
+                        <StackPanel IsItemsHost="True" Orientation="Horizontal"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!--
+    Covers DevIDE's actual usage: a TopLevelHeader (the "File" menu itself, opens a Popup below on
+    click) and SubmenuItem leaves (New/Open/Save/Close/Exit, Command-bound, no children so their
+    own Popup never opens). No SharedSizeGroup column alignment or SubmenuHeader/Right-placement
+    handling, since nothing here has a nested submenu or mixed icon/shortcut columns today; add
+    those only once a real MenuItem needs them, matching this file's established scope precedent.
+    Highlighted/disabled states resolve through theme brushes only, unlike ShinyBlue.xaml's
+    MenuItem template, which fell back to SystemColors.HighlightTextBrushKey/GrayTextBrushKey on
+    those same triggers.
+    -->
+    <Style TargetType="{x:Type MenuItem}">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+        <Setter Property="Padding" Value="8,4"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type MenuItem}">
+                    <Border x:Name="Root" Background="{TemplateBinding Background}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition x:Name="IconColumn" Width="Auto" MinWidth="18"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <ContentPresenter x:Name="Icon" Grid.Column="0" Margin="4,0"
+                                              VerticalAlignment="Center" ContentSource="Icon"/>
+                            <ContentPresenter Grid.Column="1" Margin="{TemplateBinding Padding}"
+                                              VerticalAlignment="Center" RecognizesAccessKey="True"
+                                              ContentSource="Header"/>
+                            <Popup x:Name="SubMenuPopup"
+                                   IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}"
+                                   Placement="Bottom" AllowsTransparency="True" Focusable="False"
+                                   PopupAnimation="None">
+                                <Border Background="{DynamicResource NormalBrush}"
+                                        BorderBrush="{DynamicResource NormalBorderBrush}" BorderThickness="1">
+                                    <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Role" Value="TopLevelHeader">
+                            <Setter TargetName="IconColumn" Property="MinWidth" Value="0"/>
+                            <Setter TargetName="Icon" Property="Visibility" Value="Collapsed"/>
+                        </Trigger>
+                        <Trigger Property="Icon" Value="{x:Null}">
+                            <Setter TargetName="Icon" Property="Visibility" Value="Collapsed"/>
+                        </Trigger>
+                        <Trigger Property="IsHighlighted" Value="True">
+                            <Setter TargetName="Root" Property="Background" Value="{DynamicResource HoverBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Root" Property="Opacity" Value="0.4"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="{x:Type TreeView}">
+        <Setter Property="Background" Value="{DynamicResource WindowBackgroundBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource NormalBorderBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type TreeView}">
+                    <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}">
+                        <ScrollViewer Focusable="False" Padding="4" HorizontalScrollBarVisibility="Auto"
+                                      VerticalScrollBarVisibility="Auto">
+                            <ItemsPresenter/>
+                        </ScrollViewer>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="MonolithTreeViewItemExpanderStyle" TargetType="{x:Type ToggleButton}">
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type ToggleButton}">
+                    <Grid Width="16" Height="16" Background="Transparent">
+                        <Path x:Name="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"
+                              Data="M 4,0 L 8,4 L 4,8 Z" Fill="{DynamicResource MutedForegroundBrush}"/>
+                        <Path x:Name="Expanded" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"
+                              Data="M 0,4 L 8,4 L 4,8 Z" Fill="{DynamicResource MutedForegroundBrush}"/>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Collapsed" Property="Visibility" Value="Collapsed"/>
+                            <Setter TargetName="Expanded" Property="Visibility" Value="Visible"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!--
+    ShinyBlue.xaml's TreeViewItem template layered 4 separate animated-opacity highlight Borders
+    as siblings of PART_Header in one Grid cell (Selected/Hover1/Hover2/SelectedHover), which is
+    exactly what caused the 2026-07-30 bug where a selected-and-hovered node's opaque highlight
+    painted over its own text (see devide-ux-consistency's write-up). This template avoids that
+    whole bug class structurally rather than by careful declaration order: there's a single
+    Highlight Border, and PART_Header is its Child, not a sibling in a shared cell, so it renders
+    on top by construction (a Border's Background always paints behind its Child); there's no
+    ordering to get wrong. It also never falls back to SystemColors on selection/hover (unlike
+    ShinyBlue's IsSelected/IsSelected+!IsSelectionActive triggers, which set Foreground/Background
+    from SystemColors.HighlightTextBrushKey/ControlBrushKey/ControlTextBrushKey); only the
+    Highlight Border's Background changes; text stays TextBrush always.
+    -->
+    <Style TargetType="{x:Type TreeViewItem}">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+        <Setter Property="Padding" Value="4,2"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type TreeViewItem}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="16"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition/>
+                        </Grid.RowDefinitions>
+
+                        <ToggleButton x:Name="Expander" Grid.Column="0" Grid.Row="0"
+                                      Style="{StaticResource MonolithTreeViewItemExpanderStyle}"
+                                      IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}}"
+                                      ClickMode="Press"/>
+
+                        <Border x:Name="Highlight" Grid.Column="1" Grid.Row="0" Background="Transparent"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter x:Name="PART_Header" ContentSource="Header"
+                                              HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
+                        </Border>
+
+                        <ItemsPresenter x:Name="ItemsHost" Grid.Column="1" Grid.Row="1"/>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="HasItems" Value="False">
+                            <Setter TargetName="Expander" Property="Visibility" Value="Hidden"/>
+                        </Trigger>
+                        <Trigger Property="IsExpanded" Value="False">
+                            <Setter TargetName="ItemsHost" Property="Visibility" Value="Collapsed"/>
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Highlight" Property="Background" Value="{DynamicResource HoverBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="Highlight" Property="Background" Value="{DynamicResource SelectedBackgroundBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.4"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!--
+    Ported from DevIDE's old DevIDE/Resources/MonolithDarkPalette.xaml as the final step of the
+    ShinyBlue-to-MonolithTheme migration; this was never actually ShinyBlue.xaml's style (it has
+    no DataGrid templates at all); it was already an original style using this same brush-key
+    vocabulary, so this is a like-for-like move, not a redesign. Hardcoded "White"/hex literals
+    from the original replaced with the equivalent DynamicResource tokens for consistency with
+    every other template in this file.
+    -->
+    <Style TargetType="{x:Type DataGridColumnHeader}">
+        <Setter Property="Background" Value="{DynamicResource NormalBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource NormalBorderBrush}"/>
+        <Setter Property="BorderThickness" Value="0,0,1,1"/>
+        <Setter Property="Padding" Value="4,2"/>
+    </Style>
+
+    <Style TargetType="{x:Type DataGrid}">
+        <Setter Property="Background" Value="{DynamicResource WindowBackgroundBrush}"/>
+        <Setter Property="RowBackground" Value="{DynamicResource WindowBackgroundBrush}"/>
+        <Setter Property="AlternatingRowBackground" Value="{DynamicResource NormalBrush}"/>
+        <Setter Property="GridLinesVisibility" Value="Horizontal"/>
+        <Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource NormalBorderBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource NormalBorderBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+    </Style>
+
+    <!--
+    Added 2026-08-05 (user report: toolbar icon ToolTips rendered white text on a near-white
+    default background, unreadable). ToolTip was never covered here, so it fell back toward WPF's
+    default chrome while still inheriting this theme's white Foreground from the Window - the
+    fix is the same as everywhere else, not a special case: an explicit flat style. Same
+    NormalBrush/NormalBorderBrush/BorderThickness=1/no-drop-shadow surface convention as
+    MenuItem's submenu Popup, ComboBox's dropdown, and ToolBar's overflow Popup.
+    -->
+    <Style TargetType="{x:Type ToolTip}">
+        <Setter Property="Background" Value="{DynamicResource NormalBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource NormalBorderBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Padding" Value="6,3"/>
+        <Setter Property="HasDropShadow" Value="False"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type ToolTip}">
+                    <Border Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="0">
+                        <ContentPresenter Margin="{TemplateBinding Padding}"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+</ResourceDictionary>

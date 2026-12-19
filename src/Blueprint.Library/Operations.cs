@@ -40,16 +40,9 @@ public static class LibraryOperations
         try
         {
             // The JSON starts {"blueprint": or {"deconstruction_planner": ...: inflate only its first bytes.
-            string text;
-            using (var reader = new StreamReader(path)) text = ReadUpTo(reader, 4096).Trim();
-            if (text.Length < 2 || text[0] != BlueprintString.VersionByte) return ItemKind.Unreadable;
-            string body = text[1..];
-            body = body[..(body.Length / 4 * 4)];
-            using var zlib = new ZLibStream(new MemoryStream(Convert.FromBase64String(body)), CompressionMode.Decompress);
-            var head = new byte[64];
-            int n = 0, got;
-            while (n < head.Length && (got = zlib.Read(head, n, head.Length - n)) > 0) n += got;
-            string start = Encoding.UTF8.GetString(head, 0, n).Replace(" ", "");
+            string? head = JsonStart(path, 64);
+            if (head is null) return ItemKind.Unreadable;
+            string start = head.Replace(" ", "");
             if (start.StartsWith("{\"blueprint_book\"", StringComparison.Ordinal)) return ItemKind.Book;
             if (start.StartsWith("{\"blueprint\"", StringComparison.Ordinal)) return ItemKind.Blueprint;
             if (start.StartsWith("{\"deconstruction_planner\"", StringComparison.Ordinal)) return ItemKind.DeconstructionPlanner;
@@ -60,6 +53,92 @@ public static class LibraryOperations
         {
             return ItemKind.Unreadable;
         }
+    }
+
+    /// <summary>
+    /// The first <paramref name="bytes"/> bytes of a blueprint file's JSON, inflating no more of
+    /// it than that; null when the file isn't a blueprint string.
+    /// </summary>
+    private static string? JsonStart(string path, int bytes)
+    {
+        string text;
+        // Base64 grows by 4/3 and zlib shrinks JSON several times over, so this much text is plenty.
+        using (var reader = new StreamReader(path)) text = ReadUpTo(reader, Math.Max(4096, bytes * 2)).Trim();
+        if (text.Length < 2 || text[0] != BlueprintString.VersionByte) return null;
+        string body = text[1..];
+        body = body[..(body.Length / 4 * 4)];
+        using var zlib = new ZLibStream(new MemoryStream(Convert.FromBase64String(body)), CompressionMode.Decompress);
+        var head = new byte[bytes];
+        int n = 0, got;
+        try
+        {
+            while (n < head.Length && (got = zlib.Read(head, n, head.Length - n)) > 0) n += got;
+        }
+        catch (InvalidDataException) when (n > 0)
+        {
+            // The text read ends mid-stream: what came out so far is still good.
+        }
+        return Encoding.UTF8.GetString(head, 0, n);
+    }
+
+    /// <summary>
+    /// The icons a library item shows, in order: (signal type, name), the type null for items.
+    /// A book folder's come from its book.json; a file's from the start of its JSON, where the
+    /// game writes them, so the blueprint is never decoded whole. Empty when it has none.
+    /// </summary>
+    public static IReadOnlyList<(string? Type, string Name)> ReadIcons(string path)
+    {
+        try
+        {
+            JsonNode? icons;
+            if (Directory.Exists(path))
+            {
+                if (!IsBook(path)) return [];
+                icons = ReadBookFile(path)["book"]?["icons"];
+            }
+            else
+            {
+                string? json = JsonStart(path, 4096);
+                int at = json?.IndexOf("\"icons\"", StringComparison.Ordinal) ?? -1;
+                if (at < 0) return [];
+                int open = json!.IndexOf('[', at);
+                int close = open < 0 ? -1 : MatchingBracket(json, open);
+                if (close < 0) return [];
+                icons = JsonNode.Parse(json[open..(close + 1)]);
+            }
+            if (icons is not JsonArray list) return [];
+            return list.OfType<JsonObject>()
+                .OrderBy(i => i["index"] is JsonValue v && v.TryGetValue(out int n) ? n : 0)
+                .Select(i => i["signal"] as JsonObject)
+                .Where(sig => sig?["name"] is JsonValue)
+                .Select(sig => (sig!["type"]?.GetValue<string>() is { } t && t != "item" ? t : null, sig["name"]!.GetValue<string>()))
+                .ToList();
+        }
+        catch (Exception e) when (e is IOException or FormatException or InvalidDataException or System.Text.Json.JsonException
+                                      or InvalidOperationException or UnauthorizedAccessException)
+        {
+            return [];
+        }
+    }
+
+    /// <summary>The index of the ']' closing the '[' at <paramref name="open"/>, skipping strings; -1 when cut off.</summary>
+    private static int MatchingBracket(string json, int open)
+    {
+        int depth = 0;
+        bool inString = false;
+        for (int i = open; i < json.Length; i++)
+        {
+            char c = json[i];
+            if (inString)
+            {
+                if (c == '\\') i++;
+                else if (c == '"') inString = false;
+            }
+            else if (c == '"') inString = true;
+            else if (c == '[') depth++;
+            else if (c == ']' && --depth == 0) return i;
+        }
+        return -1;
     }
 
     private static string ReadUpTo(StreamReader reader, int count)

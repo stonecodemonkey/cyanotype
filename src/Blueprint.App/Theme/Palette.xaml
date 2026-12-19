@@ -1,0 +1,38 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!--
+    Monolith's own color identity — not an override layer on a vendored theme (contrast with
+    DevIDE's MonolithDarkPalette.xaml, which recolors specific brush keys inside the vendored
+    ShinyBlue.xaml). Here the tokens ARE the base definition; Controls.xaml's templates are
+    original markup written against these keys, not ShinyBlue's.
+
+    Values are carried over verbatim from DevIDE's MonolithDarkPalette.xaml — that palette is
+    already Monolith's own original brand identity (AccentBrush was sampled directly from the
+    user's own VS Code window, not invented), so reusing the same hex values here keeps this
+    application visually consistent with DevIDE, which is the whole point of building a shared
+    theme in the first place. See the devide-ux-consistency skill for the full token rationale.
+    -->
+
+    <SolidColorBrush x:Key="WindowBackgroundBrush" Color="#1e1e1e"/>
+    <SolidColorBrush x:Key="NormalBrush" Color="#252526"/>
+    <SolidColorBrush x:Key="NormalBorderBrush" Color="#3e3e42"/>
+    <SolidColorBrush x:Key="SelectedBackgroundBrush" Color="#264f78"/>
+    <SolidColorBrush x:Key="HoverBrush" Color="#2d2d30"/>
+
+    <SolidColorBrush x:Key="DisabledBackgroundBrush" Color="#252526"/>
+    <SolidColorBrush x:Key="DisabledBorderBrush" Color="#3e3e42"/>
+    <SolidColorBrush x:Key="DisabledForegroundBrush" Color="#6e6e6e"/>
+
+    <SolidColorBrush x:Key="AccentBrush" Color="#297ADA"/>
+    <SolidColorBrush x:Key="CheckIconBrush" Color="#297ADA"/>
+    <SolidColorBrush x:Key="FocusBorderBrush" Color="#297ADA"/>
+
+    <SolidColorBrush x:Key="MutedForegroundBrush" Color="#9d9d9d"/>
+    <SolidColorBrush x:Key="ErrorBrush" Color="#f14c4c"/>
+    <SolidColorBrush x:Key="WarningBrush" Color="#cca700"/>
+    <SolidColorBrush x:Key="InfoBrush" Color="#3794ff"/>
+
+    <SolidColorBrush x:Key="TextBrush" Color="White"/>
+
+</ResourceDictionary>

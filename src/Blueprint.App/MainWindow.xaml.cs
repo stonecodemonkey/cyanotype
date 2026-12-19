@@ -27,6 +27,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        DarkTitleBar.Use(this);
         _options = StartupOptions.Parse(Environment.GetCommandLineArgs().Skip(1).ToArray());
         if (_options.Maximized) WindowState = WindowState.Maximized;
         CommandBindings.Add(new CommandBinding(FitCommand, (_, _) => Canvas.FitToView()));
@@ -70,6 +71,7 @@ public partial class MainWindow : Window
                 Message($"Game data: {_prototypes.Placeable.Count} placeable entities, read in {watch.ElapsedMilliseconds} ms"
                         + (_install is null ? "; no install, so no icons" : ""));
                 GenerateButton.IsEnabled = true;
+                ResolveIcons();
             }
             catch (Exception e) when (e is IOException or System.Text.Json.JsonException or UnauthorizedAccessException)
             {

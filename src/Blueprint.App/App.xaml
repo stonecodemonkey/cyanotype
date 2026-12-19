@@ -4,6 +4,6 @@
              xmlns:local="clr-namespace:Blueprint.App"
              StartupUri="MainWindow.xaml">
     <Application.Resources>
-         
+        <ResourceDictionary Source="Theme/Theme.xaml" />
     </Application.Resources>
 </Application>

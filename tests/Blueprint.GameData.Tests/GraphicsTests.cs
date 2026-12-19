@@ -143,6 +143,22 @@ public sealed class GraphicsTests
     }
 
     [TestMethod]
+    public void TurretsFaceTheirDirection()
+    {
+        // Folded turrets are RotatedAnimations, one row per direction, north first, clockwise.
+        var gun = Protos.Find("gun-turret")!.Sprites!;
+        var north = gun[0].Single(l => l.File.EndsWith("gun-turret-raising.png"));
+        var east = gun[1].Single(l => l.File.EndsWith("gun-turret-raising.png"));
+        var south = gun[2].Single(l => l.File.EndsWith("gun-turret-raising.png"));
+        Assert.AreEqual(north.Y + north.Height, east.Y, "east is the second row");
+        Assert.AreEqual(north.Y + 2 * north.Height, south.Y, "south the third");
+        // The artillery cannon (the wagon's images) has 256 directions over several files: south is in a later file than north.
+        var artillery = Protos.Find("artillery-turret")!.Sprites!;
+        string barrel(int dir) => artillery[dir].First(l => l.File.Contains("cannon-barrel") && !l.Shadow).File;
+        Assert.AreNotEqual(barrel(0), barrel(2));
+    }
+
+    [TestMethod]
     public void PicturesKeepTheirRenderLayers()
     {
         Assert.AreEqual(RenderLayers.Object, RenderLayers.Of("object"));

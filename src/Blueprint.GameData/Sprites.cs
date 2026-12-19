@@ -98,7 +98,20 @@ public static class SpriteReader
             foreach (var part in layers.EnumerateArray()) Read(part, dir4, into, layer);
             return;
         }
-        if (ReadLayer(e, frame: 0) is { } l) into.Add(l with { Layer = layer });
+        if (ReadLayer(e, RotatedFrame(e, dir4)) is { } l) into.Add(l with { Layer = layer });
+    }
+
+    /// <summary>
+    /// For a RotatedSprite or RotatedAnimation (direction_count over 1), frame 0 of the direction
+    /// facing <paramref name="dir4"/>: directions run clockwise from north, and an animation keeps
+    /// each direction's frame_count frames together. 0 for any other picture.
+    /// </summary>
+    internal static int RotatedFrame(JsonElement e, int dir4)
+    {
+        int directions = Int(e, "direction_count") ?? 1;
+        if (directions <= 1) return 0;
+        int direction = (int)Math.Round(dir4 * directions / 4.0) % directions;
+        return direction * Math.Max(1, Int(e, "frame_count") ?? 1);
     }
 
     private static bool HasAnyDirection(JsonElement e)
@@ -152,7 +165,13 @@ public static class SpriteReader
             y = pos[1].GetInt32();
         }
         if (file is null && e.TryGetProperty("filenames", out var files) && files.ValueKind == JsonValueKind.Array && files.GetArrayLength() > 0)
-            file = files[0].GetString();
+        {
+            // Frames spread over several files, lines_per_file rows of line_length each.
+            int perFile = (Int(e, "line_length") ?? 0) * (Int(e, "lines_per_file") ?? 0);
+            int fileIndex = perFile > 0 ? Math.Min(frame / perFile, files.GetArrayLength() - 1) : 0;
+            if (perFile > 0) frame -= fileIndex * perFile;
+            file = files[fileIndex].GetString();
+        }
         if (file is null && e.TryGetProperty("stripes", out var stripes) && stripes.ValueKind == JsonValueKind.Array && stripes.GetArrayLength() > 0)
         {
             var first = stripes[0];

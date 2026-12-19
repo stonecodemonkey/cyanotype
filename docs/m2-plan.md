@@ -79,7 +79,8 @@ So a few lines of Lua can export the whole library: one `export_record()` per to
 
 - `Blueprint.Library`: `Library` (import a string into folders, read them back, slots, names) and `LibraryOperations` (save into a book's first free slot, rename label and file together, move and copy between books, forget a deleted item, new book or folder, a book's selected item, an item's kind from its first bytes). 14 tests, the user's book among them.
 - The tree in `Blueprint.App` (`MainWindow.Library.cs`, `LibraryNode.cs`): the library on the left with a splitter; click to draw (a book draws its selected blueprint); Ctrl+V saves into the selected folder; Ctrl+C copies a blueprint, or a folder as a book; F2, Delete (Recycle Bin), drag to move, Ctrl+drag to copy; New book, New folder, View JSON, Show in Explorer on the right-click menu. Changes from outside show up through a watcher. The folder and the last selection are kept in `%APPDATA%\BlueprintDesigner\settings.json`; the library folder is asked for once.
-- Still to do: showing empty slots and dropping onto a slot (moves land in the first free slot for now), Make selected, the game's icons in the tree, and auto-save once there are edits to save (M2 editing).
+- **Icons in the tree:** each item's icons (up to 4) as the game's own images, 16 px, in a fixed-width column so names line up. Read from the first few KB of each file (icons come first in the JSON) and a book's book.json; a book with no icons of its own shows its selected item's, as the game does. Signals map to icons through `Prototypes.SignalIcon` (items, fluids, virtual signals, entities, recipes, planets, asteroid chunks, qualities).
+- Still to do: showing empty slots and dropping onto a slot (moves land in the first free slot for now), Make selected, and auto-save once there are edits to save (M2 editing).
 - `Blueprint.App --import FILE --library DIR` stays as a dev tool.
 
 

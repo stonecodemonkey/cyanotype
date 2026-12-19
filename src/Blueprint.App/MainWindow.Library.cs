@@ -26,6 +26,8 @@ public partial class MainWindow
     private bool _restoring;        // selection set by a refresh, not the user
     private Point _dragStart;
     private LibraryNode? _dragNode;
+    private bool _iconsHooked;
+    private DispatcherTimer? _iconTimer;
 
     // The toolbar asks whether Copy is available while the window is still being built, before the tree exists.
     private LibraryNode? SelectedNode => LibraryTree?.SelectedItem as LibraryNode;
@@ -145,7 +147,50 @@ public partial class MainWindow
         {
             _restoring = false;
         }
+        ResolveIcons();
         if (show && SelectedNode is { } now) await ShowNodeAsync(now);
+    }
+
+    /// <summary>
+    /// Fills in the tree's icons from the game's images. Images load in the background, so this
+    /// runs again as they arrive, until every icon that can be shown is.
+    /// </summary>
+    private void ResolveIcons()
+    {
+        if (_prototypes is null || Canvas.Icons is not { } icons) return;
+        if (!_iconsHooked)
+        {
+            _iconsHooked = true;
+            _iconTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(150), DispatcherPriority.Background, (_, _) =>
+            {
+                _iconTimer!.Stop();
+                ResolveIcons();
+            }, Dispatcher);
+            icons.IconLoaded += () => Dispatcher.BeginInvoke(() =>
+            {
+                if (!_iconTimer.IsEnabled) _iconTimer.Start();
+            });
+        }
+        double pixels = 16 * VisualTreeHelper.GetDpi(this).DpiScaleX;
+        foreach (var node in AllNodes)
+        {
+            if (node.IconsDone || node.Signals.Count == 0) continue;
+            var images = new List<ImageSource>();
+            bool waiting = false;
+            foreach (var (type, name) in node.Signals)
+            {
+                if (_prototypes.SignalIcon(type, name) is not { } layer) continue; // unknown here (a mod not loaded): leave it out
+                if (icons.Get(layer, pixels) is { } image) images.Add(image);
+                else waiting = true;
+            }
+            // Show what has arrived (an icon that never loads must not hold the others back).
+            if (images.Count != node.IconImages.Count)
+            {
+                node.IconImages.Clear();
+                foreach (var image in images) node.IconImages.Add(image);
+            }
+            node.IconsDone = !waiting;
+        }
     }
 
     private async void LibraryTree_SelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
