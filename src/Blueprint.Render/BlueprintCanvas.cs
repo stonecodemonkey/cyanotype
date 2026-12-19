@@ -183,6 +183,50 @@ public sealed class BlueprintCanvas : FrameworkElement
     /// </summary>
     public event Action<Point, bool>? PlaceRequested;
 
+    /// <summary>
+    /// The copy or cut tool is in hand: a left drag draws a box (<see cref="SelectionBox"/>) instead
+    /// of placing or panning, reported as it grows and when the button comes up.
+    /// </summary>
+    public bool SelectionTool
+    {
+        get => _selectionTool;
+        set
+        {
+            if (_selectionTool == value) return;
+            _selectionTool = value;
+            if (!value && _selecting)
+            {
+                _selecting = false;
+                ReleaseMouseCapture();
+            }
+            SelectionBox = null;
+            Cursor = value ? Cursors.Cross : null;
+        }
+    }
+
+    private bool _selectionTool, _selecting;
+    private Point _selectFrom;
+
+    /// <summary>The box being dragged with the copy or cut tool, in world tiles; null when none.</summary>
+    public Rect? SelectionBox
+    {
+        get => _selectionBox;
+        private set
+        {
+            if (_selectionBox == value) return;
+            _selectionBox = value;
+            InvalidateVisual();
+        }
+    }
+
+    private Rect? _selectionBox;
+
+    /// <summary>The tool's box changed as it is dragged (world tiles).</summary>
+    public event Action<Rect>? SelectionChanged;
+
+    /// <summary>The tool's box is done: the left button came up (world tiles; no size for a click).</summary>
+    public event Action<Rect>? SelectionMade;
+
     /// <summary>The world point under a point of the control.</summary>
     public Point ToWorld(Point screen) => new(Origin.X + screen.X / Scale, Origin.Y + screen.Y / Scale);
 
@@ -393,6 +437,13 @@ public sealed class BlueprintCanvas : FrameworkElement
 
         DrawCursorBoxes(dc);
         DrawMining(dc);
+        if (_selectionBox is { } selection)
+        {
+            // The tools' border colour is white (copy-paste-tool's select.border_color).
+            var pen = new Pen(Brushes.White, 1.5 / Scale);
+            pen.Freeze();
+            dc.DrawRectangle(SelectionFill, pen, selection);
+        }
 
         dc.Pop();
         LastVisibleCount = _visible.Count;
@@ -458,6 +509,7 @@ public sealed class BlueprintCanvas : FrameworkElement
         if (done > 0) dc.DrawRectangle(MiningBarFill, null, new Rect(bar.X, bar.Y, bar.Width * done, bar.Height));
     }
 
+    private static readonly Brush SelectionFill = Frozen(new SolidColorBrush(Color.FromArgb(24, 255, 255, 255)));
     private static readonly Brush BlockedBrush = Frozen(new SolidColorBrush(Color.FromArgb(110, 230, 40, 40)));
     private static readonly Pen TileGhostPen = Frozen(new Pen(Frozen(new SolidColorBrush(Color.FromArgb(120, 255, 255, 255))), 0.04));
     private static readonly Brush MarkBrush = Frozen(new SolidColorBrush(Color.FromArgb(150, 230, 40, 40)));
@@ -536,7 +588,9 @@ public sealed class BlueprintCanvas : FrameworkElement
             dc.DrawGeometry(null, GhostWirePens[(int)color], g);
         }
         foreach (var part in ghost.Parts)
-            if (!part.Solid) dc.DrawRectangle(ghost.Blocked ? BlockedBrush : ghost.Warning ? WarningBrush : GhostFootprintBrush, null, part.Footprint);
+            if (!part.Solid)
+                dc.DrawRectangle(ghost.Blocked || part.Blocked ? BlockedBrush : ghost.Warning || part.Warning ? WarningBrush : GhostFootprintBrush,
+                    null, part.Footprint);
         // The game's red marks: a small box on each cell missing foundation, or a whole area.
         foreach (var mark in ghost.Marks ?? [])
         {
@@ -661,6 +715,16 @@ public sealed class BlueprintCanvas : FrameworkElement
         base.OnMouseDown(e);
         Focus();
         if (_rightHeld) return; // mining: the game neither builds nor pans meanwhile
+        // The copy or cut tool: the left button drags its box.
+        if (e.ChangedButton == MouseButton.Left && _selectionTool && CaptureMouse())
+        {
+            _selecting = true;
+            _selectFrom = ToWorld(e.GetPosition(this));
+            SelectionBox = new Rect(_selectFrom, _selectFrom);
+            SelectionChanged?.Invoke(SelectionBox.Value);
+            e.Handled = true;
+            return;
+        }
         // With something in hand, the left button places it (and keeps placing along a drag).
         if (e.ChangedButton == MouseButton.Left && _ghost is not null && CaptureMouse())
         {
@@ -692,6 +756,12 @@ public sealed class BlueprintCanvas : FrameworkElement
         base.OnMouseMove(e);
         Point p = e.GetPosition(this);
         WorldMouseMove?.Invoke(ToWorld(p));
+        if (_selecting)
+        {
+            SelectionBox = new Rect(_selectFrom, ToWorld(p));
+            SelectionChanged?.Invoke(SelectionBox.Value);
+            return;
+        }
         if (_placing)
         {
             if (e.LeftButton == MouseButtonState.Pressed) PlaceRequested?.Invoke(ToWorld(p), false);
@@ -710,6 +780,16 @@ public sealed class BlueprintCanvas : FrameworkElement
             e.Handled = true;
             return;
         }
+        if (_selecting && e.ChangedButton == MouseButton.Left)
+        {
+            _selecting = false;
+            var box = new Rect(_selectFrom, ToWorld(e.GetPosition(this)));
+            SelectionBox = null;
+            ReleaseMouseCapture();
+            e.Handled = true;
+            SelectionMade?.Invoke(box);
+            return;
+        }
         if (_placing && e.ChangedButton == MouseButton.Left)
         {
             _placing = false;
@@ -720,7 +800,7 @@ public sealed class BlueprintCanvas : FrameworkElement
         if (IsMouseCaptured && !_rightHeld && e.ChangedButton is MouseButton.Left or MouseButton.Middle)
         {
             ReleaseMouseCapture();
-            Cursor = null;
+            Cursor = _selectionTool ? Cursors.Cross : null;
             e.Handled = true;
         }
     }

@@ -1,0 +1,140 @@
+using System.Text.Json.Nodes;
+
+namespace Blueprint.Format;
+
+/// <summary>
+/// A blueprint in hand, as the game's copy and cut tools and a pasted string leave one: buildings
+/// (copies of their JSON, every field kept), the wires among them, and tiles, at positions that
+/// move with the cursor. Turning and flipping change it in place; placing copies it again
+/// (<see cref="Fragment"/>), so it can be placed as often as wanted.
+/// </summary>
+public sealed class HeldBlueprint
+{
+    private readonly List<BlueprintEntity> _entities;
+    private readonly List<BlueprintWire> _wires;
+    private List<BlueprintTile> _tiles;
+
+    public HeldBlueprint(IEnumerable<JsonObject> entities, IEnumerable<BlueprintWire> wires, IEnumerable<BlueprintTile> tiles, long version)
+    {
+        _entities = entities.Select(e => new BlueprintEntity((JsonObject)e.DeepClone())).ToList();
+        _wires = wires.ToList();
+        _tiles = tiles.ToList();
+        Version = version;
+    }
+
+    public IReadOnlyList<BlueprintEntity> Entities => _entities;
+    public IReadOnlyList<BlueprintWire> Wires => _wires;
+    public IReadOnlyList<BlueprintTile> Tiles => _tiles;
+
+    /// <summary>The map version written with it (the blueprint it came from).</summary>
+    public long Version { get; }
+
+    public bool IsEmpty => _entities.Count == 0 && _tiles.Count == 0;
+
+    /// <summary>
+    /// What the copy tool takes from a blueprint: the buildings given, in the blueprint's own order,
+    /// the wires with both ends among them, and the tiles given.
+    /// </summary>
+    public static HeldBlueprint Copy(Blueprint from, IEnumerable<BlueprintEntity> entities, IEnumerable<BlueprintTile> tiles)
+    {
+        var chosen = entities.Select(e => e.Json).ToHashSet(); // JsonObject compares by reference
+        var taken = from.Entities.Where(e => chosen.Contains(e.Json)).ToList();
+        var numbers = taken.Select(e => e.EntityNumber).ToHashSet();
+        var wires = from.Wires.Where(w => numbers.Contains(w.Entity1) && numbers.Contains(w.Entity2));
+        return new HeldBlueprint(taken.Select(e => e.Json), wires, tiles, VersionOf(from));
+    }
+
+    /// <summary>A whole blueprint in hand (a pasted string).</summary>
+    public static HeldBlueprint Of(Blueprint blueprint) => Copy(blueprint, blueprint.Entities, blueprint.Tiles);
+
+    public static long VersionOf(Blueprint blueprint) =>
+        blueprint.Json["version"] is JsonValue v && v.TryGetValue(out long version) ? version : Blueprint.DefaultVersion;
+
+    /// <summary>The buildings and wires to add, as they stand now.</summary>
+    public Fragment Fragment => new(_entities.Select(e => e.Json).ToList(), _wires);
+
+    /// <summary>Moves everything by whole tiles.</summary>
+    public void Move(int dx, int dy)
+    {
+        if (dx == 0 && dy == 0) return;
+        foreach (var e in _entities)
+        {
+            e.X += dx;
+            e.Y += dy;
+        }
+        _tiles = _tiles.Select(t => t with { X = t.X + dx, Y = t.Y + dy }).ToList();
+    }
+
+    /// <summary>
+    /// Turns everything a quarter clockwise (or back) about the point (cx, cy), a tile corner:
+    /// positions and tiles turn with the group, and each building takes the direction
+    /// <paramref name="turned"/> gives it (the game's rule for one building, which knows its prototype).
+    /// </summary>
+    public void Rotate(int cx, int cy, bool clockwise, Func<BlueprintEntity, int> turned)
+    {
+        Transform.Rotate(_entities, cx, cy, clockwise, _ => false);
+        foreach (var e in _entities) e.Direction = turned(e);
+        // A tile is its top-left corner: turn its centre, then step back half a tile.
+        _tiles = _tiles.Select(t => clockwise
+            ? t with { X = cx + cy - t.Y - 1, Y = cy + t.X - cx }
+            : t with { X = cx + t.Y - cy, Y = cy + cx - t.X - 1 }).ToList();
+    }
+
+    /// <summary>Flips everything left to right (<paramref name="horizontal"/>) or top to bottom about the tile corner (cx, cy).</summary>
+    public void Flip(int cx, int cy, bool horizontal, Func<BlueprintEntity, (int Direction, bool Mirror)> flipped)
+    {
+        Transform.Flip(_entities, cx, cy, horizontal, flipped);
+        _tiles = _tiles.Select(t => horizontal ? t with { X = 2 * cx - t.X - 1 } : t with { Y = 2 * cy - t.Y - 1 }).ToList();
+    }
+
+    /// <summary>
+    /// A blueprint string of what is in hand, for the clipboard and the game: buildings numbered
+    /// from 1 in their order, the wires among them renumbered to match, everything moved by an even
+    /// number of tiles (rails keep their grid) to sit about the origin, as the game writes a copy.
+    /// </summary>
+    public string Encode()
+    {
+        double left = double.MaxValue, top = double.MaxValue, right = double.MinValue, bottom = double.MinValue;
+        foreach (var e in _entities)
+        {
+            left = Math.Min(left, e.X); right = Math.Max(right, e.X);
+            top = Math.Min(top, e.Y); bottom = Math.Max(bottom, e.Y);
+        }
+        foreach (var t in _tiles)
+        {
+            left = Math.Min(left, t.X); right = Math.Max(right, t.X + 1);
+            top = Math.Min(top, t.Y); bottom = Math.Max(bottom, t.Y + 1);
+        }
+        int dx = IsEmpty ? 0 : -2 * (int)Math.Round((left + right) / 4);
+        int dy = IsEmpty ? 0 : -2 * (int)Math.Round((top + bottom) / 4);
+
+        var numbers = new Dictionary<int, int>();
+        var entities = new JsonArray();
+        int next = 0;
+        foreach (var e in _entities)
+        {
+            var copy = new BlueprintEntity((JsonObject)e.Json.DeepClone());
+            numbers.TryAdd(e.EntityNumber, ++next);
+            copy.Json["entity_number"] = next;
+            copy.X += dx;
+            copy.Y += dy;
+            entities.Add(copy.Json);
+        }
+        var blueprint = new JsonObject();
+        if (entities.Count > 0) blueprint["entities"] = entities;
+        var wires = new JsonArray();
+        foreach (var w in _wires)
+            if (numbers.TryGetValue(w.Entity1, out int a) && numbers.TryGetValue(w.Entity2, out int b))
+                wires.Add(new JsonArray(a, w.Connector1, b, w.Connector2));
+        if (wires.Count > 0) blueprint["wires"] = wires;
+        if (_tiles.Count > 0)
+            blueprint["tiles"] = new JsonArray(_tiles.Select(t => (JsonNode)new JsonObject
+            {
+                ["position"] = new JsonObject { ["x"] = t.X + dx, ["y"] = t.Y + dy },
+                ["name"] = t.Name,
+            }).ToArray());
+        blueprint["item"] = "blueprint";
+        blueprint["version"] = Version;
+        return BlueprintString.Encode(new JsonObject { ["blueprint"] = blueprint });
+    }
+}

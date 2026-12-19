@@ -44,6 +44,7 @@ public partial class MainWindow
         };
         Canvas.PlaceRequested += Place;
         HookMining();
+        HookCopyPaste();
         _saveTimer = new DispatcherTimer(SaveDelay, DispatcherPriority.Background, (_, _) => SaveNow(), Dispatcher);
         _saveTimer.Stop();
         Closing += (_, _) => FlushSave();
@@ -129,7 +130,9 @@ public partial class MainWindow
     private void Take(string? entity, int direction = 0, bool mirror = false)
     {
         _handTile = null;
+        _print = null;
         _hand = entity;
+        if (entity is not null || _tool != Tool.None) SetTool(Tool.None);
         var info = entity is not null ? _prototypes?.Find(entity) : null;
         _handDirection = info is not null ? Fit(direction, info.Directions) : 0;
         _handMirror = mirror && info is { Mirrors: true };
@@ -239,6 +242,11 @@ public partial class MainWindow
             Canvas.Ghost = _history is not null && _mouseWorld is { } at ? TileGhost(at) : null;
             return;
         }
+        if (_print is not null)
+        {
+            Canvas.Ghost = _history is not null && _mouseWorld is { } at ? PrintGhost(at) : null;
+            return;
+        }
         if (_history is null || _mouseWorld is not { } world || HandAt(world) is not { } entity)
         {
             if (Canvas.Ghost is not null) Canvas.Ghost = null;
@@ -273,6 +281,11 @@ public partial class MainWindow
         if (_handTile is not null)
         {
             PlaceTiles(world, first);
+            return;
+        }
+        if (_print is not null)
+        {
+            PlacePrintAt(world, first);
             return;
         }
         if (HandAt(world) is not { } entity) return;
@@ -387,12 +400,24 @@ public partial class MainWindow
         if (modifiers == ModifierKeys.Control && e.Key == Key.Z) return Undo();
         if (modifiers == ModifierKeys.Control && e.Key == Key.Y || modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.Z)
             return Redo();
-        if (e.Key == Key.Escape && HandFull)
+        if (e.Key == Key.Escape && (HandFull || _tool != Tool.None))
         {
             Take(null);
             return true;
         }
         if (!Canvas.IsMouseOver) return false;
+        // Over the canvas, Ctrl+C and Ctrl+X take the copy and cut tools and Ctrl+V pastes into the hand;
+        // over the library they copy and paste its items (the window's commands).
+        if (modifiers == ModifierKeys.Control && e.Key is Key.C or Key.X)
+        {
+            StartTool(cut: e.Key == Key.X);
+            return true;
+        }
+        if (modifiers == ModifierKeys.Control && e.Key == Key.V)
+        {
+            PasteIntoHand();
+            return true;
+        }
         if (e.Key == Key.R && modifiers is ModifierKeys.None or ModifierKeys.Shift)
         {
             Rotate(back: modifiers == ModifierKeys.Shift);
@@ -432,6 +457,11 @@ public partial class MainWindow
     private void Rotate(bool back)
     {
         if (_prototypes is null || _handTile is not null) return;
+        if (_print is not null)
+        {
+            RotatePrint(back);
+            return;
+        }
         if (_hand is not null)
         {
             if (_prototypes.Find(_hand) is { } held) _handDirection = Turn(_handDirection, held.Directions, back);
@@ -478,7 +508,7 @@ public partial class MainWindow
     /// <summary>Q: takes a building like the one under the cursor; with something in hand, empties the hand.</summary>
     private void Pipette()
     {
-        if (HandFull)
+        if (HandFull || _tool != Tool.None)
         {
             Take(null);
             return;
@@ -515,6 +545,11 @@ public partial class MainWindow
     private void Flip(bool horizontal)
     {
         if (_prototypes is null || _handTile is not null) return;
+        if (_print is not null)
+        {
+            FlipPrint(horizontal);
+            return;
+        }
         if (_hand is not null)
         {
             if (_prototypes.Find(_hand) is not { } held) return;

@@ -15,6 +15,17 @@ public static class Flipping
     };
 
     /// <summary>
+    /// Rail pieces whose flip is a reflection and two more steps (checked in the game, 2026-12-19, a
+    /// blueprint of rails flipped each way): a curve's direction names one end, and the mirrored
+    /// curve is named from its other end. Half-diagonal pieces are the same from either end.
+    /// </summary>
+    private static readonly HashSet<string> CurvedRails = new(StringComparer.Ordinal)
+    {
+        "curved-rail-a", "curved-rail-b", "half-diagonal-rail",
+        "elevated-curved-rail-a", "elevated-curved-rail-b", "elevated-half-diagonal-rail",
+    };
+
+    /// <summary>
     /// The building's direction and mirror after a flip, left to right (<paramref name="horizontal"/>)
     /// or top to bottom; null when it can't be flipped at all (the game's "This cannot be flipped").
     /// The direction reflects: east and west swap left to right, north and south top to bottom; a
@@ -34,9 +45,42 @@ public static class Flipping
         if (info.Directions > 0)
         {
             to = horizontal ? (16 - direction) % 16 : (24 - direction) % 16;
-            if (info.Directions == 2) to = info.Type == "storage-tank" ? (direction == 0 ? 4 : 0) : to % 8;
+            if (CurvedRails.Contains(info.Type))
+            {
+                to = horizontal ? (18 - direction) % 16 : (26 - direction) % 16;
+                if (info.Type.EndsWith("half-diagonal-rail", StringComparison.Ordinal)) to %= 8;
+            }
+            else if (info.Directions == 2) to = info.Type == "storage-tank" ? (direction == 0 ? 4 : 0) : to % 8;
             else if (EndlessRails.Contains(info.Type)) to %= 8;
         }
         return (to, info.Mirrors && !mirror);
+    }
+
+    /// <summary>
+    /// Types the game turns with a blueprint though they look the same every way round: crafting
+    /// machines and the turrets that keep no facing (checked in the game; a chest, a pole, a lab,
+    /// a beacon or the rocket silo stays as it is).
+    /// </summary>
+    private static readonly HashSet<string> TurnUnseen = new(StringComparer.Ordinal)
+    {
+        "furnace", "assembling-machine", "ammo-turret", "electric-turret",
+    };
+
+    /// <summary>
+    /// A building's direction when the blueprint holding it turns a quarter (R and Shift+R on a
+    /// blueprint in hand), as the game turns it (checked in the game, 2.1, 2026-12-19, every placeable
+    /// building built as a one-building blueprint turned each way: all match but the landing pad's
+    /// unloading bay, which the game turns and the designer doesn't): a quarter turn, kept to the
+    /// directions it has (a storage tank, a gate or a steam engine faces two ways, a straight rail is
+    /// the same from either end); unchanged for one without a facing (a chest, a pole), except
+    /// crafting machines and turrets, which the game turns all the same. Unknown buildings (their mod
+    /// removed) turn too.
+    /// </summary>
+    public static int TurnInBlueprint(EntityInfo? info, int direction, bool clockwise)
+    {
+        if (info is { Directions: 0 } && !TurnUnseen.Contains(info.Type)) return direction;
+        int to = (direction + (clockwise ? 4 : 12)) % 16;
+        if (info is { Directions: 2 } || info is not null && EndlessRails.Contains(info.Type)) to %= 8;
+        return to;
     }
 }

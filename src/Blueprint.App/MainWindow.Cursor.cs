@@ -18,7 +18,14 @@ public partial class MainWindow
         {
             var art = _prototypes.CursorBoxes;
             bool mining = _miningTimer?.IsEnabled == true;
-            if (mining || !HandFull)
+            if (_tool != Tool.None && !mining)
+            {
+                // The copy and cut tools: what the box would take (copy-paste-tool's cursor_box_type).
+                if (_selectBox is { } select && art.TryGetValue("copy", out var copy))
+                    for (int i = 0; i < scene.Items.Length && i < _history.Blueprint.Entities.Count; i++)
+                        if (scene.Items[i].Select.IntersectsWith(select)) boxes.Add((scene.Items[i].Select, copy));
+            }
+            else if (mining || !HandFull)
             {
                 int index = scene.ItemAt(world);
                 if (index >= 0 && index < _history.Blueprint.Entities.Count)

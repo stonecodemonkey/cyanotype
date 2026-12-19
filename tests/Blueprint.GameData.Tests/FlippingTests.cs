@@ -39,6 +39,11 @@ public sealed class FlippingTests
     [DataRow("transport-belt", 4, false, false, true, 12, false, DisplayName = "a belt facing east, H: west")]
     [DataRow("pipe-to-ground", 12, false, false, true, 4, false, DisplayName = "a pipe to ground facing west, H: east")]
     [DataRow("straight-rail", 0, false, false, false, 0, false, DisplayName = "a straight rail keeps its axis")]
+    [DataRow("curved-rail-a", 0, false, false, true, 2, false, DisplayName = "a curved rail A, H: named from its other end")]
+    [DataRow("curved-rail-a", 0, false, false, false, 10, false, DisplayName = "a curved rail A, V")]
+    [DataRow("curved-rail-b", 4, false, false, true, 14, false, DisplayName = "a curved rail B facing east, H")]
+    [DataRow("curved-rail-b", 4, false, false, false, 6, false, DisplayName = "a curved rail B facing east, V")]
+    [DataRow("half-diagonal-rail", 0, false, false, false, 2, false, DisplayName = "a half-diagonal rail, V")]
     [DataRow("rail-ramp", 0, false, false, false, 8, false, DisplayName = "a rail ramp, V: south")]
     [DataRow("iron-chest", 0, false, false, false, 0, false, DisplayName = "a chest doesn't change")]
     [DataRow("stone-furnace", 0, true, false, true, 0, true, DisplayName = "a furnace doesn't change, stray mirror and all")]
@@ -62,5 +67,39 @@ public sealed class FlippingTests
         Assert.IsNotNull(p.Find("recycler")!.FlippedSprites, "the recycler has its own mirrored pictures");
         Assert.IsNotNull(p.Find("pumpjack")!.FlippedSprites);
         Assert.IsNull(p.Find("chemical-plant")!.FlippedSprites, "a chemical plant looks the same mirrored");
+    }
+
+    /// <summary>
+    /// R on a blueprint in hand: each building a quarter turn, kept to the directions it has, as the
+    /// game turned each one built as a one-building blueprint (2.1, 2026-12-19).
+    /// </summary>
+    [TestMethod]
+    [DataRow("transport-belt", 12, true, 0, DisplayName = "a belt facing west turns north")]
+    [DataRow("inserter", 0, false, 12, DisplayName = "an inserter turned back faces west")]
+    [DataRow("storage-tank", 4, true, 0, DisplayName = "a storage tank faces two ways")]
+    [DataRow("steam-engine", 4, true, 0, DisplayName = "a steam engine faces two ways")]
+    [DataRow("straight-rail", 4, true, 0, DisplayName = "a straight rail is the same from either end")]
+    [DataRow("straight-rail", 2, true, 6, DisplayName = "a diagonal rail turns a quarter")]
+    [DataRow("iron-chest", 0, true, 0, DisplayName = "a chest has no facing")]
+    [DataRow("stone-furnace", 0, true, 4, DisplayName = "a furnace turns, though it looks the same")]
+    [DataRow("gun-turret", 0, false, 12, DisplayName = "a gun turret turns, though it keeps no facing")]
+    [DataRow("lab", 0, true, 0, DisplayName = "a lab doesn't")]
+    public void TurnsInABlueprint(string name, int direction, bool clockwise, int to)
+    {
+        var info = Load().Find(name) ?? throw new AssertFailedException(name + " isn't in the dump");
+        Assert.AreEqual(to, Flipping.TurnInBlueprint(info, direction, clockwise));
+    }
+
+    [TestMethod]
+    [DataRow("straight-rail", 2)]
+    [DataRow("curved-rail-a", 2)]
+    [DataRow("rail-ramp", 2)]
+    [DataRow("cargo-landing-pad", 2)]
+    [DataRow("rail-signal", 1)]
+    [DataRow("inserter", 1)]
+    public void ABlueprintWithRailsMovesByTwoTiles(string name, int grid)
+    {
+        var info = Load().Find(name) ?? throw new AssertFailedException(name + " isn't in the dump");
+        Assert.AreEqual(grid, info.PasteGrid);
     }
 }

@@ -26,6 +26,8 @@ public sealed record Ghost(IReadOnlyList<GhostPart> Parts, bool Blocked, IReadOn
 /// <summary>
 /// One building in hand. <paramref name="Facing"/>: as <see cref="SceneItem.Facing"/>.
 /// <paramref name="Solid"/>: a building already placed, shown as it would become (drawn whole, without a footprint).
+/// <paramref name="Blocked"/> and <paramref name="Warning"/>: this part alone can't go, or waits (a blueprint in
+/// hand, some of whose buildings are in the way); the ghost's own flags tint every part.
 /// </summary>
 public sealed record GhostPart(double X, double Y, IReadOnlyList<SpriteLayer>? Sprites, IconLayer? Icon, double IconSize, Rect Footprint,
-    int Facing = 0, bool Solid = false);
+    int Facing = 0, bool Solid = false, bool Blocked = false, bool Warning = false);

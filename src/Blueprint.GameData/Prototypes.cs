@@ -55,7 +55,15 @@ public sealed record EntityInfo(string Name, string Type, Box CollisionBox, IRea
     double? MiningTime = null, PoleInfo? Pole = null, Box? SelectionBox = null, bool Electric = false,
     bool Mirrors = false, bool Flips = true, IReadOnlyList<SpriteLayer>[]? FlippedSprites = null,
     IReadOnlyList<SpriteLayer>[]? FlippedCircuitConnector = null,
-    IReadOnlyList<FluidPort>? Ports = null, bool PortsNeedFluidRecipe = false);
+    IReadOnlyList<FluidPort>? Ports = null, bool PortsNeedFluidRecipe = false)
+{
+    /// <summary>
+    /// The grid a blueprint holding it moves by, in tiles: 2 for rails (their pieces sit on a
+    /// grid of two tiles, though the dump names no <c>build_grid_size</c> for them) and the cargo
+    /// landing pad; else 1.
+    /// </summary>
+    public int PasteGrid => BuildGrid > 1 || Type.Contains("rail", StringComparison.Ordinal) && Type != "rail-signal" && Type != "rail-chain-signal" ? 2 : 1;
+}
 
 /// <summary>
 /// One of the game's cursor boxes (<c>utility-sprites.cursor_box</c>): a whole box for buildings of

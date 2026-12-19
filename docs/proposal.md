@@ -24,7 +24,7 @@ A string is decoded with built-in .NET (base64, zlib, JSON) into a model that ho
 
 - **One drawing surface** that paints only what's on screen. Graphics load lazily: there are 2.7 GB of PNGs in the install, and a blueprint uses a few megabytes of them.
 - **Generic renderer:** layers, shift, scale, frame 0, shadows underneath. This covers most buildings straight from the prototype data.
-- **Special renderers,** added one by one, for buildings whose look depends on their neighbours: belts, undergrounds, pipes, walls, inserters, splitters and rails.
+- **Special renderers,** added one by one, for buildings whose look depends on their neighbours: belts, undergrounds, pipes, heat pipes, walls, inserters, splitters and rails.
 - **Fallback:** a building with no renderer yet is drawn as its icon on its footprint, so every blueprint opens from day one.
 - **Zoomed out,** sprites give way to icons and then to coloured footprints.
 
@@ -101,7 +101,7 @@ The format and game-data projects have no UI, so most of the app can be tested w
 | **M0 spike** | Game data loads; a string opens; every entity drawn as icon plus footprint; pan and zoom | A 20,000-entity blueprint pans smoothly; decides WPF vs another canvas |
 | **M1 viewer** | Generic sprite renderer; blueprint books; quality badges | Your own blueprints look right, except connected types |
 | **M2 editor** | Palette, place, rotate, mirror, move, delete, undo; export; belts drawn with their bends, in hand too (brought forward from M3) | Every sample round-trips; an edited blueprint pastes in game |
-| **M3 connections** | Undergrounds, pipes, walls, inserters, splitters | A smelter column and an overgrowth row look as they do in game |
+| **M3 connections** | Pipes and pipes to ground, heat pipes, walls and gates, inserters (belts, undergrounds and splitters were brought forward into M2) | A smelter column and an overgrowth row look as they do in game |
 | **M4 settings** | Recipes, modules, quality, circuit wires, Ratio scripts | A wired Ratio setup made in the app works in game |
 | **M5 rails** | All 2.0 rail types, signals, stops, elevated rails; a rail planner that lays track with curves as the game's does | A rail blueprint looks right and pastes; track laid with the planner, curves included, builds in game as drawn |
 
