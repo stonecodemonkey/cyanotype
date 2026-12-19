@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Blueprint.Format\Blueprint.Format.csproj" />
+    <ProjectReference Include="..\Blueprint.Library\Blueprint.Library.csproj" />
     <ProjectReference Include="..\Blueprint.GameData\Blueprint.GameData.csproj" />
     <ProjectReference Include="..\Blueprint.Render\Blueprint.Render.csproj" />
   </ItemGroup>

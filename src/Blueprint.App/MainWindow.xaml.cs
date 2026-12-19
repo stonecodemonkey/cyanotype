@@ -39,6 +39,11 @@ public partial class MainWindow : Window
 
     private async Task StartAsync()
     {
+        if (_options.Import is { } import)
+        {
+            ImportAndClose(import, _options.LibraryFolder);
+            return;
+        }
         _statusTimer.Start();
         Canvas.Focus();
 
@@ -74,6 +79,44 @@ public partial class MainWindow : Window
         if (_options.Generate is { } count || _options.Bench) Generate(_options.Generate ?? 20000);
         if (_options.Bench) await RunBenchmarkAsync();
         if (_options.Screenshot is { } shot) await SaveScreenshotAsync(shot);
+    }
+
+    /// <summary>Saves every blueprint string in a text file into the library folder, reports what it made, and closes.</summary>
+    private void ImportAndClose(string file, string? library)
+    {
+        var report = new System.Text.StringBuilder();
+        try
+        {
+            if (library is null) throw new ArgumentException("--import needs --library FOLDER.");
+            string[] strings = File.ReadAllText(file).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            int done = 0;
+            foreach (string text in strings)
+            {
+                try
+                {
+                    var holder = BlueprintString.Decode(text) as System.Text.Json.Nodes.JsonObject
+                        ?? throw new FormatException("not a JSON object");
+                    string made = Blueprint.Library.Library.Import(holder, library);
+                    int blueprints = Directory.Exists(made)
+                        ? Directory.GetFiles(made, "*" + Blueprint.Library.Library.BlueprintExtension, SearchOption.AllDirectories).Length
+                        : 1;
+                    report.AppendLine($"{Path.GetFileName(made)}  ({blueprints} file{(blueprints == 1 ? "" : "s")})");
+                    done++;
+                }
+                catch (Exception e) when (e is FormatException or System.Text.Json.JsonException or IOException)
+                {
+                    report.AppendLine($"Skipped a string starting {text[..Math.Min(12, text.Length)]}…: {e.Message}");
+                }
+            }
+            report.Insert(0, $"Imported {done} of {strings.Length} strings into {library}:\n\n");
+        }
+        catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException)
+        {
+            report.Insert(0, "Import failed: " + e.Message + "\n");
+        }
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(file))!, Path.GetFileNameWithoutExtension(file) + "-report.txt"), report.ToString());
+        MessageBox.Show(this, report.ToString(), "Import");
+        Close();
     }
 
     /// <summary>Dev: saves the canvas as a PNG (to check drawing without a person looking), then exits.</summary>

@@ -8,6 +8,8 @@
 /// and a timed pan at several zooms. --exit closes the app once the benchmark is done.
 /// --screenshot saves the canvas as a PNG once icons have loaded, then exits; --zoom sets its zoom
 /// (pixels a tile, centred on the blueprint, or on world tile X,Y with --center) instead of fitting the whole blueprint.
+/// --import FILE --library DIR saves every blueprint string in FILE (separated by spaces or new
+/// lines) into the library folder DIR, books as folders, reports what it made, and exits.
 /// </summary>
 public sealed record StartupOptions
 {
@@ -22,6 +24,8 @@ public sealed record StartupOptions
     public string? Screenshot { get; init; }
     public double? Zoom { get; init; }
     public System.Windows.Point? Center { get; init; }
+    public string? Import { get; init; }
+    public string? LibraryFolder { get; init; }
 
     public static StartupOptions Parse(string[] args)
     {
@@ -38,6 +42,8 @@ public sealed record StartupOptions
                 case "--exit": o = o with { ExitAfterBench = true }; break;
                 case "--maximized": o = o with { Maximized = true }; break;
                 case "--screenshot": o = o with { Screenshot = Next() }; break;
+                case "--import": o = o with { Import = Next() }; break;
+                case "--library": o = o with { LibraryFolder = Next() }; break;
                 case "--center":
                     var xy = Next()?.Split(',');
                     if (xy is [var cx, var cy] && double.TryParse(cx, System.Globalization.CultureInfo.InvariantCulture, out double px)
