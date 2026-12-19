@@ -58,7 +58,7 @@ C:\My\factorio\blueprints\
 | Delete | To the Recycle Bin |
 | Drag | Moves a blueprint or book into another folder, or to another slot in a book (onto a full slot: the two swap, as in the game); Ctrl+drag copies |
 | Show empty slots | Toggles dimmed rows for a book's empty slots, so a blueprint can be dragged into one; off by default |
-| Make selected | The book's selected blueprint (its `active_index`) becomes this one |
+| Set as active blueprint | The book's active blueprint (its `active_index`, the one the game hands you) becomes this one |
 | New book | A new folder with a `book.json`; New folder makes a plain one |
 | View JSON | The selected blueprint as indented JSON, read-only |
 | Set library folder | Picks the root |
@@ -81,7 +81,8 @@ So a few lines of Lua can export the whole library: one `export_record()` per to
 - The tree in `Blueprint.App` (`MainWindow.Library.cs`, `LibraryNode.cs`): the library on the left with a splitter; click to draw (a book draws its selected blueprint); Ctrl+V saves into the selected folder; Ctrl+C copies a blueprint, or a folder as a book; F2, Delete (Recycle Bin), drag to move, Ctrl+drag to copy; New book, New folder, View JSON, Show in Explorer on the right-click menu. Changes from outside show up through a watcher. The folder and the last selection are kept in `%APPDATA%\BlueprintDesigner\settings.json`; the library folder is asked for once.
 - **Icons in the tree:** each item's icons (up to 4) as the game's own images, 16 px, in a fixed-width column so names line up. Read from the first few KB of each file (icons come first in the JSON) and a book's book.json; a book with no icons of its own shows its selected item's, as the game does. Signals map to icons through `Prototypes.SignalIcon` (items, fluids, virtual signals, entities, recipes, planets, asteroid chunks, qualities).
 - **Empty slots:** "Show empty slots" on the right-click menu (kept in the settings, off by default) adds a dimmed row for each gap in a book and one after its last slot. Dropping onto an empty slot puts the item there; onto a blueprint in a book, the two swap, within a book or between books (what was in the slot goes where the dragged one came from); onto a folder or book, inside it. Ctrl+drag onto an empty slot copies into it; onto a full one, into the first free slot (nothing moves out for a copy). Pasting with an empty slot selected saves into that slot. `LibraryOperations.MoveToSlot`, `CopyToSlot`, `SlotOf`; 6 more tests (21 in the library).
-- Still to do: Make selected, and auto-save once there are edits to save (M2 editing).
+- **Set as active blueprint** (the plan's "Make selected"): on the right-click menu for an item in a book; it sets the book's `active_index` to the item's slot (`LibraryOperations.SetActive`), the blueprint the game hands you when you pick the book up. Each book's active item is in bold in the tree, a book shows it on the canvas, and a book without icons of its own takes its icons. The root and plain folders keep name order (decided: the game's API gives the "My blueprints" shelf as a plain list, without positions, so there is nothing to match).
+- Still to do: auto-save once there are edits to save (M2 editing).
 - `Blueprint.App --import FILE --library DIR` stays as a dev tool.
 
 

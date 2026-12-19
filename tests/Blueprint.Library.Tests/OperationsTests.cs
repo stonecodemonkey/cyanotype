@@ -55,6 +55,21 @@ public sealed class OperationsTests
     }
 
     [TestMethod]
+    public void SetActiveSetsTheBooksActiveIndex()
+    {
+        string book = LibraryOperations.NewBook(_root, "Book");
+        string a = LibraryOperations.Save(Blueprint("A"), book);
+        string b = LibraryOperations.Save(Blueprint("B"), book);
+        LibraryOperations.MoveToSlot(b, book, 4);
+        Assert.AreEqual(a, LibraryOperations.ActiveItem(book));
+        Assert.IsTrue(LibraryOperations.SetActive(b));
+        Assert.AreEqual(b, LibraryOperations.ActiveItem(book));
+        Assert.AreEqual(4, ((JsonObject)Library.Read(book)["blueprint_book"]!)["active_index"]!.GetValue<int>());
+        // Outside a book there's nothing to set.
+        Assert.IsFalse(LibraryOperations.SetActive(LibraryOperations.Save(Blueprint("Loose"), _root)));
+    }
+
+    [TestMethod]
     public void MovingWithinABookToAnEmptySlotLeavesAGap()
     {
         string book = LibraryOperations.NewBook(_root, "Book");

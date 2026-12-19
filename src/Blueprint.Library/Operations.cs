@@ -165,6 +165,22 @@ public static class LibraryOperations
         return hit.Name is null ? null : Path.Combine(book, hit.Name);
     }
 
+    /// <summary>
+    /// Makes a blueprint, planner or book its book's active blueprint (the book's active_index:
+    /// what the game hands you when you pick the book up). False when its folder isn't a book.
+    /// </summary>
+    public static bool SetActive(string path)
+    {
+        string book = Path.GetDirectoryName(path)!;
+        if (!IsBook(book) || SlotOf(path) is not { } slot) return false;
+        var file = ReadBookFile(book);
+        if (file["book"] is not JsonObject fields) file["book"] = fields = new JsonObject();
+        if (fields["active_index"] is JsonValue v && v.TryGetValue(out int now) && now == slot) return true;
+        fields["active_index"] = slot;
+        WriteBookFile(book, file);
+        return true;
+    }
+
     /// <summary>Saves a decoded string into a folder (into the first free slot when it is a book). Returns the path made.</summary>
     public static string Save(JsonObject holder, string folder)
     {

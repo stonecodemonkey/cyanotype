@@ -64,8 +64,29 @@ public partial class MainWindow
         await RefreshLibraryAsync();
     }
 
-    /// <summary>The menu's tick follows the setting.</summary>
-    private void LibraryMenu_Opened(object sender, RoutedEventArgs e) => ShowEmptySlotsItem.IsChecked = _settings.ShowEmptySlots;
+    /// <summary>The menu follows the selection and the settings.</summary>
+    private void LibraryMenu_Opened(object sender, RoutedEventArgs e)
+    {
+        ShowEmptySlotsItem.IsChecked = _settings.ShowEmptySlots;
+        SetActiveItem.IsEnabled = SelectedNode is { Slot: not null, IsActive: false };
+    }
+
+    /// <summary>The selected item becomes its book's active blueprint (what the game hands you when you pick the book up).</summary>
+    private async void SetActive_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedNode is not { Slot: not null } node) return;
+        try
+        {
+            if (!LibraryOperations.SetActive(node.Path)) return;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Message($"Couldn't change the book: {ex.Message}");
+            return;
+        }
+        await RefreshLibraryAsync(node.Path);
+        Message($"{node.Name} is now the active blueprint of {Path.GetFileName(Path.GetDirectoryName(node.Path))}");
+    }
 
     private string? AskForLibraryFolder()
     {

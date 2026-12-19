@@ -81,6 +81,9 @@
                                 <TextBlock x:Name="RowName" Text="{Binding Name}" VerticalAlignment="Center" Margin="4,0,0,0" />
                             </StackPanel>
                             <HierarchicalDataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                    <Setter TargetName="RowName" Property="FontWeight" Value="Bold" />
+                                </DataTrigger>
                                 <DataTrigger Binding="{Binding IsEmptySlot}" Value="True">
                                     <Setter TargetName="Row" Property="Opacity" Value="0.45" />
                                     <Setter TargetName="RowName" Property="FontStyle" Value="Italic" />
@@ -93,6 +96,8 @@
                             <MenuItem Header="Copy string" InputGestureText="Ctrl+C" Command="ApplicationCommands.Copy" />
                             <MenuItem Header="Paste here" InputGestureText="Ctrl+V" Command="ApplicationCommands.Paste" />
                             <Separator />
+                            <MenuItem x:Name="SetActiveItem" Header="Set as active blueprint" Click="SetActive_Click"
+                                      ToolTip="The book shows this one, and the game hands it to you when you pick the book up" />
                             <MenuItem Header="Rename" InputGestureText="F2" Click="Rename_Click" />
                             <MenuItem Header="Delete" InputGestureText="Del" Click="Delete_Click" />
                             <Separator />

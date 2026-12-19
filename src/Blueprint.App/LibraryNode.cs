@@ -68,6 +68,9 @@ public sealed class LibraryNode : INotifyPropertyChanged
     public string? Book { get; }
 
     public bool IsEmptySlot => Book is not null;
+
+    /// <summary>Whether it is its book's active blueprint (what the book shows, and what the game hands you).</summary>
+    public bool IsActive { get; private set; }
     public LibraryNode? Parent { get; }
     public bool IsDirectory { get; }
     public ObservableCollection<LibraryNode> Children { get; } = [];
@@ -89,7 +92,7 @@ public sealed class LibraryNode : INotifyPropertyChanged
     public string ToolTip => IsEmptySlot ? $"Slot {Slot + 1}: drag or paste a blueprint here" : Kind switch
     {
         ItemKind.Unreadable => "Not a blueprint string: " + Path,
-        _ => Path,
+        _ => IsActive ? Path + "\nActive blueprint of its book" : Path,
     };
 
     public bool IsExpanded
@@ -140,6 +143,7 @@ public sealed class LibraryNode : INotifyPropertyChanged
         {
             return result;
         }
+        string? active = book ? LibraryOperations.ActiveItem(folder) : null;
         int next = 0;
         foreach (var (slot, path) in children)
         {
@@ -148,7 +152,10 @@ public sealed class LibraryNode : INotifyPropertyChanged
                 for (; next < s; next++) result.Add(new LibraryNode(folder, next, parent));
                 next = s + 1;
             }
-            var node = new LibraryNode(path, LibraryOperations.KindOf(path), parent, slot);
+            var node = new LibraryNode(path, LibraryOperations.KindOf(path), parent, slot)
+            {
+                IsActive = string.Equals(path, active, StringComparison.OrdinalIgnoreCase),
+            };
             if (node.IsDirectory)
                 foreach (var child in Load(path, emptySlots, node)) node.Children.Add(child);
             result.Add(node);
