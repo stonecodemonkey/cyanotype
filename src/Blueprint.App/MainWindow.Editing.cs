@@ -222,7 +222,14 @@ public partial class MainWindow
         return new Rect(entity.X + box.Left, entity.Y + box.Top, box.Width, box.Height);
     }
 
+    /// <summary>The hand at the cursor, and the cursor boxes that go with it.</summary>
     private void UpdateGhost()
+    {
+        UpdateHandGhost();
+        UpdateCursorBoxes();
+    }
+
+    private void UpdateHandGhost()
     {
         if (_handTile is not null)
         {
@@ -243,6 +250,12 @@ public partial class MainWindow
                 // Foundation that force build would lay shows as the game shows it: red boxes on those cells, nothing more.
                 Warning = check.Verdict == Verdict.NotBuildableYet && check.Missing is null,
                 Marks = check.Marks?.Select(b => new Rect(b.Left, b.Top, b.Width, b.Height)).ToList(),
+                // A pole: the area it powers, and the wires it would take where it can go (none out of reach).
+                Supply = info.Pole is { SupplyArea: > 0 } pole
+                    ? new Rect(entity.X - pole.SupplyArea, entity.Y - pole.SupplyArea, 2 * pole.SupplyArea, 2 * pole.SupplyArea)
+                    : null,
+                Wires = info.Pole is not null && check.Verdict != Verdict.Refused ? GhostWires(entity) : null,
+                PlacedSupply = info.Pole is not null ? PlacedSupply() : null,
             };
     }
 
@@ -261,11 +274,20 @@ public partial class MainWindow
         }
         if (HandAt(world) is not { } entity) return;
         var info = _prototypes!.Find(entity.Name)!;
+        if (!first && info.Pole is { } pole)
+        {
+            DragPole(world, info, pole);
+            return;
+        }
+        if (first && StartDragOnPole(world, entity)) return;
         if (first)
         {
+            _dragPreviousPole = null;
+            _dragCarriesCircuit = false;
             _dragFrom = new Point(entity.X, entity.Y);
             _dragAxis = 0;
             _dragReach = 0;
+            if (info.Pole is { } held) StartPoleDrag(world, new Point(entity.X, entity.Y), held.Reach);
             var check = CheckPlacement(info, entity);
             if (check.Verdict == Verdict.Refused || check.Missing is not null && !ForceBuild)
             {
@@ -307,7 +329,10 @@ public partial class MainWindow
     /// <summary>Shift held: the game's force build, which lays foundation where a building needs it.</summary>
     private static bool ForceBuild => (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
 
-    /// <summary>Adds a building; with foundation missing under it (force build), the foundation too, as one step.</summary>
+    /// <summary>
+    /// Adds a building; with foundation missing under it (force build), the foundation too; a pole
+    /// with the copper wires it takes, as the game wires it. One step of undo.
+    /// </summary>
     private void Build(BlueprintEntity entity, PlacementCheck check)
     {
         if (check.Missing is { Count: > 0 } needed && FoundationTile is not null && ClosesHole(needed))
@@ -316,10 +341,21 @@ public partial class MainWindow
             return;
         }
         var add = new AddEntities(_history!.Blueprint, new Fragment([entity.Json], []));
+        var edits = new List<IEdit> { add };
+        string description = add.Description;
         if (check.Missing is { Count: > 0 } cells && FoundationTile is { } tile)
-            _history.Apply(new CombinedEdit($"Placed {entity.Name} with {cells.Count} foundation",
-                add, new SetTiles(cells.Select(c => new BlueprintTile(tile, c.X, c.Y)))));
-        else _history.Apply(add);
+        {
+            edits.Add(new SetTiles(cells.Select(c => new BlueprintTile(tile, c.X, c.Y))));
+            description += $" with {cells.Count} foundation";
+        }
+        int number = new BlueprintEntity(add.Added[0]).EntityNumber;
+        if (WiresForPlaced(entity, number) is { } wires)
+        {
+            edits.Add(wires);
+            description += ", with its wires";
+        }
+        if (PoleOf(entity) is not null) _dragPreviousPole = number;
+        _history.Apply(edits.Count == 1 ? add : new CombinedEdit(description, [.. edits]));
     }
 
     private Point _dragFrom;    // where the drag's first building stands
@@ -441,7 +477,19 @@ public partial class MainWindow
         }
         if (_history is null || _mouseWorld is not { } world || Canvas.Scene is not { } scene) return;
         int index = scene.ItemAt(world);
-        if (index < 0 || index >= _history.Blueprint.Entities.Count) return;
+        if (index < 0 || index >= _history.Blueprint.Entities.Count)
+        {
+            // Over a tile (foundation, concrete, ...): its brush, as the game's pipette takes the tile.
+            var cell = ((int)Math.Floor(world.X), (int)Math.Floor(world.Y));
+            if (_tileNames.TryGetValue(cell, out var tileName))
+            {
+                var placement = _prototypes?.Palette.SelectMany(g => g.Rows).SelectMany(r => r)
+                    .FirstOrDefault(item => item.Tile?.Tile == tileName)?.Tile;
+                if (placement is not null) TakeTile(placement);
+                else Message($"{tileName} can't be laid from the palette.");
+            }
+            return;
+        }
         var entity = _history.Blueprint.Entities[index];
         if (_prototypes?.Find(entity.Name) is not { Placeable: true })
         {

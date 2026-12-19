@@ -26,6 +26,9 @@ public struct SceneItem
 
     /// <summary>For a building that turns but is drawn as its icon: its direction (0 to 15) plus one, for an arrow; else 0.</summary>
     public int Facing;
+
+    /// <summary>The selection box, in world tiles: what the cursor picks it by (bigger than a small pole's collision box).</summary>
+    public Rect Select;
 }
 
 /// <summary>A layer of merged squares in one colour (a blueprint's tiles).</summary>
@@ -339,6 +342,8 @@ public sealed class Scene
         var sprites = platform && info?.PlatformSprites is { } onPlatform ? onPlatform : info?.Sprites;
         Box box = info?.CollisionBox ?? new Box(-0.5, -0.5, 0.5, 0.5);
         if (e.IsTurned) box = new Box(box.Top, box.Left, box.Bottom, box.Right); // swap width and height
+        Box select = info?.SelectionBox ?? box;
+        if (info?.SelectionBox is not null && e.IsTurned) select = new Box(select.Top, select.Left, select.Bottom, select.Right);
 
         // The icon fills most of the entity's footprint in whole tiles (a pipe's box is under a tile).
         double tilesW = Footprint(box.Width), tilesH = Footprint(box.Height);
@@ -365,11 +370,13 @@ public sealed class Scene
                 : null,
             QualityIcon = prototypes?.QualityIcon(e.Quality),
             Unknown = info is null,
+            Select = new Rect(e.X + select.Left, e.Y + select.Top, select.Width, select.Height),
         };
         if (info is not null && ConveyorSprites(e, info, conveyors ?? ((_, _) => null)) is { } pieces) item.Sprites = pieces;
         if (item.Sprites is null && info?.Directions > 0) item.Facing = e.Direction + 1;
         var bounds = new Rect(item.X, item.Y, item.W, item.H);
         bounds.Union(new Rect(item.IconX, item.IconY, iconSize, iconSize));
+        bounds.Union(item.Select);
         if (item.Sprites is not null)
             foreach (var layer in item.Sprites) bounds.Union(SpriteRect(e.X, e.Y, layer));
         item.Bounds = bounds;
@@ -389,12 +396,21 @@ public sealed class Scene
     }
 
     /// <summary>How far a wire sags at its middle, as a share of its length.</summary>
-    private const double WireSag = 0.02;
+    internal const double WireSag = 0.02;
 
     /// <summary>
     /// The blueprint's wires, from connector to connector (the entity's centre when the dump gives
     /// no point), sagging a little as the game's do; shadows run straight between the shadow points.
     /// </summary>
+    /// <summary>Where a wire on this connector attaches (5 copper, 1 red, 2 green), else the building's centre; in world tiles.</summary>
+    public static Point WirePointOf(Format.BlueprintEntity e, int connector, Prototypes? prototypes)
+    {
+        var info = prototypes?.Find(e.Name);
+        if (info?.WirePoints?[SpriteReader.Direction4(e.Direction)] is { } points && points.TryGetValue(connector, out var p))
+            return new Point(p.X + e.X, p.Y + e.Y);
+        return new Point(e.X, e.Y);
+    }
+
     private static IReadOnlyList<WireShape> BuildWires(Format.Blueprint blueprint, SceneItem[] items, Prototypes? prototypes)
     {
         var wires = blueprint.Wires;
@@ -581,12 +597,13 @@ public sealed class Scene
         double bestArea = double.MaxValue;
         foreach (int i in near)
         {
-            ref readonly var it = ref Items[i];
-            if (world.X < it.X || world.X > it.X + it.W || world.Y < it.Y || world.Y > it.Y + it.H) continue;
-            if (it.W * it.H < bestArea)
+            // By the selection box, as the game picks what is under the cursor; the smallest wins.
+            var s = Items[i].Select;
+            if (world.X < s.X || world.X > s.Right || world.Y < s.Y || world.Y > s.Bottom) continue;
+            if (s.Width * s.Height < bestArea)
             {
                 best = i;
-                bestArea = it.W * it.H;
+                bestArea = s.Width * s.Height;
             }
         }
         return best;

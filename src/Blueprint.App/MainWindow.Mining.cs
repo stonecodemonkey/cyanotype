@@ -49,6 +49,7 @@ public partial class MainWindow
         _lastMined = null;
         _miningTimer.Start();
         MineTick();
+        UpdateCursorBoxes();
     }
 
     private void StopMining()
@@ -56,6 +57,7 @@ public partial class MainWindow
         _miningTimer?.Stop();
         _miningTarget = null;
         Canvas.Mining = null;
+        UpdateCursorBoxes();
     }
 
     /// <summary>Each tick while held: the building under the cursor, how far along it is, and away with it when done.</summary>
@@ -76,7 +78,7 @@ public partial class MainWindow
         }
         var entity = _history.Blueprint.Entities[index];
         ref readonly var item = ref scene.Items[index];
-        var footprint = new Rect(item.X, item.Y, item.W, item.H);
+        var footprint = item.Select;
         if (!ReferenceEquals(entity.Json, _miningTarget))
         {
             // A new building under the cursor starts from nothing, as in the game.
@@ -104,6 +106,8 @@ public partial class MainWindow
         _miningTarget = null;
         _lastMined = entity.Name;
         Canvas.Mining = null;
-        _history.Apply(new RemoveEntities([entity]));
+        var remove = new RemoveEntities([entity]);
+        // A pole's neighbours are wired to each other as it goes, as in the game (worked out before it goes).
+        _history.Apply(RewireForRemoved(entity) is { } rewire ? new CombinedEdit(remove.Description, remove, rewire) : remove);
     }
 }

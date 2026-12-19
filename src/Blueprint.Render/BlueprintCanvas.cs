@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
+using Blueprint.GameData;
 
 namespace Blueprint.Render;
 
@@ -147,6 +148,23 @@ public sealed class BlueprintCanvas : FrameworkElement
     }
 
     private (Rect Footprint, double Progress)? _mining;
+
+    /// <summary>
+    /// The game's cursor boxes to draw, in world tiles: yellow round what is under the cursor, red
+    /// where it can't be acted on, blue round what a pole in hand would power, ...
+    /// </summary>
+    public IReadOnlyList<(Rect Box, CursorBox Art)> CursorBoxes
+    {
+        get => _cursorBoxes;
+        set
+        {
+            if (_cursorBoxes.Count == 0 && value.Count == 0) return;
+            _cursorBoxes = value;
+            InvalidateVisual();
+        }
+    }
+
+    private IReadOnlyList<(Rect Box, CursorBox Art)> _cursorBoxes = [];
 
     /// <summary>
     /// The right button went down over the canvas (true) or came up (false): held, it mines
@@ -373,6 +391,7 @@ public sealed class BlueprintCanvas : FrameworkElement
             }
         }
 
+        DrawCursorBoxes(dc);
         DrawMining(dc);
 
         dc.Pop();
@@ -385,16 +404,53 @@ public sealed class BlueprintCanvas : FrameworkElement
     private static readonly Brush MiningBarBack = Frozen(new SolidColorBrush(Color.FromArgb(200, 20, 20, 20)));
     private static readonly Brush MiningBarFill = Frozen(new SolidColorBrush(Color.FromArgb(240, 255, 190, 50)));
 
-    /// <summary>The building being mined, outlined, with its progress as a bar just under it. Drawn in world tiles.</summary>
+    /// <summary>
+    /// Each cursor box as the game draws it: a box of a tile or less whole, centred on it; a bigger
+    /// one as four corners (the top-left one, sized by the box's shorter side, turned for the rest).
+    /// Without the game's sprites, a plain outline. Drawn in world tiles.
+    /// </summary>
+    private void DrawCursorBoxes(DrawingContext dc)
+    {
+        foreach (var (box, art) in _cursorBoxes)
+        {
+            if (art.Whole is { } whole && box.Width <= art.WholeWidth + 1e-6 && box.Height <= art.WholeHeight + 1e-6
+                && _sprites?.Get(whole) is { } image)
+            {
+                dc.DrawImage(image, Scene.SpriteRect(box.X + box.Width / 2, box.Y + box.Height / 2, whole));
+                continue;
+            }
+            if (art.Corners.Count == 0) continue;
+            double side = Math.Min(box.Width, box.Height);
+            var corner = art.Corners.FirstOrDefault(c => c.MaxSide >= side - 1e-6).Corner ?? art.Corners[^1].Corner;
+            if (_sprites?.Get(corner) is not { } piece)
+            {
+                var pen = MiningPen.Clone();
+                pen.Thickness = 2 / Scale;
+                pen.Freeze();
+                dc.DrawRectangle(null, pen, box);
+                continue;
+            }
+            var local = Scene.SpriteRect(0, 0, corner);
+            foreach (var (sx, sy) in Corners)
+            {
+                var m = Matrix.Identity;
+                m.Scale(sx, sy);
+                m.Translate(sx > 0 ? box.Left : box.Right, sy > 0 ? box.Top : box.Bottom);
+                dc.PushTransform(new MatrixTransform(m));
+                dc.DrawImage(piece, local);
+                dc.Pop();
+            }
+        }
+    }
+
+    private static readonly (int X, int Y)[] Corners = [(1, 1), (-1, 1), (1, -1), (-1, -1)];
+
+    /// <summary>The building being mined: its progress as a bar just under it (the cursor box marks the building). Drawn in world tiles.</summary>
     private void DrawMining(DrawingContext dc)
     {
         if (_mining is not { } mining) return;
         var box = mining.Footprint;
         double pixel = 1 / Scale;
-        var pen = MiningPen.Clone();
-        pen.Thickness = 2 * pixel;
-        pen.Freeze();
-        dc.DrawRectangle(null, pen, box);
         double height = Math.Max(0.16, 5 * pixel), width = Math.Max(box.Width, 24 * pixel);
         var bar = new Rect(box.X + (box.Width - width) / 2, box.Bottom + Math.Max(0.08, 3 * pixel), width, height);
         dc.DrawRectangle(MiningBarBack, null, bar);
@@ -407,6 +463,15 @@ public sealed class BlueprintCanvas : FrameworkElement
     private static readonly Brush MarkBrush = Frozen(new SolidColorBrush(Color.FromArgb(150, 230, 40, 40)));
     private static readonly Pen MarkPen = Frozen(new Pen(Frozen(new SolidColorBrush(Color.FromArgb(230, 255, 70, 70))), 0.06));
     private static readonly Brush WarningBrush = Frozen(new SolidColorBrush(Color.FromArgb(100, 240, 170, 20)));
+    private static readonly Brush SupplyBrush = Frozen(new SolidColorBrush(Color.FromArgb(40, 70, 160, 255)));
+    private static readonly Pen SupplyPen = Frozen(new Pen(Frozen(new SolidColorBrush(Color.FromArgb(110, 90, 180, 255))), 0.04));
+    private static readonly Pen[] GhostWirePens =
+    [
+        Frozen(new Pen(Frozen(new SolidColorBrush(Color.FromArgb(170, 0xD8, 0x84, 0x48))), WireThickness * 1.5)),
+        Frozen(new Pen(Frozen(new SolidColorBrush(Color.FromArgb(170, 0xD0, 0x30, 0x2C))), WireThickness * 1.5)),
+        Frozen(new Pen(Frozen(new SolidColorBrush(Color.FromArgb(170, 0x3C, 0xB0, 0x40))), WireThickness * 1.5)),
+    ];
+    private static readonly Brush PlacedSupplyBrush = Frozen(new SolidColorBrush(Color.FromArgb(22, 70, 160, 255)));
     private static readonly Brush GhostFootprintBrush = Frozen(new SolidColorBrush(Color.FromArgb(40, 120, 200, 255)));
 
     /// <summary>
@@ -416,6 +481,15 @@ public sealed class BlueprintCanvas : FrameworkElement
     private void DrawGhost(DrawingContext dc, bool sprites, double devicePixelsPerTile)
     {
         if (_ghost is not { } ghost) return;
+        if (ghost.PlacedSupply is { Count: > 0 } areas)
+        {
+            // One shape, so where areas overlap the tint stays even.
+            var union = new GeometryGroup { FillRule = FillRule.Nonzero };
+            foreach (var area in areas) union.Children.Add(new RectangleGeometry(area));
+            union.Freeze();
+            dc.DrawGeometry(PlacedSupplyBrush, null, union);
+        }
+        if (ghost.Supply is { } supply) dc.DrawRectangle(SupplyBrush, SupplyPen, supply);
         if (ghost.Tiles is { Count: > 0 } tiles)
         {
             var fill = new SolidColorBrush(Color.FromArgb(150, ghost.TileColor.R, ghost.TileColor.G, ghost.TileColor.B));
@@ -447,6 +521,20 @@ public sealed class BlueprintCanvas : FrameworkElement
             }
         }
         dc.Pop();
+        // The wires a pole in hand would take, see-through, sagging as placed ones do.
+        foreach (var (from, to, color) in ghost.Wires ?? [])
+        {
+            double length = (to - from).Length;
+            var mid = new Point((from.X + to.X) / 2, (from.Y + to.Y) / 2 + 2 * Scene.WireSag * length);
+            var g = new StreamGeometry();
+            using (var ctx = g.Open())
+            {
+                ctx.BeginFigure(from, isFilled: false, isClosed: false);
+                ctx.QuadraticBezierTo(mid, to, isStroked: true, isSmoothJoin: false);
+            }
+            g.Freeze();
+            dc.DrawGeometry(null, GhostWirePens[(int)color], g);
+        }
         foreach (var part in ghost.Parts)
             if (!part.Solid) dc.DrawRectangle(ghost.Blocked ? BlockedBrush : ghost.Warning ? WarningBrush : GhostFootprintBrush, null, part.Footprint);
         // The game's red marks: a small box on each cell missing foundation, or a whole area.

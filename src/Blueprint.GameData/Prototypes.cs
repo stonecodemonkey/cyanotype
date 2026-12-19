@@ -36,6 +36,9 @@ public sealed record TileVariants(string File, int Count, int Size, double Scale
 /// <param name="Underground">An underground belt's pictures and reach; else null.</param>
 /// <param name="Splitter">A splitter's (or lane splitter's) pictures; else null.</param>
 /// <param name="Rules">Its collision mask, surface conditions and tile rules; null where the dump has none of them.</param>
+/// <param name="Pole">An electric pole's reach and how it wires itself; else null.</param>
+/// <param name="SelectionBox">The box the cursor picks it by (bigger than a small pole's collision box); null when the dump has none.</param>
+/// <param name="Electric">It runs on (or makes) electricity, so a pole in reach connects it: its <c>energy_source</c> is electric.</param>
 /// <param name="MiningTime">Its <c>minable.mining_time</c>, in seconds at mining speed 1; null when it can't be mined (the hub).</param>
 public sealed record EntityInfo(string Name, string Type, Box CollisionBox, IReadOnlyList<IconLayer> Icon, bool Placeable,
     IReadOnlyList<SpriteLayer>[]? Sprites = null, IReadOnlyList<SpriteLayer>[]? PlatformSprites = null,
@@ -43,7 +46,15 @@ public sealed record EntityInfo(string Name, string Type, Box CollisionBox, IRea
     IReadOnlyDictionary<int, WirePoint>[]? WirePoints = null, IReadOnlyList<SpriteLayer>[]? CircuitConnector = null,
     int Directions = 4, int BuildGrid = 1, PlacedTurn PlacedTurn = PlacedTurn.Full, BeltArt? Belt = null,
     UndergroundArt? Underground = null, SplitterArt? Splitter = null, PlacementRules? Rules = null,
-    double? MiningTime = null);
+    double? MiningTime = null, PoleInfo? Pole = null, Box? SelectionBox = null, bool Electric = false);
+
+/// <summary>
+/// One of the game's cursor boxes (<c>utility-sprites.cursor_box</c>): a whole box for buildings of
+/// one tile or less, else a top-left corner, sized by the box's shorter side, drawn at each corner turned.
+/// </summary>
+/// <param name="Whole">The whole box, for a box no bigger than <paramref name="WholeWidth"/> by <paramref name="WholeHeight"/>.</param>
+/// <param name="Corners">Top-left corners by the longest shorter side each is for, smallest first.</param>
+public sealed record CursorBox(SpriteLayer? Whole, double WholeWidth, double WholeHeight, IReadOnlyList<(double MaxSide, SpriteLayer Corner)> Corners);
 
 /// <summary>What R does to a building already placed, as the game's own rotate does.</summary>
 public enum PlacedTurn
@@ -129,6 +140,48 @@ public sealed class Prototypes
         p.TryGetProperty("minable", out var m) && m.ValueKind == JsonValueKind.Object
             ? m.TryGetProperty("mining_time", out var t) && t.ValueKind == JsonValueKind.Number ? Math.Max(0, t.GetDouble()) : 0
             : null;
+
+    /// <summary>The game's cursor boxes by kind ("regular", "not_allowed", "electricity", "pair", ...).</summary>
+    public IReadOnlyDictionary<string, CursorBox> CursorBoxes { get; private set; } = new Dictionary<string, CursorBox>();
+
+    private static Dictionary<string, CursorBox> ReadCursorBoxes(JsonElement raw)
+    {
+        var result = new Dictionary<string, CursorBox>(StringComparer.Ordinal);
+        if (!raw.TryGetProperty("utility-sprites", out var utility) || utility.ValueKind != JsonValueKind.Object) return result;
+        foreach (var u in utility.EnumerateObject())
+        {
+            if (!u.Value.TryGetProperty("cursor_box", out var boxes) || boxes.ValueKind != JsonValueKind.Object) continue;
+            foreach (var kind in boxes.EnumerateObject())
+            {
+                if (kind.Value.ValueKind != JsonValueKind.Array) continue;
+                SpriteLayer? whole = null;
+                double w = 0, h = 0;
+                var corners = new List<(double, SpriteLayer)>();
+                foreach (var entry in kind.Value.EnumerateArray())
+                {
+                    if (!entry.TryGetProperty("sprite", out var s) || SpriteReader.ReadLayer(s, 0) is not { } layer) continue;
+                    if (entry.TryGetProperty("is_whole_box", out var iw) && iw.ValueKind == JsonValueKind.True)
+                    {
+                        whole = layer;
+                        w = entry.TryGetProperty("side_length", out var sl) && sl.ValueKind == JsonValueKind.Number ? sl.GetDouble() : 1;
+                        h = entry.TryGetProperty("side_height", out var sh) && sh.ValueKind == JsonValueKind.Number ? sh.GetDouble() : w;
+                    }
+                    else if (entry.TryGetProperty("max_side_length", out var m) && m.ValueKind == JsonValueKind.Number)
+                        corners.Add((m.GetDouble(), layer));
+                }
+                corners.Sort((a, b) => a.Item1.CompareTo(b.Item1));
+                if (whole is not null || corners.Count > 0) result.TryAdd(kind.Name, new CursorBox(whole, w, h, corners));
+            }
+            break;
+        }
+        return result;
+    }
+
+    private static PoleInfo PoleOf(JsonElement p) => new(
+        p.TryGetProperty("maximum_wire_distance", out var r) && r.ValueKind == JsonValueKind.Number ? r.GetDouble() : 0,
+        p.TryGetProperty("auto_connect_up_to_n_wires", out var n) && n.ValueKind == JsonValueKind.Number ? n.GetInt32() : 5,
+        !(p.TryGetProperty("rewire_neighbours_when_destroying", out var w) && w.ValueKind == JsonValueKind.False),
+        p.TryGetProperty("supply_area_distance", out var s) && s.ValueKind == JsonValueKind.Number ? s.GetDouble() : 0);
 
     private static double ReadMiningSpeed(JsonElement raw)
     {
@@ -252,7 +305,11 @@ public sealed class Prototypes
                     placeable && type.Name == "underground-belt" ? UndergroundArt.Read(p) : null,
                     placeable && type.Name is "splitter" or "lane-splitter" ? SplitterArt.Read(p) : null,
                     placeable ? ReadRules(type.Name, p, collisionLayers, defaultMasks) : null,
-                    MiningTimeOf(p)));
+                    MiningTimeOf(p),
+                    type.Name == "electric-pole" ? PoleOf(p) : null,
+                    p.TryGetProperty("selection_box", out var sb) && TryReadBox(sb, out Box selection) ? selection : null,
+                    p.TryGetProperty("energy_source", out var es) && es.ValueKind == JsonValueKind.Object
+                        && es.TryGetProperty("type", out var est) && est.ValueKind == JsonValueKind.String && est.GetString() == "electric"));
             }
         }
         var tileColors = new Dictionary<string, (byte, byte, byte)>(StringComparer.Ordinal);
@@ -279,6 +336,7 @@ public sealed class Prototypes
         result.Surfaces = ReadSurfaces(raw);
         result.Starter = ReadStarter(raw, entities);
         result.MiningSpeed = ReadMiningSpeed(raw);
+        result.CursorBoxes = ReadCursorBoxes(raw);
         if (tiles.ValueKind == JsonValueKind.Object)
             foreach (var tile in tiles.EnumerateObject())
                 if (ReadTileArt(tile.Value) is { } art) result._tileArt[tile.Name] = art;

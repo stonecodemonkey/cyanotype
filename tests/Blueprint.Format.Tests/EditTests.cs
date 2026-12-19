@@ -45,6 +45,19 @@ public sealed class EditTests
     }
 
     [TestMethod]
+    public void AddingWiresAppendsThemAndUndoTakesThemAway()
+    {
+        var bp = Load("egg-burner.txt");
+        int a = bp.Entities[0].EntityNumber, b = bp.Entities[1].EntityNumber, before = bp.Wires.Count;
+        var edit = new AddWires([new BlueprintWire(a, 5, b, 5)]);
+        edit.Do(bp);
+        Assert.HasCount(before + 1, bp.Wires);
+        Assert.AreEqual(new BlueprintWire(a, 5, b, 5), bp.Wires[^1]);
+        edit.Undo(bp);
+        AssertUndoRedo(bp, () => new AddWires([new BlueprintWire(a, 5, b, 5), new BlueprintWire(b, 5, a, 5)]));
+    }
+
+    [TestMethod]
     public void AddingGivesFreshNumbersAndKeepsTheWiresAmongThem()
     {
         var bp = Load("egg-burner.txt");

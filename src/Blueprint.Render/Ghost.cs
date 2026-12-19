@@ -14,8 +14,14 @@ namespace Blueprint.Render;
 /// boxes), or a footprint and the area a rule wants kept clear.
 /// </remarks>
 /// <remarks><paramref name="Tiles"/>: a tile brush's cells, drawn in <paramref name="TileColor"/>.</remarks>
+/// <remarks>
+/// A pole in hand: <paramref name="Wires"/>, the wires it would take (from its wire point to each pole's), copper,
+/// red or green; <paramref name="Supply"/>, the area it would power, drawn light blue; <paramref name="PlacedSupply"/>,
+/// the areas the poles already placed power, fainter.
+/// </remarks>
 public sealed record Ghost(IReadOnlyList<GhostPart> Parts, bool Blocked, IReadOnlySet<int>? Replaced = null, bool Warning = false,
-    IReadOnlyList<Rect>? Marks = null, IReadOnlyList<Rect>? Tiles = null, System.Windows.Media.Color TileColor = default);
+    IReadOnlyList<Rect>? Marks = null, IReadOnlyList<Rect>? Tiles = null, System.Windows.Media.Color TileColor = default,
+    IReadOnlyList<(Point From, Point To, WireColor Color)>? Wires = null, Rect? Supply = null, IReadOnlyList<Rect>? PlacedSupply = null);
 
 /// <summary>
 /// One building in hand. <paramref name="Facing"/>: as <see cref="SceneItem.Facing"/>.

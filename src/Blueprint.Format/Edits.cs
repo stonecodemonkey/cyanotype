@@ -305,6 +305,42 @@ public sealed class SetTiles : IEdit
     }
 }
 
+/// <summary>Adds wires between buildings already in the blueprint (a placed pole's copper wires, as the game wires it).</summary>
+public sealed class AddWires(IEnumerable<BlueprintWire> wires) : IEdit
+{
+    private readonly List<BlueprintWire> _wires = wires.ToList();
+    private readonly List<JsonArray> _added = [];
+    private bool _madeWires;
+
+    public string Description => _wires.Count == 1 ? "Added a wire" : $"Added {_wires.Count} wires";
+
+    public int Count => _wires.Count;
+
+    public void Do(Blueprint blueprint)
+    {
+        _added.Clear();
+        if (_wires.Count == 0) return;
+        _madeWires = blueprint.Json["wires"] is not JsonArray;
+        var array = blueprint.WiresArray();
+        foreach (var w in _wires)
+        {
+            var node = new JsonArray(w.Entity1, w.Connector1, w.Entity2, w.Connector2);
+            array.Add(node);
+            _added.Add(node);
+        }
+        blueprint.Sync();
+    }
+
+    public void Undo(Blueprint blueprint)
+    {
+        if (blueprint.Json["wires"] is JsonArray array)
+            foreach (var node in _added) array.Remove(node);
+        if (_madeWires) blueprint.Json.Remove("wires");
+        _added.Clear();
+        blueprint.Sync();
+    }
+}
+
 /// <summary>Several edits as one step of undo (a building and the foundation laid under it).</summary>
 public sealed class CombinedEdit(string description, params IEdit[] edits) : IEdit
 {
