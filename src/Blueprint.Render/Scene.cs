@@ -122,6 +122,9 @@ public sealed class Scene
 
     public SceneItem[] Items { get; }
 
+    /// <summary>The belt-like buildings by tile (belts, undergrounds, splitters), for working out belt shapes.</summary>
+    public IReadOnlyDictionary<(int X, int Y), Conveyor> Conveyors { get; private init; } = new Dictionary<(int X, int Y), Conveyor>();
+
     /// <summary>The blueprint's tiles, one merged shape per colour, drawn under everything.</summary>
     public IReadOnlyList<TileShape> Tiles { get; }
 
@@ -224,31 +227,96 @@ public sealed class Scene
         var items = new SceneItem[entities.Count];
         bool platform = IsPlatform(blueprint, prototypes);
         var circuitWired = CircuitWired(blueprint);
+        var conveyors = new Dictionary<(int X, int Y), Conveyor>();
+        for (int i = 0; i < entities.Count; i++) AddConveyor(conveyors, i, entities[i], prototypes);
+        var at = Lookup(conveyors);
         for (int i = 0; i < items.Length; i++)
-            items[i] = Layout(entities[i], prototypes, platform, circuitWired.Contains(entities[i].EntityNumber));
+            items[i] = Layout(entities[i], prototypes, platform, circuitWired.Contains(entities[i].EntityNumber), at);
         AddConnections(items, entities, prototypes, platform);
-        return new Scene(items, tiles ?? BuildTiles(blueprint, prototypes), BuildWires(blueprint, items, prototypes));
+        return new Scene(items, tiles ?? BuildTiles(blueprint, prototypes), BuildWires(blueprint, items, prototypes)) { Conveyors = conveyors };
+    }
+
+    private static Func<int, int, Conveyor?> Lookup(IReadOnlyDictionary<(int X, int Y), Conveyor> conveyors) =>
+        (x, y) => conveyors.TryGetValue((x, y), out var c) ? c : null;
+
+    /// <summary>Notes a belt, underground or splitter on each tile it covers.</summary>
+    private static void AddConveyor(Dictionary<(int X, int Y), Conveyor> into, int index, Format.BlueprintEntity e, Prototypes? prototypes)
+    {
+        if (prototypes?.Find(e.Name) is not { } info) return;
+        ConveyorKind kind;
+        switch (info.Type)
+        {
+            case "transport-belt": kind = ConveyorKind.Belt; break;
+            case "underground-belt":
+                kind = e.Json["type"] is System.Text.Json.Nodes.JsonValue t && t.TryGetValue(out string? s) && s == "output"
+                    ? ConveyorKind.UndergroundOut : ConveyorKind.UndergroundIn;
+                break;
+            case "splitter" or "lane-splitter": kind = ConveyorKind.Splitter; break;
+            default: return;
+        }
+        Box box = info.CollisionBox;
+        if (e.IsTurned) box = new Box(box.Top, box.Left, box.Bottom, box.Right);
+        var c = new Conveyor(index, kind, BeltShapes.Way(e.Direction));
+        for (int x = (int)Math.Floor(e.X + box.Left + 0.01); x <= (int)Math.Floor(e.X + box.Right - 0.01); x++)
+            for (int y = (int)Math.Floor(e.Y + box.Top + 0.01); y <= (int)Math.Floor(e.Y + box.Bottom - 0.01); y++)
+                into[(x, y)] = c;
     }
 
     /// <summary>
     /// The buildings in hand, laid out where they stand: pictures (or icons) and footprints.
     /// <paramref name="platform"/>: drawn as on a space platform.
     /// </summary>
-    public static Ghost GhostOf(IEnumerable<Format.BlueprintEntity> entities, Prototypes? prototypes, bool platform, bool blocked)
+    /// <remarks>
+    /// With the <paramref name="blueprint"/> and its <paramref name="scene"/>, belts in hand take the
+    /// shape they would take among the belts there, and belts nearby that would change shape are
+    /// shown changed (<see cref="Ghost.Replaced"/>), as the game shows them before a belt is placed.
+    /// </remarks>
+    public static Ghost GhostOf(IReadOnlyList<Format.BlueprintEntity> entities, Prototypes? prototypes, bool platform, bool blocked,
+        Format.Blueprint? blueprint = null, Scene? scene = null)
     {
+        var hand = new Dictionary<(int X, int Y), Conveyor>();
+        for (int k = 0; k < entities.Count; k++) AddConveyor(hand, -1 - k, entities[k], prototypes);
+        var placed = scene?.Conveyors;
+        Func<int, int, Conveyor?> at = (x, y) =>
+            hand.TryGetValue((x, y), out var c) ? c : placed is not null && placed.TryGetValue((x, y), out var p) ? p : null;
+
         var parts = new List<GhostPart>();
         foreach (var e in entities)
         {
-            var it = Layout(e, prototypes, platform, wired: false);
+            var it = Layout(e, prototypes, platform, wired: false, at);
             parts.Add(new GhostPart(it.PosX, it.PosY, it.Sprites, it.Icon, it.IconSize, new Rect(it.X, it.Y, it.W, it.H), it.Facing));
         }
-        return new Ghost(parts, blocked);
+
+        HashSet<int>? replaced = null;
+        if (!blocked && hand.Count > 0 && placed is not null && blueprint is not null && prototypes is not null)
+        {
+            // A belt's shape depends on the tiles around it, and its end piece on how the next belt curves: two tiles reach.
+            var near = new HashSet<int>();
+            foreach (var (x, y) in hand.Keys)
+                for (int dx = -2; dx <= 2; dx++)
+                    for (int dy = -2 + Math.Abs(dx); dy <= 2 - Math.Abs(dx); dy++)
+                        if (placed.TryGetValue((x + dx, y + dy), out var c) && c.Kind == ConveyorKind.Belt && !hand.ContainsKey((x + dx, y + dy)))
+                            near.Add(c.Index);
+            foreach (int i in near)
+            {
+                if (i >= blueprint.Entities.Count || i >= scene!.Items.Length) continue;
+                var e = blueprint.Entities[i];
+                if (prototypes.Find(e.Name)?.Belt is not { } art) continue;
+                var pieces = BeltShapes.Pieces(art, at, (int)Math.Floor(e.X), (int)Math.Floor(e.Y), BeltShapes.Way(e.Direction));
+                if (scene.Items[i].Sprites is { } now && now.SequenceEqual(pieces)) continue;
+                ref readonly var it = ref scene.Items[i];
+                parts.Add(new GhostPart(it.PosX, it.PosY, pieces, null, 0, new Rect(it.X, it.Y, it.W, it.H), Solid: true));
+                (replaced ??= []).Add(i);
+            }
+        }
+        return new Ghost(parts, blocked, replaced);
     }
 
     /// <summary>Whether a blueprint is drawn as a space platform (it has foundation or a hub).</summary>
     public static bool OnPlatform(Format.Blueprint blueprint, Prototypes? prototypes) => IsPlatform(blueprint, prototypes);
 
-    private static SceneItem Layout(Format.BlueprintEntity e, Prototypes? prototypes, bool platform, bool wired)
+    private static SceneItem Layout(Format.BlueprintEntity e, Prototypes? prototypes, bool platform, bool wired,
+        Func<int, int, Conveyor?>? conveyors = null)
     {
         EntityInfo? info = prototypes?.Find(e.Name);
         var sprites = platform && info?.PlatformSprites is { } onPlatform ? onPlatform : info?.Sprites;
@@ -281,6 +349,8 @@ public sealed class Scene
             QualityIcon = prototypes?.QualityIcon(e.Quality),
             Unknown = info is null,
         };
+        if (info?.Belt is { } belt)
+            item.Sprites = BeltShapes.Pieces(belt, conveyors ?? ((_, _) => null), (int)Math.Floor(e.X), (int)Math.Floor(e.Y), BeltShapes.Way(e.Direction));
         if (item.Sprites is null && info?.Directions > 0) item.Facing = e.Direction + 1;
         var bounds = new Rect(item.X, item.Y, item.W, item.H);
         bounds.Union(new Rect(item.IconX, item.IconY, iconSize, iconSize));

@@ -246,6 +246,9 @@ public sealed class BlueprintCanvas : FrameworkElement
         int images = 0;
         double devicePixelsPerTile = s * VisualTreeHelper.GetDpi(this).DpiScaleX;
 
+        // Buildings the hand would change (belts that would bend) are drawn by the ghost instead.
+        if (_ghost?.Replaced is { Count: > 0 } replaced) _visible.RemoveAll(replaced.Contains);
+
         // Icons, for entities not drawn as sprites.
         foreach (int i in _visible)
         {
@@ -343,12 +346,19 @@ public sealed class BlueprintCanvas : FrameworkElement
     private void DrawGhost(DrawingContext dc, bool sprites, double devicePixelsPerTile)
     {
         if (_ghost is not { } ghost) return;
+        // Placed buildings as they would become, whole; then the hand, see-through.
+        foreach (var part in ghost.Parts)
+            if (part.Solid && sprites && part.Sprites is { } changed)
+                foreach (var layer in changed.OrderBy(l => l.Layer))
+                    if (!layer.Shadow && _sprites!.Get(layer) is { } image)
+                        dc.DrawImage(image, Scene.SpriteRect(part.X, part.Y, layer));
         dc.PushOpacity(0.6);
         foreach (var part in ghost.Parts)
         {
+            if (part.Solid) continue;
             if (sprites && part.Sprites is { Count: > 0 } layers)
             {
-                foreach (var layer in layers)
+                foreach (var layer in layers.OrderBy(l => l.Layer))
                     if (!layer.Shadow && _sprites!.Get(layer) is { } image)
                         dc.DrawImage(image, Scene.SpriteRect(part.X, part.Y, layer));
             }
@@ -362,7 +372,7 @@ public sealed class BlueprintCanvas : FrameworkElement
         }
         dc.Pop();
         foreach (var part in ghost.Parts)
-            dc.DrawRectangle(ghost.Blocked ? BlockedBrush : GhostFootprintBrush, null, part.Footprint);
+            if (!part.Solid) dc.DrawRectangle(ghost.Blocked ? BlockedBrush : GhostFootprintBrush, null, part.Footprint);
     }
 
     /// <summary>An arrow pointing north, in a 1-tile square centred on the origin.</summary>

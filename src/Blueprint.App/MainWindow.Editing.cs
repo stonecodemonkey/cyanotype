@@ -187,7 +187,7 @@ public partial class MainWindow
         }
         var info = _prototypes!.Find(entity.Name)!;
         bool platform = Scene.OnPlatform(_history.Blueprint, _prototypes);
-        Canvas.Ghost = Scene.GhostOf([entity], _prototypes, platform, Blocked(FootprintOf(info, entity)));
+        Canvas.Ghost = Scene.GhostOf([entity], _prototypes, platform, Blocked(FootprintOf(info, entity)), _history.Blueprint, Canvas.Scene);
     }
 
     /// <summary>Places the building in hand at a world point (a click, or each new spot along a drag).</summary>
@@ -200,14 +200,45 @@ public partial class MainWindow
         }
         if (HandAt(world) is not { } entity) return;
         var info = _prototypes!.Find(entity.Name)!;
-        if (Blocked(FootprintOf(info, entity)))
+        if (first)
         {
-            if (!first) return; // dragging over what is there: skip it quietly
-            Message("Something is in the way.");
+            _dragFrom = new Point(entity.X, entity.Y);
+            _dragAxis = 0;
+            _dragReach = 0;
+            if (Blocked(FootprintOf(info, entity))) Message("Something is in the way.");
+            else _history.Apply(new AddEntities(_history.Blueprint, new Fragment([entity.Json], [])));
             return;
         }
-        _history.Apply(new AddEntities(_history.Blueprint, new Fragment([entity.Json], [])));
+        // A drag builds along one line, as in the game: the first move away from the first
+        // building picks the row or the column, and moving off it builds nothing new. Every
+        // spot along the line is filled, however fast the mouse moves.
+        var box = BoxOf(info, entity);
+        double dx = entity.X - _dragFrom.X, dy = entity.Y - _dragFrom.Y;
+        if (_dragAxis == 0)
+        {
+            if (dx == 0 && dy == 0) return;
+            _dragAxis = Math.Abs(dx) >= Math.Abs(dy) ? 1 : 2;
+        }
+        double step = _dragAxis == 1 ? Scene.Footprint(box.Width) : Scene.Footprint(box.Height);
+        int reach = (int)Math.Round((_dragAxis == 1 ? dx : dy) / step);
+        if (reach == _dragReach) return;
+        int by = reach > _dragReach ? 1 : -1;
+        for (int j = _dragReach + by; j != reach + by; j += by)
+        {
+            var at = new BlueprintEntity((JsonObject)entity.Json.DeepClone())
+            {
+                X = _dragAxis == 1 ? _dragFrom.X + j * step : _dragFrom.X,
+                Y = _dragAxis == 2 ? _dragFrom.Y + j * step : _dragFrom.Y,
+            };
+            if (!Blocked(FootprintOf(info, at))) // what is there already is skipped quietly
+                _history.Apply(new AddEntities(_history.Blueprint, new Fragment([at.Json], [])));
+        }
+        _dragReach = reach;
     }
+
+    private Point _dragFrom;    // where the drag's first building stands
+    private int _dragAxis;      // 0 until the drag moves; then 1 along a row, 2 down a column
+    private int _dragReach;     // how many buildings along the line the drag has reached (minus: the other way)
 
     // ---- Keys ----
 

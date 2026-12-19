@@ -17,5 +17,7 @@ $p = Start-Process -FilePath $Factorio -ArgumentList "--load-scenario","bpd-libr
 $deadline = (Get-Date).AddSeconds(180)
 while ((Get-Date) -lt $deadline -and -not (Test-Path "$out\done.txt")) { Start-Sleep -Seconds 2; if ($p.HasExited) { "Factorio exited ($($p.ExitCode)) before the export finished."; break } }
 Start-Sleep -Seconds 2
+# Close the game as a player would, so it finishes writing its caches; force it only if it won't.
+if (-not $p.HasExited) { $p.CloseMainWindow() | Out-Null; $p.WaitForExit(30000) | Out-Null }
 if (-not $p.HasExited) { Stop-Process -Id $p.Id -Confirm:$false }
 if (Test-Path "$out\report.txt") { Get-Content "$out\report.txt" } else { "No report: the export didn't run." }

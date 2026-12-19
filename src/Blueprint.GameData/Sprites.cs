@@ -32,13 +32,13 @@ public static class RenderLayers
 {
     private static readonly string[] Order =
     [
-        "floor", "transport-belt", "floor-mechanics-under-corpse", "corpse", "floor-mechanics", "item",
+        "floor", "transport-belt", "transport-belt-endings", "floor-mechanics-under-corpse", "corpse", "floor-mechanics", "item",
         "lower-object", "lower-object-above-shadow", "lower-object-overlay", "object-under", "object",
         "cargo-hatch", "higher-object-under", "higher-object-above", "train-stop-top", "above-inserters",
     ];
 
     /// <summary>"object", the layer entities draw in unless they say otherwise (its index in the list above).</summary>
-    public const int Object = 10;
+    public const int Object = 11;
 
     /// <summary>The layer's place in the drawing order; unknown names draw with "object".</summary>
     public static int Of(string? name)

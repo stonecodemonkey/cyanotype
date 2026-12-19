@@ -12,6 +12,9 @@ $p = Start-Process -FilePath $Factorio -ArgumentList "--load-scenario","bpd-capt
 $deadline = (Get-Date).AddSeconds(180)
 while ((Get-Date) -lt $deadline -and -not (Test-Path "$out\done.txt")) { Start-Sleep -Seconds 2; if ($p.HasExited) { "exited $($p.ExitCode)"; break } }
 Start-Sleep -Seconds 4
+# Close the game as a player would, so it finishes writing its caches (crop-cache.dat); a forced
+# stop mid-write made the next start rebuild them, which took a minute and looked like a hang.
+if (-not $p.HasExited) { $p.CloseMainWindow() | Out-Null; $p.WaitForExit(30000) | Out-Null }
 if (-not $p.HasExited) { Stop-Process -Id $p.Id -Confirm:$false }
 New-Item -ItemType Directory -Force $Dest | Out-Null
 Copy-Item "$out\*.png" $Dest
