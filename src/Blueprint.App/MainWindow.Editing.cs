@@ -42,6 +42,7 @@ public partial class MainWindow
             UpdateGhost();
         };
         Canvas.PlaceRequested += Place;
+        HookMining();
         _saveTimer = new DispatcherTimer(SaveDelay, DispatcherPriority.Background, (_, _) => SaveNow(), Dispatcher);
         _saveTimer.Stop();
         Closing += (_, _) => FlushSave();

@@ -131,6 +131,31 @@ public sealed class BlueprintCanvas : FrameworkElement
 
     private IReadOnlyList<(Rect Footprint, bool Refused)> _problems = [];
 
+    /// <summary>
+    /// The building being mined with the right button held: its footprint, outlined, and how far
+    /// along it is (0 to 1), drawn as a bar under it; null when nothing is being mined.
+    /// </summary>
+    public (Rect Footprint, double Progress)? Mining
+    {
+        get => _mining;
+        set
+        {
+            if (_mining == value) return;
+            _mining = value;
+            InvalidateVisual();
+        }
+    }
+
+    private (Rect Footprint, double Progress)? _mining;
+
+    /// <summary>
+    /// The right button went down over the canvas (true) or came up (false): held, it mines
+    /// what is under the cursor, as in the game.
+    /// </summary>
+    public event Action<bool>? MiningButton;
+
+    private bool _rightHeld;
+
     /// <summary>The world point under the mouse, as it moves over the canvas.</summary>
     public event Action<Point>? WorldMouseMove;
 
@@ -348,10 +373,33 @@ public sealed class BlueprintCanvas : FrameworkElement
             }
         }
 
+        DrawMining(dc);
+
         dc.Pop();
         LastVisibleCount = _visible.Count;
         LastImageCount = images;
         LastRenderMs = _renderWatch.Elapsed.TotalMilliseconds;
+    }
+
+    private static readonly Pen MiningPen = Frozen(new Pen(Frozen(new SolidColorBrush(Color.FromArgb(230, 255, 210, 80))), 1));
+    private static readonly Brush MiningBarBack = Frozen(new SolidColorBrush(Color.FromArgb(200, 20, 20, 20)));
+    private static readonly Brush MiningBarFill = Frozen(new SolidColorBrush(Color.FromArgb(240, 255, 190, 50)));
+
+    /// <summary>The building being mined, outlined, with its progress as a bar just under it. Drawn in world tiles.</summary>
+    private void DrawMining(DrawingContext dc)
+    {
+        if (_mining is not { } mining) return;
+        var box = mining.Footprint;
+        double pixel = 1 / Scale;
+        var pen = MiningPen.Clone();
+        pen.Thickness = 2 * pixel;
+        pen.Freeze();
+        dc.DrawRectangle(null, pen, box);
+        double height = Math.Max(0.16, 5 * pixel), width = Math.Max(box.Width, 24 * pixel);
+        var bar = new Rect(box.X + (box.Width - width) / 2, box.Bottom + Math.Max(0.08, 3 * pixel), width, height);
+        dc.DrawRectangle(MiningBarBack, null, bar);
+        double done = Math.Clamp(mining.Progress, 0, 1);
+        if (done > 0) dc.DrawRectangle(MiningBarFill, null, new Rect(bar.X, bar.Y, bar.Width * done, bar.Height));
     }
 
     private static readonly Brush BlockedBrush = Frozen(new SolidColorBrush(Color.FromArgb(110, 230, 40, 40)));
@@ -524,6 +572,7 @@ public sealed class BlueprintCanvas : FrameworkElement
     {
         base.OnMouseDown(e);
         Focus();
+        if (_rightHeld) return; // mining: the game neither builds nor pans meanwhile
         // With something in hand, the left button places it (and keeps placing along a drag).
         if (e.ChangedButton == MouseButton.Left && _ghost is not null && CaptureMouse())
         {
@@ -532,8 +581,15 @@ public sealed class BlueprintCanvas : FrameworkElement
             e.Handled = true;
             return;
         }
+        // The right button, held, mines what is under the cursor (deletes it), as in the game.
+        if (e.ChangedButton == MouseButton.Right && !_placing && !IsMouseCaptured && CaptureMouse())
+        {
+            _rightHeld = true;
+            MiningButton?.Invoke(true);
+            e.Handled = true;
+            return;
+        }
         // Left drag pans, as in the game's map and remote views; the middle button too.
-        // The right button is kept free for deleting (M2), as it mines in the game.
         if (e.ChangedButton is MouseButton.Left or MouseButton.Middle && CaptureMouse())
         {
             _dragStart = e.GetPosition(this);
@@ -553,13 +609,19 @@ public sealed class BlueprintCanvas : FrameworkElement
             if (e.LeftButton == MouseButtonState.Pressed) PlaceRequested?.Invoke(ToWorld(p), false);
             return;
         }
-        if (!IsMouseCaptured) return;
+        if (!IsMouseCaptured || _rightHeld) return;
         SetView(new Point(_dragOrigin.X - (p.X - _dragStart.X) / Scale, _dragOrigin.Y - (p.Y - _dragStart.Y) / Scale), Scale);
     }
 
     protected override void OnMouseUp(MouseButtonEventArgs e)
     {
         base.OnMouseUp(e);
+        if (_rightHeld && e.ChangedButton == MouseButton.Right)
+        {
+            ReleaseMouseCapture(); // OnLostMouseCapture ends the mining
+            e.Handled = true;
+            return;
+        }
         if (_placing && e.ChangedButton == MouseButton.Left)
         {
             _placing = false;
@@ -567,12 +629,21 @@ public sealed class BlueprintCanvas : FrameworkElement
             e.Handled = true;
             return;
         }
-        if (IsMouseCaptured && e.ChangedButton is MouseButton.Left or MouseButton.Middle)
+        if (IsMouseCaptured && !_rightHeld && e.ChangedButton is MouseButton.Left or MouseButton.Middle)
         {
             ReleaseMouseCapture();
             Cursor = null;
             e.Handled = true;
         }
+    }
+
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        base.OnLostMouseCapture(e);
+        // Released, or taken away (another window, Alt+Tab): mining stops either way.
+        if (!_rightHeld) return;
+        _rightHeld = false;
+        MiningButton?.Invoke(false);
     }
 
     protected override void OnMouseWheel(MouseWheelEventArgs e)

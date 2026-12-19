@@ -173,4 +173,17 @@ public sealed class PlacementTests
         Assert.IsTrue(belt.Collides(inserter));
         if (elevated is { } rail) Assert.IsFalse(rail.Collides(belt)); // elevated rails pass over buildings
     }
+
+    [TestMethod]
+    public void MiningTakesEachBuildingsOwnTimeByHand()
+    {
+        var p = Protos();
+        Assert.AreEqual(0.5, p.MiningSpeed); // the character's
+        Assert.AreEqual(TimeSpan.FromSeconds(0.2), p.MiningDuration(p.Find("transport-belt")!));
+        Assert.AreEqual(TimeSpan.FromSeconds(0.4), p.MiningDuration(p.Find("assembling-machine-1")!));
+        Assert.AreEqual(TimeSpan.FromSeconds(2), p.MiningDuration(p.Find("rocket-silo")!));
+        if (p.Find("space-platform-hub") is { } hub) Assert.IsNull(p.MiningDuration(hub)); // the hub can't be mined
+        foreach (var info in p.Placeable.Where(e => e.Name is not ("space-platform-hub" or "captive-biter-spawner")))
+            Assert.IsNotNull(info.MiningTime, info.Name);
+    }
 }

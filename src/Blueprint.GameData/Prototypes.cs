@@ -36,12 +36,14 @@ public sealed record TileVariants(string File, int Count, int Size, double Scale
 /// <param name="Underground">An underground belt's pictures and reach; else null.</param>
 /// <param name="Splitter">A splitter's (or lane splitter's) pictures; else null.</param>
 /// <param name="Rules">Its collision mask, surface conditions and tile rules; null where the dump has none of them.</param>
+/// <param name="MiningTime">Its <c>minable.mining_time</c>, in seconds at mining speed 1; null when it can't be mined (the hub).</param>
 public sealed record EntityInfo(string Name, string Type, Box CollisionBox, IReadOnlyList<IconLayer> Icon, bool Placeable,
     IReadOnlyList<SpriteLayer>[]? Sprites = null, IReadOnlyList<SpriteLayer>[]? PlatformSprites = null,
     ConnectionSet? Connections = null, ConnectionSet? PlatformConnections = null,
     IReadOnlyDictionary<int, WirePoint>[]? WirePoints = null, IReadOnlyList<SpriteLayer>[]? CircuitConnector = null,
     int Directions = 4, int BuildGrid = 1, PlacedTurn PlacedTurn = PlacedTurn.Full, BeltArt? Belt = null,
-    UndergroundArt? Underground = null, SplitterArt? Splitter = null, PlacementRules? Rules = null);
+    UndergroundArt? Underground = null, SplitterArt? Splitter = null, PlacementRules? Rules = null,
+    double? MiningTime = null);
 
 /// <summary>What R does to a building already placed, as the game's own rotate does.</summary>
 public enum PlacedTurn
@@ -112,6 +114,30 @@ public sealed class Prototypes
     public IReadOnlyList<PaletteGroup> Palette { get; private set; } = [];
 
     public int EntityCount => _entities.Count;
+
+    /// <summary>
+    /// How fast the player's character mines (its <c>mining_speed</c>, 0.5 in the game): a building
+    /// takes its <see cref="EntityInfo.MiningTime"/> over this to mine by hand.
+    /// </summary>
+    public double MiningSpeed { get; private set; } = 0.5;
+
+    /// <summary>How long holding the right button over a building takes to remove it, as mining it by hand does; null when it can't be.</summary>
+    public TimeSpan? MiningDuration(EntityInfo info) =>
+        info.MiningTime is { } time ? TimeSpan.FromSeconds(time / MiningSpeed) : null;
+
+    private static double? MiningTimeOf(JsonElement p) =>
+        p.TryGetProperty("minable", out var m) && m.ValueKind == JsonValueKind.Object
+            ? m.TryGetProperty("mining_time", out var t) && t.ValueKind == JsonValueKind.Number ? Math.Max(0, t.GetDouble()) : 0
+            : null;
+
+    private static double ReadMiningSpeed(JsonElement raw)
+    {
+        if (raw.TryGetProperty("character", out var characters) && characters.ValueKind == JsonValueKind.Object)
+            foreach (var c in characters.EnumerateObject())
+                if (c.Value.TryGetProperty("mining_speed", out var s) && s.ValueKind == JsonValueKind.Number && s.GetDouble() > 0)
+                    return s.GetDouble();
+        return 0.5;
+    }
 
     /// <summary>The collision layers, for reading masks and naming them.</summary>
     public CollisionLayers Layers { get; private set; } = new();
@@ -225,7 +251,8 @@ public sealed class Prototypes
                     placeable && type.Name == "transport-belt" ? BeltArt.Read(p) : null,
                     placeable && type.Name == "underground-belt" ? UndergroundArt.Read(p) : null,
                     placeable && type.Name is "splitter" or "lane-splitter" ? SplitterArt.Read(p) : null,
-                    placeable ? ReadRules(type.Name, p, collisionLayers, defaultMasks) : null));
+                    placeable ? ReadRules(type.Name, p, collisionLayers, defaultMasks) : null,
+                    MiningTimeOf(p)));
             }
         }
         var tileColors = new Dictionary<string, (byte, byte, byte)>(StringComparer.Ordinal);
@@ -251,6 +278,7 @@ public sealed class Prototypes
                 }
         result.Surfaces = ReadSurfaces(raw);
         result.Starter = ReadStarter(raw, entities);
+        result.MiningSpeed = ReadMiningSpeed(raw);
         if (tiles.ValueKind == JsonValueKind.Object)
             foreach (var tile in tiles.EnumerateObject())
                 if (ReadTileArt(tile.Value) is { } art) result._tileArt[tile.Name] = art;
