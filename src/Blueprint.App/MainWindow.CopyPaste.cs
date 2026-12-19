@@ -264,7 +264,7 @@ public partial class MainWindow
 
     /// <summary>What placing the blueprint in hand where it stands would do.</summary>
     private sealed record PrintCheck(List<BlueprintEntity> Build, int Same, List<(int Index, string Why)> Refused,
-        HashSet<(int X, int Y)> Missing, List<int> Waiting);
+        HashSet<(int X, int Y)> Missing, List<int> Waiting, HashSet<int> Clears);
 
     private PrintCheck CheckPrint()
     {
@@ -275,6 +275,8 @@ public partial class MainWindow
         var refused = new List<(int, string)>();
         var waiting = new List<int>();
         var missing = new HashSet<(int X, int Y)>();
+        var clears = new HashSet<int>();
+        bool clear = SuperForceBuild;
         int same = 0;
         for (int k = 0; k < held.Entities.Count; k++)
         {
@@ -287,12 +289,13 @@ public partial class MainWindow
             }
             if (_prototypes?.Find(e.Name) is { } info)
             {
-                var check = CheckPlacement(info, e);
+                var check = CheckPlacement(info, e, clear: clear);
                 if (check.Verdict == Verdict.Refused)
                 {
                     refused.Add((k, check.Why ?? "it can't go there"));
                     continue;
                 }
+                if (check.Clears is { } gone) clears.UnionWith(gone);
                 if (check.Missing is { } cells) missing.UnionWith(cells);
                 else if (check.Verdict == Verdict.NotBuildableYet) waiting.Add(k);
             }
@@ -301,13 +304,13 @@ public partial class MainWindow
         // Foundation the blueprint brings with it covers what it needs.
         if (FoundationTile is { } foundation)
             missing.ExceptWith(held.Tiles.Where(t => t.Name == foundation).Select(t => (t.X, t.Y)));
-        return new PrintCheck(build, same, refused, missing, waiting);
+        return new PrintCheck(build, same, refused, missing, waiting, clears);
     }
 
     private Ghost PrintGhost(Point world)
     {
         SnapPrint(world);
-        var key = (PrintBounds().TopLeft, _printTurns, Canvas.Scene, ForceBuild, _history!.Blueprint);
+        var key = (PrintBounds().TopLeft, _printTurns, Canvas.Scene, ForceBuild, SuperForceBuild, _history!.Blueprint);
         if (Canvas.Ghost is { } last && Equals(_printGhostKey, key)) return last;
         _printGhostKey = key;
         var held = _print!;
@@ -326,6 +329,8 @@ public partial class MainWindow
             Parts = parts,
             Marks = check.Missing.Select(m => new Rect(m.X, m.Y, 1, 1)).ToList(),
             Tiles = held.Tiles.Select(t => new Rect(t.X, t.Y, 1, 1)).ToList(),
+            // What super-forced build would remove from its way goes from under it.
+            Replaced = check.Clears.Count > 0 ? new HashSet<int>([.. ghost.Replaced ?? new HashSet<int>(), .. check.Clears]) : ghost.Replaced,
             TileColor = color,
         };
     }
@@ -334,7 +339,8 @@ public partial class MainWindow
     /// Places the blueprint in hand where it stands, as the game builds one: buildings already there
     /// the same way round are left be; with any in the way (or foundation missing) nothing is built,
     /// unless Shift is held (the game's force build), which builds the rest and lays the missing
-    /// foundation. The blueprint's tiles go down where each may. One step of undo.
+    /// foundation; Ctrl+Shift (super-forced) also removes what's in the way of those that could go
+    /// once it is. The blueprint's tiles go down where each may. One step of undo.
     /// <paramref name="quiet"/>: along a drag, where a copy that can't go is skipped without a word.
     /// </summary>
     private bool PlacePrint(bool quiet)
@@ -355,11 +361,14 @@ public partial class MainWindow
             return false;
         }
         var edits = new List<IEdit>();
+        if (check.Clears.Count > 0)
+            edits.Add(new RemoveEntities(check.Clears.Where(i => i < blueprint.Entities.Count).Select(i => blueprint.Entities[i]).ToList()));
         if (check.Build.Count > 0)
         {
             var add = new AddEntities(blueprint, new Fragment(check.Build.Select(e => e.Json).ToList(), held.Wires));
             edits.Add(add);
-            if (PastedPoleWires(check.Build, add) is { } wires) edits.Add(wires);
+            var gone = check.Clears.Where(i => i < blueprint.Entities.Count).Select(i => blueprint.Entities[i].EntityNumber).ToHashSet();
+            if (PastedPoleWires(check.Build, add, gone) is { } wires) edits.Add(wires);
         }
         int laid = 0;
         var byTile = held.Tiles.GroupBy(t => t.Name).ToDictionary(g => g.Key, g => g.Select(t => (t.X, t.Y)).ToList());
@@ -382,6 +391,7 @@ public partial class MainWindow
             return false;
         }
         string description = "Placed " + Count(check.Build.Count, laid);
+        if (check.Clears.Count > 0) description += $", removing {check.Clears.Count:N0} in the way";
         if (check.Refused.Count > 0) description += $" ({check.Refused.Count:N0} in the way left out)";
         _history.Apply(new CombinedEdit(description, [.. edits])); // the status bar shows its description
         if (!quiet && check.Waiting.Count > 0)
@@ -433,11 +443,11 @@ public partial class MainWindow
     /// connects (<see cref="PoleWiring.Connect"/>), its own wires from the blueprint counting towards
     /// its limit. Pasted poles aren't wired to each other: the blueprint's own wires say how they join.
     /// </summary>
-    private AddWires? PastedPoleWires(List<BlueprintEntity> built, AddEntities add)
+    private AddWires? PastedPoleWires(List<BlueprintEntity> built, AddEntities add, IReadOnlySet<int>? gone = null)
     {
-        var before = Poles();
+        var before = Poles(gone);
         if (before.Count == 0) return null;
-        var copper = CopperWires();
+        var copper = CopperWires(gone);
         var numbers = new Dictionary<int, int>();
         for (int k = 0; k < built.Count && k < add.Added.Count; k++)
             numbers[built[k].EntityNumber] = new BlueprintEntity(add.Added[k]).EntityNumber;

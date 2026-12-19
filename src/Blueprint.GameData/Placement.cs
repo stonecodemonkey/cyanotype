@@ -73,10 +73,13 @@ public enum Verdict
 /// The answer for one building: the verdict, and why when it isn't <see cref="Verdict.Allowed"/>.
 /// <paramref name="Missing"/>: the cells that want foundation, which force build lays (the game's
 /// Shift+click); <paramref name="Marks"/>: what the game marks red, in world tiles (the cells
-/// missing foundation, or a thruster's flame path that something is in).
+/// missing foundation, or a thruster's flame path that something is in); <paramref name="Replaces"/>: the
+/// index of the building it replaces (a gate placed on a wall), else -1; <paramref name="Clears"/>: the indices
+/// of the buildings in the way that super-forced build (Ctrl+Shift+click) removes, else null.
 /// </summary>
 public readonly record struct PlacementCheck(Verdict Verdict, string? Why = null,
-    IReadOnlyList<(int X, int Y)>? Missing = null, IReadOnlyList<Box>? Marks = null)
+    IReadOnlyList<(int X, int Y)>? Missing = null, IReadOnlyList<Box>? Marks = null, int Replaces = -1,
+    IReadOnlyList<int>? Clears = null)
 {
     public static readonly PlacementCheck Allowed = new(Verdict.Allowed);
 }

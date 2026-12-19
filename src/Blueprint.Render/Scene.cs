@@ -137,6 +137,9 @@ public sealed class Scene
     /// <summary>The pipes by tile (pipes and infinity pipes), for working out pipe shapes.</summary>
     public IReadOnlyDictionary<(int X, int Y), PipeAt> Pipes { get; private init; } = new Dictionary<(int X, int Y), PipeAt>();
 
+    /// <summary>The walls and gates by tile, for working out their pictures.</summary>
+    public IReadOnlyDictionary<(int X, int Y), WallAt> Walls { get; private init; } = new Dictionary<(int X, int Y), WallAt>();
+
     /// <summary>The blueprint's tiles, one merged shape per colour, drawn under everything.</summary>
     public IReadOnlyList<TileShape> Tiles { get; }
 
@@ -245,21 +248,88 @@ public sealed class Scene
         var at = Lookup(conveyors);
         var ports = new HashSet<(int X, int Y, int Way, string Category)>();
         var pipes = new Dictionary<(int X, int Y), PipeAt>();
+        var walls = new Dictionary<(int X, int Y), WallAt>();
         for (int i = 0; i < entities.Count; i++)
         {
             AddPorts(ports, entities[i], prototypes);
             AddPipe(pipes, i, entities[i], prototypes);
+            AddWall(walls, i, entities[i], prototypes);
         }
         Func<int, int, EntityInfo?> pipeAt = (x, y) => pipes.TryGetValue((x, y), out var p) ? p.Info : null;
+        Func<int, int, WallAt?> wallAt = (x, y) => walls.TryGetValue((x, y), out var w) ? w : null;
         for (int i = 0; i < items.Length; i++)
-            items[i] = Layout(entities[i], prototypes, onPlatform, circuitWired.Contains(entities[i].EntityNumber), at, ports.Contains, pipeAt);
+            items[i] = Layout(entities[i], prototypes, onPlatform, circuitWired.Contains(entities[i].EntityNumber), at, ports.Contains, pipeAt, wallAt);
         AddConnections(items, entities, prototypes, onPlatform);
         return new Scene(items, tiles ?? BuildTiles(blueprint, prototypes), BuildWires(blueprint, items, prototypes))
         {
             Conveyors = conveyors,
             Ports = ports,
             Pipes = pipes,
+            Walls = walls,
         };
+    }
+
+    private static void AddWall(Dictionary<(int X, int Y), WallAt> into, int index, Format.BlueprintEntity e, Prototypes? prototypes)
+    {
+        if (prototypes?.Find(e.Name) is { } info && (info.Wall is not null || info.Gate is not null))
+            into[((int)Math.Floor(e.X), (int)Math.Floor(e.Y))] = new WallAt(index, info, e.Direction);
+    }
+
+    /// <summary>
+    /// Whether a wall or gate joins the one beside it a way (0 up to 3 left), as the game's <c>wall_neighbours</c>
+    /// has it: walls of the same group join on every side, a gate only along its own line, to a wall or a gate.
+    /// </summary>
+    private static bool WallJoins(WallAt self, int way, WallAt? other)
+    {
+        if (other is not { } o) return false;
+        if (self.Info.Gate is not null && GateArt.Upright(self.Direction) != (way % 2 == 0)) return false;
+        if (o.Info.Gate is not null) return GateArt.Upright(o.Direction) == (way % 2 == 0);
+        if (self.Info.Wall is { } a && o.Info.Wall is { } b) return a.MergeGroup == b.MergeGroup;
+        return o.Info.Wall is not null;
+    }
+
+    /// <summary>
+    /// A wall's or gate's pictures among its neighbours (see <see cref="WallArt"/> and <see cref="GateArt"/>):
+    /// a wall's picture for the walls it joins, the filling where it is the top-left of a square of four,
+    /// and a patch and a red light towards each gate it joins; a gate's picture for its line, and an upright
+    /// gate's piece reaching down onto what it joins below.
+    /// </summary>
+    private static List<SpriteLayer>? WallSprites(Format.BlueprintEntity e, EntityInfo info, Func<int, int, WallAt?> walls)
+    {
+        int x = (int)Math.Floor(e.X), y = (int)Math.Floor(e.Y);
+        var self = new WallAt(-1, info, e.Direction);
+        if (info.Gate is { } gate)
+        {
+            bool upright = GateArt.Upright(e.Direction);
+            var layers = new List<SpriteLayer>(upright ? gate.Vertical : gate.Horizontal);
+            if (upright && gate.WallPatch is { } patch && WallJoins(self, 2, walls(x, y + 1))) layers.AddRange(patch);
+            return layers;
+        }
+        if (info.Wall is not { } wall) return null;
+        int joins = 0, gates = 0;
+        for (int way = 0; way < 4; way++)
+        {
+            var (sx, sy) = FluidPort.Step(way);
+            var other = walls(x + sx, y + sy);
+            if (!WallJoins(self, way, other)) continue;
+            if (other!.Value.Info.Gate is not null) gates |= PipeShapes.Bit(way);
+            else joins |= PipeShapes.Bit(way);
+        }
+        if (wall.Picture(joins, x, y) is not { } picture) return null;
+        var result = new List<SpriteLayer>(picture);
+        // The square's top-right wall draws the filling: on the top two walls, under the bottom two (the game's screenshots).
+        const int LeftDown = PipeShapes.Left | PipeShapes.Down;
+        if ((joins & LeftDown) == LeftDown && wall.Filling.Length > 0
+            && walls(x - 1, y + 1) is { Info.Wall: { } corner } && corner.MergeGroup == wall.MergeGroup)
+            foreach (var layer in wall.Filling[WallArt.Variation(x, y, wall.Filling.Length)])
+                result.Add(layer with { ShiftX = layer.ShiftX - 0.5 });
+        for (int way = 0; way < 4; way++)
+        {
+            if ((gates & PipeShapes.Bit(way)) == 0) continue;
+            if (wall.GatePatch is { } patches) result.AddRange(patches[way]);
+            if (wall.Light is { } lights) result.AddRange(lights[way]);
+        }
+        return result;
     }
 
     private static void AddPipe(Dictionary<(int X, int Y), PipeAt> into, int index, Format.BlueprintEntity e, Prototypes? prototypes)
@@ -441,11 +511,16 @@ public sealed class Scene
         var placedPipes = scene?.Pipes;
         Func<int, int, EntityInfo?> pipeAt = (x, y) => handPipes.TryGetValue((x, y), out var h) ? h.Info
             : placedPipes is not null && placedPipes.TryGetValue((x, y), out var p) ? p.Info : null;
+        var handWalls = new Dictionary<(int X, int Y), WallAt>();
+        for (int k = 0; k < entities.Count; k++) AddWall(handWalls, -1 - k, entities[k], prototypes);
+        var placedWalls = scene?.Walls;
+        Func<int, int, WallAt?> wallAt = (x, y) => handWalls.TryGetValue((x, y), out var h) ? h
+            : placedWalls is not null && placedWalls.TryGetValue((x, y), out var p) ? p : null;
 
         var parts = new List<GhostPart>();
         foreach (var e in entities)
         {
-            var it = Layout(e, prototypes, platform, wired: false, at, joined, pipeAt);
+            var it = Layout(e, prototypes, platform, wired: false, at, joined, pipeAt, wallAt);
             parts.Add(new GhostPart(it.PosX, it.PosY, it.Sprites, it.Icon, it.IconSize, new Rect(it.X, it.Y, it.W, it.H), it.Facing));
         }
 
@@ -495,10 +570,29 @@ public sealed class Scene
                 var e = blueprint.Entities[i];
                 if (prototypes.Find(e.Name) is not { Ports: not null }) continue;
                 wired ??= CircuitWired(blueprint);
-                var again = Layout(e, prototypes, platform, wired.Contains(e.EntityNumber), at, joined, pipeAt);
+                var again = Layout(e, prototypes, platform, wired.Contains(e.EntityNumber), at, joined, pipeAt, wallAt);
                 ref readonly var it = ref scene.Items[i];
                 if (again.Sprites is null || it.Sprites is { } now && now.SequenceEqual(again.Sprites)) continue;
                 parts.Add(new GhostPart(it.PosX, it.PosY, again.Sprites, null, 0, new Rect(it.X, it.Y, it.W, it.H), Solid: true));
+                (replaced ??= []).Add(i);
+            }
+        }
+        if (!blocked && handWalls.Count > 0 && placedWalls is { Count: > 0 } && blueprint is not null && prototypes is not null)
+        {
+            // A wall's picture follows the walls and gates beside it, and its filling the square below and to its left.
+            var near = new HashSet<int>();
+            foreach (var (x, y) in handWalls.Keys)
+                foreach (var (dx, dy) in (ReadOnlySpan<(int, int)>)[(0, -1), (1, 0), (0, 1), (-1, 0), (1, -1)])
+                    if (placedWalls.TryGetValue((x + dx, y + dy), out var w) && !handWalls.ContainsKey((x + dx, y + dy)))
+                        near.Add(w.Index);
+            foreach (int i in near)
+            {
+                if (i >= blueprint.Entities.Count || i >= scene!.Items.Length || replaced?.Contains(i) == true) continue;
+                var e = blueprint.Entities[i];
+                if (prototypes.Find(e.Name) is not { } info || WallSprites(e, info, wallAt) is not { } pieces) continue;
+                if (scene.Items[i].Sprites is { } now && now.SequenceEqual(pieces)) continue;
+                ref readonly var it = ref scene.Items[i];
+                parts.Add(new GhostPart(it.PosX, it.PosY, pieces, null, 0, new Rect(it.X, it.Y, it.W, it.H), Solid: true));
                 (replaced ??= []).Add(i);
             }
         }
@@ -510,7 +604,7 @@ public sealed class Scene
 
     private static SceneItem Layout(Format.BlueprintEntity e, Prototypes? prototypes, bool platform, bool wired,
         Func<int, int, Conveyor?>? conveyors = null, Func<(int X, int Y, int Way, string Category), bool>? joined = null,
-        Func<int, int, EntityInfo?>? pipes = null)
+        Func<int, int, EntityInfo?>? pipes = null, Func<int, int, WallAt?>? walls = null)
     {
         EntityInfo? info = prototypes?.Find(e.Name);
         var sprites = e.Mirror && info?.FlippedSprites is { } flipped ? flipped
@@ -550,6 +644,7 @@ public sealed class Scene
         };
         if (info is not null && ConveyorSprites(e, info, conveyors ?? ((_, _) => null)) is { } pieces) item.Sprites = pieces;
         if (info?.Pipe is not null && PipeSprites(e, info, joined ?? (_ => false), pipes ?? ((_, _) => null)) is { } pipe) item.Sprites = pipe;
+        if (info is { Wall: not null } or { Gate: not null } && WallSprites(e, info, walls ?? ((_, _) => null)) is { } wallLayers) item.Sprites = wallLayers;
         if (item.Sprites is null && info?.Directions > 0) item.Facing = e.Direction + 1;
         // Pipe ends go under the building, for one drawn with its pictures (a pipe draws its own ends).
         if (item.Sprites is not null && info?.Ports is not null && info.Pipe is null
@@ -794,6 +889,19 @@ public sealed class Scene
     /// Whether any item's footprint overlaps <paramref name="box"/> (touching edges don't count);
     /// with <paramref name="collides"/>, only items it says collide (by their collision masks) count.
     /// </summary>
+    /// <summary>The items whose footprint overlaps <paramref name="box"/> (and that <paramref name="collides"/> picks).</summary>
+    public List<int> OverlapsAll(Rect box, Func<int, bool>? collides = null)
+    {
+        var near = new List<int>();
+        Query(box, near);
+        return near.Where(i =>
+        {
+            ref readonly var it = ref Items[i];
+            return box.Left < it.X + it.W - 1e-6 && it.X < box.Right - 1e-6 && box.Top < it.Y + it.H - 1e-6 && it.Y < box.Bottom - 1e-6
+                && (collides is null || collides(i));
+        }).ToList();
+    }
+
     public bool Overlaps(Rect box, Func<int, bool>? collides = null)
     {
         var near = new List<int>();
@@ -883,3 +991,6 @@ public sealed class Scene
 
 /// <summary>A pipe on a tile: its index among the blueprint's entities (minus one and less for one in hand), and its game data.</summary>
 public readonly record struct PipeAt(int Index, EntityInfo Info);
+
+/// <summary>A wall or gate on a tile: its item, its prototype, and its direction (a gate's line).</summary>
+public readonly record struct WallAt(int Index, EntityInfo Info, int Direction);

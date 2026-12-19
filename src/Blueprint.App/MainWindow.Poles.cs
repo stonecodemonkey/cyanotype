@@ -18,14 +18,15 @@ public partial class MainWindow
     private Pole? PoleOf(BlueprintEntity entity) =>
         _prototypes?.Find(entity.Name)?.Pole is { } info ? new Pole(entity.EntityNumber, entity.X, entity.Y, info) : null;
 
-    /// <summary>Every pole in the blueprint.</summary>
-    private List<Pole> Poles() =>
-        _history is null ? [] : _history.Blueprint.Entities.Select(PoleOf).OfType<Pole>().ToList();
+    /// <summary>Every pole in the blueprint, but those numbered in <paramref name="gone"/> (about to be removed).</summary>
+    private List<Pole> Poles(IReadOnlySet<int>? gone = null) =>
+        _history is null ? [] : _history.Blueprint.Entities.Select(PoleOf).OfType<Pole>().Where(p => gone?.Contains(p.Id) != true).ToList();
 
-    /// <summary>The copper wires between poles, each once.</summary>
-    private HashSet<(int A, int B)> CopperWires() =>
+    /// <summary>The copper wires between poles, each once (but those to poles in <paramref name="gone"/>).</summary>
+    private HashSet<(int A, int B)> CopperWires(IReadOnlySet<int>? gone = null) =>
         _history is null ? [] : _history.Blueprint.Wires
             .Where(w => w.Connector1 == PoleWiring.Copper && w.Connector2 == PoleWiring.Copper)
+            .Where(w => gone is null || !gone.Contains(w.Entity1) && !gone.Contains(w.Entity2))
             .Select(w => PoleWiring.Pair(w.Entity1, w.Entity2)).ToHashSet();
 
     private static BlueprintWire CopperWire(int a, int b) => new(a, PoleWiring.Copper, b, PoleWiring.Copper);
@@ -38,10 +39,10 @@ public partial class MainWindow
     /// copper to the poles in reach (<see cref="PoleWiring.Connect"/>); and, in a drag started on a
     /// pole already there, red and green, each colour the pole before it carries, to that pole.
     /// </summary>
-    private List<BlueprintWire> PoleWiresAt(BlueprintEntity at, int number)
+    private List<BlueprintWire> PoleWiresAt(BlueprintEntity at, int number, IReadOnlySet<int>? gone = null)
     {
         if (PoleOf(at) is not { } pole || _history is null) return [];
-        var taken = PoleWiring.Connect(pole with { Id = number }, Poles(), CopperWires());
+        var taken = PoleWiring.Connect(pole with { Id = number }, Poles(gone), CopperWires(gone));
         var wires = taken.Select(other => CopperWire(number, other)).ToList();
         // Only copper connects by itself. Red and green carry along a drag that started on a pole,
         // as in the game, and only while it goes on.
@@ -64,8 +65,8 @@ public partial class MainWindow
     }
 
     /// <summary>The wires a pole about to be placed takes, as one edit; null when it is no pole or takes none.</summary>
-    private AddWires? WiresForPlaced(BlueprintEntity placed, int number) =>
-        PoleWiresAt(placed, number) is { Count: > 0 } wires ? new AddWires(wires) : null;
+    private AddWires? WiresForPlaced(BlueprintEntity placed, int number, IReadOnlySet<int>? gone = null) =>
+        PoleWiresAt(placed, number, gone) is { Count: > 0 } wires ? new AddWires(wires) : null;
 
     /// <summary>The areas the poles already placed power, shown with a pole in hand.</summary>
     private List<Rect> PlacedSupply() =>
@@ -76,9 +77,11 @@ public partial class MainWindow
             .ToList();
 
     /// <summary>The wires a pole in hand would take where it stands, from its wire points to each pole's; none out of reach.</summary>
-    private List<(Point From, Point To, WireColor Color)>? GhostWires(BlueprintEntity inHand)
+    private List<(Point From, Point To, WireColor Color)>? GhostWires(BlueprintEntity inHand, IReadOnlyList<int>? clears = null)
     {
-        if (_history is null || PoleWiresAt(inHand, int.MinValue) is not { Count: > 0 } wires) return null;
+        var gone = _history is null || clears is null ? null
+            : clears.Where(i => i < _history.Blueprint.Entities.Count).Select(i => _history.Blueprint.Entities[i].EntityNumber).ToHashSet();
+        if (_history is null || PoleWiresAt(inHand, int.MinValue, gone) is not { Count: > 0 } wires) return null;
         var byNumber = _history.Blueprint.Entities.GroupBy(e => e.EntityNumber).ToDictionary(g => g.Key, g => g.First());
         return wires.Where(w => byNumber.ContainsKey(w.Entity2)).Select(w => (
             Scene.WirePointOf(inHand, w.Connector1, _prototypes),

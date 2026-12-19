@@ -83,8 +83,16 @@ public partial class MainWindow
             if (_prototypes.TileMask(t.Name) is { } mask) _tileMasks[(t.X, t.Y)] = mask;
     }
 
-    /// <summary>Whether a building can go where it stands: other buildings in the way, then the surface's rules.</summary>
-    private PlacementCheck CheckPlacement(EntityInfo info, BlueprintEntity entity)
+    /// <summary>
+    /// Whether a building can go where it stands: other buildings in the way, then the surface's rules.
+    /// With <paramref name="replace"/> (placed by hand), a building of the same fast-replace group on the
+    /// same spot isn't in the way: the new one replaces it, as in the game (<see cref="ReplaceTarget"/>).
+    /// With <paramref name="clear"/> (the game's super-forced build, Ctrl+Shift+click), what's in the way
+    /// isn't either: it is removed, but only where the building could go once it is (every rule of the
+    /// surface holds) and only if all of it can be removed (not the hub), as the game does (checked in the
+    /// game, 2026-12-19: a thruster on Nauvis or a chest on a platform is refused, and what's under it stays).
+    /// </summary>
+    private PlacementCheck CheckPlacement(EntityInfo info, BlueprintEntity entity, bool replace = false, bool clear = false)
     {
         var mask = info.Rules?.Mask;
         var blueprint = _history?.Blueprint;
@@ -93,8 +101,38 @@ public partial class MainWindow
             if (mask is not { } own || blueprint is null || i >= blueprint.Entities.Count) return true;
             return _prototypes!.Find(blueprint.Entities[i].Name)?.Rules?.Mask is not { } other || own.Collides(other);
         }
-        if (Canvas.Scene?.Overlaps(FootprintOf(info, entity), InTheWay) == true) return new(Verdict.Refused, "Something is in the way.");
+        if (Canvas.Scene?.OverlapsAll(FootprintOf(info, entity), InTheWay) is { Count: > 0 } hits)
+        {
+            if (replace && ReplaceTarget(info, entity, InTheWay) is int old) return CheckSurface(info, entity) with { Replaces = old };
+            if (!clear || blueprint is null) return new(Verdict.Refused, "Something is in the way: Ctrl+Shift+click removes it, as the game's super-forced build does.");
+            foreach (int i in hits)
+                if (i >= blueprint.Entities.Count || _prototypes!.Find(blueprint.Entities[i].Name) is not { MiningTime: not null })
+                    return new(Verdict.Refused, $"{(i < blueprint.Entities.Count ? blueprint.Entities[i].Name : "Something")} is in the way, and it can't be removed.");
+            var check = CheckSurface(info, entity);
+            return check.Verdict == Verdict.Refused ? check : check with { Clears = hits };
+        }
         return CheckSurface(info, entity);
+    }
+
+    /// <summary>
+    /// The building a building placed by hand replaces, as the game's fast replace does (checked in the game,
+    /// 2026-12-19: a gate on a wall, an iron chest on a wooden one, a fast belt on a belt): the only one in
+    /// the way, of the same <c>fast_replaceable_group</c>, on the same footprint, and not the same building
+    /// facing the same way (that one stays, and nothing is placed). Null when there is none.
+    /// </summary>
+    private int? ReplaceTarget(EntityInfo info, BlueprintEntity entity, Func<int, bool> inTheWay)
+    {
+        if (info.FastReplace is not { } group || _history is null || Canvas.Scene is not { } scene) return null;
+        var box = FootprintOf(info, entity);
+        var hits = scene.OverlapsAll(box, inTheWay);
+        if (hits.Count != 1 || hits[0] >= _history.Blueprint.Entities.Count) return null;
+        var old = _history.Blueprint.Entities[hits[0]];
+        if (_prototypes!.Find(old.Name) is not { } oldInfo || oldInfo.FastReplace != group) return null;
+        var oldBox = FootprintOf(oldInfo, old);
+        if (Math.Abs(oldBox.X - box.X) > 1e-6 || Math.Abs(oldBox.Y - box.Y) > 1e-6
+            || Math.Abs(oldBox.Width - box.Width) > 1e-6 || Math.Abs(oldBox.Height - box.Height) > 1e-6) return null;
+        if (old.Name == entity.Name && old.Direction == entity.Direction) return null;
+        return hits[0];
     }
 
     private PlacementCheck CheckSurface(EntityInfo info, BlueprintEntity entity) =>

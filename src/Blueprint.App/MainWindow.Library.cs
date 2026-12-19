@@ -595,6 +595,7 @@ public partial class MainWindow
     /// </summary>
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (IsBuildModifier(e)) UpdateGhost(); // Shift and Ctrl+Shift change what a click would build
         if (EditorKey(e))
         {
             e.Handled = true;
@@ -603,4 +604,12 @@ public partial class MainWindow
         if (Keyboard.FocusedElement is TextBox || Keyboard.FocusedElement == Canvas) return;
         if (e.Key is Key.W or Key.A or Key.S or Key.D && Canvas.StartPan(e.Key)) e.Handled = true;
     }
+
+    private void Window_PreviewKeyUp(object sender, KeyEventArgs e)
+    {
+        if (IsBuildModifier(e)) UpdateGhost();
+    }
+
+    private static bool IsBuildModifier(KeyEventArgs e) =>
+        (e.Key == Key.System ? e.SystemKey : e.Key) is Key.LeftShift or Key.RightShift or Key.LeftCtrl or Key.RightCtrl;
 }

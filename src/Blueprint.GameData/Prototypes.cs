@@ -48,6 +48,10 @@ public sealed record TileVariants(string File, int Count, int Size, double Scale
 /// <param name="PortsNeedFluidRecipe">Its fluid connections are there only with a recipe that takes or makes a fluid (<c>fluid_boxes_off_when_no_fluid_recipe</c>).</param>
 /// <param name="Pipe">A pipe's pictures, one per shape (pipes and infinity pipes); else null.</param>
 /// <param name="UndergroundReach">A pipe to ground's reach to its other end, in tiles (<see cref="FluidPort.UndergroundReach"/>); else 0.</param>
+/// <param name="Wall">A wall's pictures; else null.</param>
+/// <param name="Gate">A gate's pictures; else null.</param>
+/// <param name="FastReplace">Its <c>fast_replaceable_group</c>: placed by hand on a building of the same group and footprint,
+/// it replaces it (a gate on a wall, an iron chest on a wooden one); null when it has none.</param>
 public sealed record EntityInfo(string Name, string Type, Box CollisionBox, IReadOnlyList<IconLayer> Icon, bool Placeable,
     IReadOnlyList<SpriteLayer>[]? Sprites = null, IReadOnlyList<SpriteLayer>[]? PlatformSprites = null,
     ConnectionSet? Connections = null, ConnectionSet? PlatformConnections = null,
@@ -57,7 +61,8 @@ public sealed record EntityInfo(string Name, string Type, Box CollisionBox, IRea
     double? MiningTime = null, PoleInfo? Pole = null, Box? SelectionBox = null, bool Electric = false,
     bool Mirrors = false, bool Flips = true, IReadOnlyList<SpriteLayer>[]? FlippedSprites = null,
     IReadOnlyList<SpriteLayer>[]? FlippedCircuitConnector = null,
-    IReadOnlyList<FluidPort>? Ports = null, bool PortsNeedFluidRecipe = false, PipeArt? Pipe = null, int UndergroundReach = 0)
+    IReadOnlyList<FluidPort>? Ports = null, bool PortsNeedFluidRecipe = false, PipeArt? Pipe = null, int UndergroundReach = 0,
+    WallArt? Wall = null, GateArt? Gate = null, string? FastReplace = null)
 {
     /// <summary>
     /// The grid a blueprint holding it moves by, in tiles: 2 for rails (their pieces sit on a
@@ -373,7 +378,11 @@ public sealed class Prototypes
                     placeable ? FluidPort.Read(type.Name, p) : null,
                     p.TryGetProperty("fluid_boxes_off_when_no_fluid_recipe", out var off) && off.ValueKind == JsonValueKind.True,
                     !placeable ? null : type.Name is "pipe" or "infinity-pipe" ? PipeArt.Read(p) : type.Name == "heat-pipe" ? PipeArt.ReadHeat(p) : null,
-                    placeable && type.Name == "pipe-to-ground" ? FluidPort.UndergroundReach(p) : 0));
+                    placeable && type.Name == "pipe-to-ground" ? FluidPort.UndergroundReach(p) : 0,
+                    placeable && type.Name == "wall" ? WallArt.Read(p) : null,
+                    placeable && type.Name == "gate" ? GateArt.Read(p) : null,
+                    placeable && p.TryGetProperty("fast_replaceable_group", out var frg) && frg.ValueKind == JsonValueKind.String
+                        && frg.GetString() is { Length: > 0 } group ? group : null));
             }
         }
         var tileColors = new Dictionary<string, (byte, byte, byte)>(StringComparer.Ordinal);

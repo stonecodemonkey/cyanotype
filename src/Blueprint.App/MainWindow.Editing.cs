@@ -328,10 +328,15 @@ public partial class MainWindow
         }
         var info = _prototypes!.Find(entity.Name)!;
         bool platform = _surface?.Platform ?? Scene.OnPlatform(_history.Blueprint, _prototypes);
-        var check = CheckPlacement(info, entity);
-        Canvas.Ghost = Scene.GhostOf([entity], _prototypes, platform, check.Verdict == Verdict.Refused, _history.Blueprint, Canvas.Scene)
+        var check = CheckPlacement(info, entity, replace: true, clear: SuperForceBuild);
+        var ghost = Scene.GhostOf([entity], _prototypes, platform, check.Verdict == Verdict.Refused, _history.Blueprint, Canvas.Scene);
+        Canvas.Ghost = ghost
             with
             {
+                // What it would replace, or remove from its way, goes from under it.
+                Replaced = check.Replaces >= 0 || check.Clears is not null
+                    ? new HashSet<int>([.. ghost.Replaced ?? new HashSet<int>(), .. check.Clears ?? [], .. check.Replaces >= 0 ? [check.Replaces] : Array.Empty<int>()])
+                    : ghost.Replaced,
                 // Foundation that force build would lay shows as the game shows it: red boxes on those cells, nothing more.
                 Warning = check.Verdict == Verdict.NotBuildableYet && check.Missing is null,
                 Marks = check.Marks?.Select(b => new Rect(b.Left, b.Top, b.Width, b.Height)).ToList(),
@@ -339,7 +344,7 @@ public partial class MainWindow
                 Supply = info.Pole is { SupplyArea: > 0 } pole
                     ? new Rect(entity.X - pole.SupplyArea, entity.Y - pole.SupplyArea, 2 * pole.SupplyArea, 2 * pole.SupplyArea)
                     : null,
-                Wires = info.Pole is not null && check.Verdict != Verdict.Refused ? GhostWires(entity) : null,
+                Wires = info.Pole is not null && check.Verdict != Verdict.Refused ? GhostWires(entity, check.Clears) : null,
                 PlacedSupply = info.Pole is not null ? PlacedSupply() : null,
             };
     }
@@ -379,7 +384,7 @@ public partial class MainWindow
             _dragReach = 0;
             _dragPairFrom = 0;
             if (info.Pole is { } held) StartPoleDrag(world, new Point(entity.X, entity.Y), held.Reach);
-            var check = CheckPlacement(info, entity);
+            var check = CheckPlacement(info, entity, replace: true, clear: SuperForceBuild);
             if (check.Verdict == Verdict.Refused || check.Missing is not null && !ForceBuild)
             {
                 Message(check.Why!);
@@ -420,7 +425,7 @@ public partial class MainWindow
                 Y = _dragAxis == 2 ? _dragFrom.Y + j * step : _dragFrom.Y,
             };
             Pair(at, info); // where it stands, among those the drag has placed so far
-            var check = CheckPlacement(info, at);
+            var check = CheckPlacement(info, at, replace: true, clear: SuperForceBuild);
             if (check.Verdict != Verdict.Refused && (check.Missing is null || ForceBuild)) // what can't go is skipped quietly
                 Build(at, check);
         }
@@ -429,6 +434,12 @@ public partial class MainWindow
 
     /// <summary>Shift held: the game's force build, which lays foundation where a building needs it.</summary>
     private static bool ForceBuild => (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+
+    /// <summary>
+    /// Ctrl+Shift held: the game's super-forced build, which also removes what's in the way, where the
+    /// building could go once it is (in the game, it marks them for deconstruction).
+    /// </summary>
+    private static bool SuperForceBuild => (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Shift)) == (ModifierKeys.Control | ModifierKeys.Shift);
 
     /// <summary>
     /// Adds a building; with foundation missing under it (force build), the foundation too; a pole
@@ -441,22 +452,49 @@ public partial class MainWindow
             Message($"The foundation under {entity.Name} would leave a hole in the platform: the game allows no holes.");
             return;
         }
-        var add = new AddEntities(_history!.Blueprint, new Fragment([entity.Json], []));
-        var edits = new List<IEdit> { add };
-        string description = add.Description;
+        var blueprint = _history!.Blueprint;
+        BlueprintEntity? old = check.Replaces >= 0 && check.Replaces < blueprint.Entities.Count ? blueprint.Entities[check.Replaces] : null;
+        bool sameType = old is not null && _prototypes!.Find(old.Name)?.Type == _prototypes.Find(entity.Name)?.Type;
+        if (old is not null && sameType)
+        {
+            // Replacing one of its own type (a chest, a belt, a pole) keeps its settings and wires, as the game does.
+            entity = new BlueprintEntity((JsonObject)entity.Json.DeepClone());
+            foreach (var (key, value) in old.Json)
+                if (!entity.Json.ContainsKey(key) && key is not ("entity_number" or "name" or "position" or "direction" or "mirror" or "quality" or "type"))
+                    entity.Json[key] = value?.DeepClone();
+        }
+        var add = new AddEntities(blueprint, new Fragment([entity.Json], []));
+        var edits = new List<IEdit>();
+        if (old is not null) edits.Add(new RemoveEntities([old]));
+        var cleared = check.Clears?.Where(i => i < blueprint.Entities.Count).Select(i => blueprint.Entities[i]).ToList();
+        if (cleared is { Count: > 0 }) edits.Add(new RemoveEntities(cleared));
+        edits.Add(add);
+        string description = old is not null ? $"Replaced {old.Name} with {entity.Name}"
+            : cleared is { Count: > 0 } ? $"{add.Description}, removing {(cleared.Count == 1 ? cleared[0].Name : $"{cleared.Count} buildings")} in the way"
+            : add.Description;
         if (check.Missing is { Count: > 0 } cells && FoundationTile is { } tile)
         {
             edits.Add(new SetTiles(cells.Select(c => new BlueprintTile(tile, c.X, c.Y))));
             description += $" with {cells.Count} foundation";
         }
         int number = new BlueprintEntity(add.Added[0]).EntityNumber;
-        if (WiresForPlaced(entity, number) is { } wires)
+        if (old is not null)
+        {
+            if (sameType && blueprint.Wires.Where(w => w.Entity1 == old.EntityNumber || w.Entity2 == old.EntityNumber).ToList() is { Count: > 0 } kept)
+                edits.Add(new AddWires(kept.Select(w => w with
+                {
+                    Entity1 = w.Entity1 == old.EntityNumber ? number : w.Entity1,
+                    Entity2 = w.Entity2 == old.EntityNumber ? number : w.Entity2,
+                })));
+        }
+        else if (WiresForPlaced(entity, number, cleared?.Select(c => c.EntityNumber).ToHashSet()) is { } wires)
         {
             edits.Add(wires);
             description += ", with its wires";
         }
         if (PoleOf(entity) is not null) _dragPreviousPole = number;
         _history.Apply(edits.Count == 1 ? add : new CombinedEdit(description, [.. edits]));
+        if (old is not null || cleared is { Count: > 0 }) Message(description + ".");
     }
 
     private Point _dragFrom;    // where the drag's first building stands

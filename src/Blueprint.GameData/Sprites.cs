@@ -128,7 +128,8 @@ public static class SpriteReader
             foreach (var part in layers.EnumerateArray()) ReadVariation(part, k, into);
             return;
         }
-        if (ReadLayer(e, k) is { } l) into.Add(l);
+        // A layer shared by every variation (a wall's shadow) repeats its frame repeat_count times.
+        if (ReadLayer(e, k / Math.Max(1, Int(e, "repeat_count") ?? 1)) is { } l) into.Add(l);
     }
 
     /// <summary>
@@ -180,10 +181,14 @@ public static class SpriteReader
         if (ReadLayer(sheet, index, sheetLayout: true) is { } l) into.Add(l with { Layer = layer });
     }
 
-    /// <summary>One sprite's frame <paramref name="frame"/>, or null if it is a light, a glow, or unreadable.</summary>
-    internal static SpriteLayer? ReadLayer(JsonElement e, int frame, bool sheetLayout = false)
+    /// <summary>
+    /// One sprite's frame <paramref name="frame"/>, or null if it is a light, a glow, or unreadable.
+    /// With <paramref name="keepGlow"/>, a glow is kept (a wall's red light by a gate, which the game's
+    /// screenshots show by day as drawn).
+    /// </summary>
+    internal static SpriteLayer? ReadLayer(JsonElement e, int frame, bool sheetLayout = false, bool keepGlow = false)
     {
-        if (Bool(e, "draw_as_light") || Bool(e, "draw_as_glow")) return null;
+        if (Bool(e, "draw_as_light") || Bool(e, "draw_as_glow") && !keepGlow) return null;
         if (e.TryGetProperty("blend_mode", out var blend) && blend.ValueKind == JsonValueKind.String
             && blend.GetString()!.StartsWith("additive", StringComparison.Ordinal)) return null;
 
