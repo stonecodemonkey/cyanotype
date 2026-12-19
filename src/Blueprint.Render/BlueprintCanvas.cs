@@ -194,8 +194,15 @@ public sealed class BlueprintCanvas : FrameworkElement
         bool sprites = s >= SpriteMinScale && _sprites is not null;
 
         // Tiles: their art where sprites are drawn (one repeating patch per kind), else their map colour.
+        // Where sprites are drawn, their edges too: the platform's underside below them, hole covers above.
+        if (sprites)
+            foreach (var tile in scene.Tiles)
+                DrawEdges(dc, tile.Under, view);
         foreach (var tile in scene.Tiles)
             dc.DrawGeometry(sprites && tile.Art is { } art && _sprites!.TileBrush(art) is { } texture ? texture : tile.Fill, null, tile.Geometry);
+        if (sprites)
+            foreach (var tile in scene.Tiles)
+                DrawEdges(dc, tile.Over, view);
 
         DrawFootprints(dc, scene, view, outlines: s >= OutlineMinScale, iconsOnly: sprites);
 
@@ -295,6 +302,15 @@ public sealed class BlueprintCanvas : FrameworkElement
         LastVisibleCount = _visible.Count;
         LastImageCount = images;
         LastRenderMs = _renderWatch.Elapsed.TotalMilliseconds;
+    }
+
+    /// <summary>Edge pieces in view, in their order (lower pieces cover the ones above). Drawn in world tiles.</summary>
+    private void DrawEdges(DrawingContext dc, IReadOnlyList<EdgeDraw>? edges, Rect view)
+    {
+        if (edges is null) return;
+        foreach (var edge in edges)
+            if (edge.Rect.IntersectsWith(view) && _sprites!.Get(edge.Layer) is { } image)
+                dc.DrawImage(image, edge.Rect);
     }
 
     /// <summary>Every cell's footprints as one shape per style; outlined when zoomed in enough. Drawn in world tiles.</summary>

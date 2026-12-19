@@ -27,7 +27,26 @@ public struct SceneItem
 
 /// <summary>A layer of merged squares in one colour (a blueprint's tiles).</summary>
 /// <param name="Art">The tile's art, drawn instead of Fill where sprites are drawn; null for none.</param>
-public sealed record TileShape(Brush Fill, Geometry Geometry, TileArt? Art = null);
+/// <param name="Under">Edge pieces drawn under all tiles where sprites are drawn (the platform's underside), top down.</param>
+/// <param name="Over">Edge pieces drawn over the tiles (holes closed on all sides).</param>
+public sealed record TileShape(Brush Fill, Geometry Geometry, TileArt? Art = null,
+    IReadOnlyList<EdgeDraw>? Under = null, IReadOnlyList<EdgeDraw>? Over = null)
+{
+    /// <summary>The tiles and their edges, in world tiles.</summary>
+    public Rect Bounds
+    {
+        get
+        {
+            var bounds = Geometry.Bounds;
+            foreach (var edge in Under ?? []) bounds.Union(edge.Rect);
+            foreach (var edge in Over ?? []) bounds.Union(edge.Rect);
+            return bounds;
+        }
+    }
+}
+
+/// <summary>One edge piece and where it lands, in world tiles.</summary>
+public sealed record EdgeDraw(Rect Rect, SpriteLayer Layer);
 
 /// <summary>All wires of one colour, and their shadows, in world tiles.</summary>
 public sealed record WireShape(WireColor Color, Geometry Wires, Geometry Shadows);
@@ -56,7 +75,7 @@ public sealed class Scene
         if (items.Length == 0)
         {
             Rect tileBounds = Rect.Empty;
-            foreach (var tile in Tiles) tileBounds.Union(tile.Geometry.Bounds);
+            foreach (var tile in Tiles) tileBounds.Union(tile.Bounds);
             Bounds = tileBounds;
             _cellStart = [0, 0];
             _cellItems = [];
@@ -73,7 +92,7 @@ public sealed class Scene
                 Math.Max(cx - it.Bounds.Left, it.Bounds.Right - cx),
                 Math.Max(cy - it.Bounds.Top, it.Bounds.Bottom - cy)));
         }
-        foreach (var tile in Tiles) bounds.Union(tile.Geometry.Bounds);
+        foreach (var tile in Tiles) bounds.Union(tile.Bounds);
         Bounds = bounds;
 
         _originCellX = (int)Math.Floor(bounds.Left / CellSize);
@@ -456,6 +475,7 @@ public sealed class Scene
             .GroupBy(t => (Color: prototypes?.TileColor(t.Name) ?? ((byte)90, (byte)90, (byte)90), Art: prototypes?.TileArtOf(t.Name)))
             .ToList();
         var shapes = new List<TileShape>();
+        var all = tiles.Select(t => (t.X, t.Y)).ToHashSet();
         foreach (var group in byKind)
         {
             var geometry = new StreamGeometry { FillRule = FillRule.Nonzero };
@@ -482,9 +502,29 @@ public sealed class Scene
             var (r, g, b) = group.Key.Color;
             var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
             brush.Freeze();
-            shapes.Add(new TileShape(brush, geometry, group.Key.Art));
+            var (under, over) = BuildEdges(group.Key.Art?.Edges, group, all);
+            shapes.Add(new TileShape(brush, geometry, group.Key.Art, under, over));
         }
         return shapes;
+    }
+
+    /// <summary>
+    /// Edge pieces in the empty cells around one kind of tile (cells holding another kind of tile
+    /// aren't empty): those under the tiles, then those over them.
+    /// </summary>
+    private static (List<EdgeDraw>? Under, List<EdgeDraw>? Over) BuildEdges(
+        TileEdges? edges, IEnumerable<Format.BlueprintTile> tiles, HashSet<(int X, int Y)> all)
+    {
+        if (edges is null) return (null, null);
+        var under = new List<EdgeDraw>();
+        var over = new List<EdgeDraw>();
+        foreach (var piece in TileEdges.Find(tiles.Select(t => (t.X, t.Y)).ToHashSet()))
+        {
+            if (all.Contains((piece.X, piece.Y)) || edges.Layer(piece) is not { } layer) continue;
+            var draw = new EdgeDraw(SpriteRect(piece.X + 0.5, piece.Y + 0.5, layer), layer);
+            (piece.Kind == EdgeKind.O ? over : under).Add(draw);
+        }
+        return (under, over);
     }
 
     /// <summary>A collision box's size in whole tiles: the game makes boxes a little smaller than their tiles.</summary>

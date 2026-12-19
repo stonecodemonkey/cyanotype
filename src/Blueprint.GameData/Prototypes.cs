@@ -16,9 +16,9 @@ public sealed record IconLayer(string Path, int Size);
 /// A tile's art. Either sheets of variations (Main: each sheet holds Count squares of Size tiles,
 /// side by side; bigger sizes are placed with their probability), or one material texture
 /// (Material: Count panels side by side, each covering several tiles). Scale is as for sprites:
-/// at 0.5 a tile is 64 pixels.
+/// at 0.5 a tile is 64 pixels. Edges: how it meets empty cells, or null where it draws nothing there.
 /// </summary>
-public sealed record TileArt(IReadOnlyList<TileVariants> Main, TileVariants? Material);
+public sealed record TileArt(IReadOnlyList<TileVariants> Main, TileVariants? Material, TileEdges? Edges = null);
 
 /// <param name="Probability">For sizes over 1: how often a free square of that size takes one.</param>
 public sealed record TileVariants(string File, int Count, int Size, double Scale, double Probability);
@@ -183,8 +183,54 @@ public sealed class Prototypes
             foreach (var e in m.EnumerateArray())
                 if (Read(e) is { } variants) main.Add(variants);
         var material = v.TryGetProperty("material_background", out var mb) ? Read(mb) : null;
-        return main.Count > 0 || material is not null ? new TileArt(main, material) : null;
+        return main.Count > 0 || material is not null ? new TileArt(main, material, ReadEdges(v)) : null;
     }
+
+    private static readonly (string Name, EdgeKind Kind)[] EdgeNames =
+    [
+        ("side", EdgeKind.Side), ("outer_corner", EdgeKind.OuterCorner), ("inner_corner", EdgeKind.InnerCorner),
+        ("double_side", EdgeKind.DoubleSide), ("u_transition", EdgeKind.U),
+    ];
+
+    /// <summary>
+    /// The edge a tile draws into empty cells: only tiles whose transition background is drawn
+    /// under the tiles (the space platform's underside). On a planet the ground under a blueprint
+    /// is unknown, so other transitions aren't drawn.
+    /// </summary>
+    private static TileEdges? ReadEdges(JsonElement variants)
+    {
+        if (!variants.TryGetProperty("transition", out var tr) || tr.ValueKind != JsonValueKind.Object) return null;
+        if (!(tr.TryGetProperty("draw_background_layer_under_tiles", out var under) && under.ValueKind == JsonValueKind.True)) return null;
+        string? defaultSheet = Str(tr, "background_spritesheet") ?? Str(tr, "spritesheet");
+        var background = new Dictionary<EdgeKind, EdgeSheet>();
+        if (tr.TryGetProperty("background_layout", out var layout) && layout.ValueKind == JsonValueKind.Object)
+            foreach (var (name, kind) in EdgeNames)
+                if (ReadEdgeSheet(layout, name, defaultSheet) is { } sheet) background[kind] = sheet;
+        EdgeSheet? hole = tr.TryGetProperty("overlay_layout", out var overlay) && overlay.ValueKind == JsonValueKind.Object
+            ? ReadEdgeSheet(overlay, "o_transition", Str(tr, "overlay_spritesheet") ?? Str(tr, "spritesheet"))
+            : null;
+        return background.Count > 0 || hole is not null ? new TileEdges(background, hole) : null;
+    }
+
+    /// <summary>One kind's sheet from a TileTransitionVariantLayout: its own table, else the layout's name_* fields.</summary>
+    private static EdgeSheet? ReadEdgeSheet(JsonElement layout, string name, string? defaultSheet)
+    {
+        layout.TryGetProperty(name, out var own);
+        JsonElement? Get(string field) =>
+            own.ValueKind == JsonValueKind.Object && own.TryGetProperty(field, out var x) ? x
+            : layout.TryGetProperty(name + "_" + field, out var y) ? y
+            : layout.TryGetProperty(field, out var z) ? z
+            : null;
+        double? Num(string field) => Get(field) is { ValueKind: JsonValueKind.Number } n ? n.GetDouble() : null;
+        string? file = Get("spritesheet") is { ValueKind: JsonValueKind.String } s ? s.GetString() : defaultSheet;
+        int count = (int)(Num("count") ?? 0);
+        if (file is null || count <= 0) return null;
+        return new EdgeSheet(file, count, Num("scale") ?? 1, (int)(Num("tile_height") ?? 1),
+            (int)(Num("x") ?? 0) + (int)(Num("x_offset") ?? 0), (int)(Num("y") ?? 0) + (int)(Num("y_offset") ?? 0));
+    }
+
+    private static string? Str(JsonElement e, string name) =>
+        e.TryGetProperty(name, out var x) && x.ValueKind == JsonValueKind.String ? x.GetString() : null;
 
     /// <summary>Every icon a blueprint's icons can name, by signal type and name.</summary>
     private static void ReadSignalIcons(JsonElement raw, Dictionary<string, EntityInfo> entities, Dictionary<(string, string), IconLayer> into)

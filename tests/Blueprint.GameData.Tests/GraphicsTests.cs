@@ -208,6 +208,31 @@ public sealed class GraphicsTests
     }
 
     [TestMethod]
+    public void PlatformEdgesComeFromTheUndersideSheets()
+    {
+        var edges = Protos.TileArtOf("space-platform-foundation")!.Edges!;
+        Assert.HasCount(5, edges.Background);
+        Assert.AreEqual(8, edges.Background[EdgeKind.Side].TileHeight);
+        Assert.IsNotNull(edges.Hole);
+        // Tiles on a planet draw nothing into the unknown ground around them.
+        Assert.IsNull(Protos.TileArtOf("refined-concrete")!.Edges);
+
+        // Every direction of every kind, at every variant, lies inside its sheet.
+        foreach (var kind in Enum.GetValues<EdgeKind>())
+        {
+            int rows = kind switch { EdgeKind.O => 1, EdgeKind.DoubleSide => 2, _ => 4 };
+            var sheet = kind == EdgeKind.O ? edges.Hole : edges.Background[kind];
+            for (int row = 0; row < rows; row++)
+                for (int x = 0; x < 40; x++)
+                {
+                    var l = edges.Layer(new TileEdges.Piece(x, 0, kind, row))!;
+                    var size = PngSize(l.File)!.Value;
+                    Assert.IsTrue(l.X + l.Width <= size.Item1 && l.Y + l.Height <= size.Item2, $"{kind} row {row}: {l.File}");
+                }
+        }
+    }
+
+    [TestMethod]
     public void SpecialTypesWaitForTheirRenderers()
     {
         Assert.IsNull(Protos.Find("transport-belt")!.Sprites);
