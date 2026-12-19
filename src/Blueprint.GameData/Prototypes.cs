@@ -35,12 +35,13 @@ public sealed record TileVariants(string File, int Count, int Size, double Scale
 /// <param name="Belt">A transport belt's pieces (straights, corners, line ends), drawn by its neighbours; else null.</param>
 /// <param name="Underground">An underground belt's pictures and reach; else null.</param>
 /// <param name="Splitter">A splitter's (or lane splitter's) pictures; else null.</param>
+/// <param name="Rules">Its collision mask, surface conditions and tile rules; null where the dump has none of them.</param>
 public sealed record EntityInfo(string Name, string Type, Box CollisionBox, IReadOnlyList<IconLayer> Icon, bool Placeable,
     IReadOnlyList<SpriteLayer>[]? Sprites = null, IReadOnlyList<SpriteLayer>[]? PlatformSprites = null,
     ConnectionSet? Connections = null, ConnectionSet? PlatformConnections = null,
     IReadOnlyDictionary<int, WirePoint>[]? WirePoints = null, IReadOnlyList<SpriteLayer>[]? CircuitConnector = null,
     int Directions = 4, int BuildGrid = 1, PlacedTurn PlacedTurn = PlacedTurn.Full, BeltArt? Belt = null,
-    UndergroundArt? Underground = null, SplitterArt? Splitter = null);
+    UndergroundArt? Underground = null, SplitterArt? Splitter = null, PlacementRules? Rules = null);
 
 /// <summary>What R does to a building already placed, as the game's own rotate does.</summary>
 public enum PlacedTurn
@@ -55,8 +56,14 @@ public enum PlacedTurn
     NeedsRecipe,
 }
 
-/// <summary>An item in the palette: it places <paramref name="Entity"/>.</summary>
-public sealed record PaletteItem(string Item, string Entity, IReadOnlyList<IconLayer> Icon);
+/// <summary>
+/// What a new space platform starts with, from the game's starter pack (<c>space-platform-starter-pack</c>):
+/// the building its trigger creates at the centre (the hub) and its tiles.
+/// </summary>
+public sealed record StarterPlatform(string Hub, IReadOnlyList<(string Tile, int X, int Y)> Tiles);
+
+/// <summary>An item in the palette: it places the building <paramref name="Entity"/>, or with <paramref name="Tile"/> a tile (Entity empty).</summary>
+public sealed record PaletteItem(string Item, string Entity, IReadOnlyList<IconLayer> Icon, TilePlacement? Tile = null);
 
 /// <summary>A tab of the palette (an item group), its subgroups as rows, in the game's order.</summary>
 public sealed record PaletteGroup(string Name, IReadOnlyList<IconLayer> Icon, IReadOnlyList<IReadOnlyList<PaletteItem>> Rows);
@@ -106,6 +113,31 @@ public sealed class Prototypes
 
     public int EntityCount => _entities.Count;
 
+    /// <summary>The collision layers, for reading masks and naming them.</summary>
+    public CollisionLayers Layers { get; private set; } = new();
+
+    /// <summary>The surfaces a blueprint can be for: the planets in the game's order, then the space platform.</summary>
+    public IReadOnlyList<Surface> Surfaces { get; private set; } = [];
+
+    /// <summary>The surface with this name ("nauvis", "space-platform", ...), or null.</summary>
+    public Surface? FindSurface(string? name) => Surfaces.FirstOrDefault(s => s.Name == name);
+
+    private readonly Dictionary<string, CollisionMask> _tileMasks = new(StringComparer.Ordinal);
+
+    /// <summary>A tile's collision mask, or null for a tile the dump doesn't have.</summary>
+    public CollisionMask? TileMask(string name) => _tileMasks.TryGetValue(name, out var m) ? m : null;
+
+    /// <summary>The game's starter platform (the hub and its foundation), or null without Space Age.</summary>
+    public StarterPlatform? Starter { get; private set; }
+
+    private readonly HashSet<string> _uncoverable = new(StringComparer.Ordinal);
+
+    /// <summary>Whether another tile may be laid over this one (platform foundation may not: <c>allows_being_covered</c>).</summary>
+    public bool CanBeCovered(string tile) => !_uncoverable.Contains(tile);
+
+    /// <summary>The tile a space platform has wherever it has no foundation.</summary>
+    public CollisionMask EmptySpace => TileMask("empty-space") ?? default;
+
     public EntityInfo? Find(string name) => _entities.GetValueOrDefault(name);
 
     /// <summary>A tile's colour on the map, or null for a tile the dump doesn't have.</summary>
@@ -153,6 +185,17 @@ public sealed class Prototypes
             }
         }
 
+        // Collision layers in the game's order, then each type's default mask.
+        var collisionLayers = new CollisionLayers();
+        if (raw.TryGetProperty("collision-layer", out var layerProtos) && layerProtos.ValueKind == JsonValueKind.Object)
+            foreach (var layer in layerProtos.EnumerateObject()) collisionLayers.Bit(layer.Name);
+        var defaultMasks = new Dictionary<string, CollisionMask>(StringComparer.Ordinal);
+        if (raw.TryGetProperty("utility-constants", out var constants) && constants.ValueKind == JsonValueKind.Object)
+            foreach (var c in constants.EnumerateObject())
+                if (c.Value.TryGetProperty("default_collision_masks", out var masks) && masks.ValueKind == JsonValueKind.Object)
+                    foreach (var m in masks.EnumerateObject())
+                        if (m.Value.ValueKind == JsonValueKind.Object) defaultMasks.TryAdd(m.Name, collisionLayers.Read(m.Value));
+
         // Pass 2: every prototype with a collision box is an entity.
         var entities = new Dictionary<string, EntityInfo>(StringComparer.Ordinal);
         foreach (var type in raw.EnumerateObject())
@@ -181,7 +224,8 @@ public sealed class Prototypes
                     PlacedTurnOf(type.Name, p, directions, box),
                     placeable && type.Name == "transport-belt" ? BeltArt.Read(p) : null,
                     placeable && type.Name == "underground-belt" ? UndergroundArt.Read(p) : null,
-                    placeable && type.Name is "splitter" or "lane-splitter" ? SplitterArt.Read(p) : null));
+                    placeable && type.Name is "splitter" or "lane-splitter" ? SplitterArt.Read(p) : null,
+                    placeable ? ReadRules(type.Name, p, collisionLayers, defaultMasks) : null));
             }
         }
         var tileColors = new Dictionary<string, (byte, byte, byte)>(StringComparer.Ordinal);
@@ -196,14 +240,109 @@ public sealed class Prototypes
                 if (ReadIcon(quality.Value) is [var first, ..])
                     qualityIcons[quality.Name] = first;
 
-        var result = new Prototypes(entities, tileColors, qualityIcons);
+        var result = new Prototypes(entities, tileColors, qualityIcons) { Layers = collisionLayers };
+        if (tiles.ValueKind == JsonValueKind.Object)
+            foreach (var tile in tiles.EnumerateObject())
+                if (tile.Value.TryGetProperty("collision_mask", out var mask) && mask.ValueKind == JsonValueKind.Object)
+                {
+                    result._tileMasks[tile.Name] = collisionLayers.Read(mask);
+                    if (tile.Value.TryGetProperty("allows_being_covered", out var c) && c.ValueKind == JsonValueKind.False)
+                        result._uncoverable.Add(tile.Name);
+                }
+        result.Surfaces = ReadSurfaces(raw);
+        result.Starter = ReadStarter(raw, entities);
         if (tiles.ValueKind == JsonValueKind.Object)
             foreach (var tile in tiles.EnumerateObject())
                 if (ReadTileArt(tile.Value) is { } art) result._tileArt[tile.Name] = art;
         ReadSignalIcons(raw, entities, result._signalIcons);
-        result.Palette = ReadPalette(raw, entities);
+        result.Palette = ReadPalette(raw, entities, collisionLayers);
         return result;
     }
+
+    /// <summary>A building's collision mask (its own, or its type's default), surface conditions and tile rules.</summary>
+    private static PlacementRules ReadRules(string type, JsonElement p, CollisionLayers layers, Dictionary<string, CollisionMask> defaults)
+    {
+        var mask = p.TryGetProperty("collision_mask", out var own) && own.ValueKind == JsonValueKind.Object
+            ? layers.Read(own)
+            : defaults.GetValueOrDefault(type, defaults.GetValueOrDefault("assembling-machine"));
+        var conditions = new List<SurfaceCondition>();
+        if (p.TryGetProperty("surface_conditions", out var sc) && sc.ValueKind == JsonValueKind.Array)
+            foreach (var c in sc.EnumerateArray())
+                if (c.TryGetProperty("property", out var name) && name.ValueKind == JsonValueKind.String)
+                    conditions.Add(new SurfaceCondition(name.GetString()!,
+                        c.TryGetProperty("min", out var min) && min.ValueKind == JsonValueKind.Number ? min.GetDouble() : double.NegativeInfinity,
+                        c.TryGetProperty("max", out var max) && max.ValueKind == JsonValueKind.Number ? max.GetDouble() : double.PositiveInfinity));
+        var rules = new List<TileRule>();
+        if (p.TryGetProperty("tile_buildability_rules", out var tb) && tb.ValueKind == JsonValueKind.Array)
+            foreach (var r in tb.EnumerateArray())
+            {
+                if (!r.TryGetProperty("area", out var area) || !TryReadBox(area, out Box box)) continue;
+                ulong Layers(string key) => r.TryGetProperty(key, out var m) && m.ValueKind == JsonValueKind.Object ? layers.Read(m).Layers : 0;
+                rules.Add(new TileRule(box, Layers("required_tiles"), Layers("colliding_tiles")));
+            }
+        return new PlacementRules(mask, conditions, rules);
+    }
+
+    /// <summary>The planets, in the game's order, then the space platform; each property not given takes its default.</summary>
+    private static IReadOnlyList<Surface> ReadSurfaces(JsonElement raw)
+    {
+        var defaults = new Dictionary<string, double>(StringComparer.Ordinal);
+        if (raw.TryGetProperty("surface-property", out var props) && props.ValueKind == JsonValueKind.Object)
+            foreach (var prop in props.EnumerateObject())
+                if (prop.Value.TryGetProperty("default_value", out var v) && v.ValueKind == JsonValueKind.Number)
+                    defaults[prop.Name] = v.GetDouble();
+        Surface Make(string name, string title, bool platform, JsonElement p)
+        {
+            var values = new Dictionary<string, double>(defaults, StringComparer.Ordinal);
+            if (p.TryGetProperty("surface_properties", out var sp) && sp.ValueKind == JsonValueKind.Object)
+                foreach (var v in sp.EnumerateObject())
+                    if (v.Value.ValueKind == JsonValueKind.Number) values[v.Name] = v.Value.GetDouble();
+            return new Surface(name, title, platform, values, ReadIcon(p));
+        }
+        var surfaces = new List<Surface>();
+        if (raw.TryGetProperty("planet", out var planets) && planets.ValueKind == JsonValueKind.Object)
+            surfaces.AddRange(planets.EnumerateObject()
+                .OrderBy(p => p.Value.TryGetProperty("order", out var o) && o.ValueKind == JsonValueKind.String ? o.GetString() : p.Name, StringComparer.Ordinal)
+                .Select(p => Make(p.Name, Title(p.Name), false, p.Value)));
+        if (raw.TryGetProperty("surface", out var others) && others.ValueKind == JsonValueKind.Object
+            && others.TryGetProperty("space-platform", out var platform))
+            surfaces.Add(Make("space-platform", "a space platform", true, platform));
+        return surfaces;
+    }
+
+    /// <summary>The starter pack: the game's own, else the first a mod has; its hub is the entity its trigger creates.</summary>
+    private static StarterPlatform? ReadStarter(JsonElement raw, Dictionary<string, EntityInfo> entities)
+    {
+        if (!raw.TryGetProperty("space-platform-starter-pack", out var packs) || packs.ValueKind != JsonValueKind.Object) return null;
+        var all = packs.EnumerateObject().ToList();
+        if (all.Count == 0) return null;
+        var pack = (all.FirstOrDefault(p => p.Name == "space-platform-starter-pack").Value is { ValueKind: JsonValueKind.Object } own ? own : all[0].Value);
+        string? hub = null;
+        void Find(JsonElement e)
+        {
+            if (hub is not null) return;
+            if (e.ValueKind == JsonValueKind.Object)
+            {
+                if (e.TryGetProperty("type", out var t) && t.ValueKind == JsonValueKind.String && t.GetString() == "create-entity"
+                    && e.TryGetProperty("entity_name", out var n) && n.ValueKind == JsonValueKind.String && entities.ContainsKey(n.GetString()!))
+                    hub = n.GetString();
+                foreach (var p in e.EnumerateObject()) Find(p.Value);
+            }
+            else if (e.ValueKind == JsonValueKind.Array)
+                foreach (var x in e.EnumerateArray()) Find(x);
+        }
+        if (pack.TryGetProperty("trigger", out var trigger)) Find(trigger);
+        var tiles = new List<(string, int, int)>();
+        if (pack.TryGetProperty("tiles", out var ts) && ts.ValueKind == JsonValueKind.Array)
+            foreach (var t in ts.EnumerateArray())
+                if (t.TryGetProperty("tile", out var name) && name.ValueKind == JsonValueKind.String
+                    && t.TryGetProperty("position", out var pos) && pos.ValueKind == JsonValueKind.Array && pos.GetArrayLength() >= 2)
+                    tiles.Add((name.GetString()!, pos[0].GetInt32(), pos[1].GetInt32()));
+        return hub is null ? null : new StarterPlatform(hub, tiles);
+    }
+
+    /// <summary>A prototype name as a title: "nauvis" as "Nauvis", "my-world" as "My world".</summary>
+    private static string Title(string name) => name.Length == 0 ? name : char.ToUpperInvariant(name[0]) + name[1..].Replace('-', ' ');
 
     /// <summary>Types drawn another way for now whose buildings turn (the rest of those don't, but gates go two ways).</summary>
     private static readonly HashSet<string> TurningSpecialTypes = new(StringComparer.Ordinal)
@@ -284,7 +423,7 @@ public sealed class Prototypes
     /// blueprints don't hold, or hidden items), by item group and subgroup, each sorted by its
     /// order string and then its name, as the game sorts them.
     /// </summary>
-    private static IReadOnlyList<PaletteGroup> ReadPalette(JsonElement raw, Dictionary<string, EntityInfo> entities)
+    private static IReadOnlyList<PaletteGroup> ReadPalette(JsonElement raw, Dictionary<string, EntityInfo> entities, CollisionLayers layers)
     {
         static string Str(JsonElement e, string name, string fallback = "") =>
             e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : fallback;
@@ -310,12 +449,17 @@ public sealed class Prototypes
             {
                 var p = proto.Value;
                 if (p.ValueKind != JsonValueKind.Object || Hidden(p)) continue;
-                string placed = Str(p, "place_result");
-                if (placed.Length == 0 || !entities.TryGetValue(placed, out var entity) || !entity.Placeable) continue;
-                if (NotInBlueprints.Contains(entity.Type) || !seen.Add(proto.Name)) continue;
                 string subgroup = Str(p, "subgroup", "other");
                 string group = subgroups.TryGetValue(subgroup, out var sg) ? sg.Group : "other";
                 var icon = ReadIcon(p);
+                if (TilePlacement.Read(proto.Name, p, layers) is { } tile)
+                {
+                    if (seen.Add(proto.Name)) items.Add((group, subgroup, Str(p, "order"), new PaletteItem(proto.Name, "", icon, tile)));
+                    continue;
+                }
+                string placed = Str(p, "place_result");
+                if (placed.Length == 0 || !entities.TryGetValue(placed, out var entity) || !entity.Placeable) continue;
+                if (NotInBlueprints.Contains(entity.Type) || !seen.Add(proto.Name)) continue;
                 items.Add((group, subgroup, Str(p, "order"), new PaletteItem(proto.Name, placed, icon.Count > 0 ? icon : entity.Icon)));
             }
         }

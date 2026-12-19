@@ -221,18 +221,19 @@ public sealed class Scene
     /// <paramref name="tiles"/>: the tile shapes of an earlier scene of the same blueprint, when
     /// an edit left its tiles alone (they are most of the cost: 34 of 43 ms on a 19,000-tile platform).
     /// </summary>
-    public static Scene Build(Format.Blueprint blueprint, Prototypes? prototypes, IReadOnlyList<TileShape>? tiles = null)
+    /// <param name="platform">Draw it as on a space platform (or not); null works it out from the blueprint.</param>
+    public static Scene Build(Format.Blueprint blueprint, Prototypes? prototypes, IReadOnlyList<TileShape>? tiles = null, bool? platform = null)
     {
         var entities = blueprint.Entities;
         var items = new SceneItem[entities.Count];
-        bool platform = IsPlatform(blueprint, prototypes);
+        bool onPlatform = platform ?? IsPlatform(blueprint, prototypes);
         var circuitWired = CircuitWired(blueprint);
         var conveyors = new Dictionary<(int X, int Y), Conveyor>();
         for (int i = 0; i < entities.Count; i++) AddConveyor(conveyors, i, entities[i], prototypes);
         var at = Lookup(conveyors);
         for (int i = 0; i < items.Length; i++)
-            items[i] = Layout(entities[i], prototypes, platform, circuitWired.Contains(entities[i].EntityNumber), at);
-        AddConnections(items, entities, prototypes, platform);
+            items[i] = Layout(entities[i], prototypes, onPlatform, circuitWired.Contains(entities[i].EntityNumber), at);
+        AddConnections(items, entities, prototypes, onPlatform);
         return new Scene(items, tiles ?? BuildTiles(blueprint, prototypes), BuildWires(blueprint, items, prototypes)) { Conveyors = conveyors };
     }
 
@@ -591,15 +592,19 @@ public sealed class Scene
         return best;
     }
 
-    /// <summary>Whether any item's footprint overlaps <paramref name="box"/> (touching edges don't count).</summary>
-    public bool Overlaps(Rect box)
+    /// <summary>
+    /// Whether any item's footprint overlaps <paramref name="box"/> (touching edges don't count);
+    /// with <paramref name="collides"/>, only items it says collide (by their collision masks) count.
+    /// </summary>
+    public bool Overlaps(Rect box, Func<int, bool>? collides = null)
     {
         var near = new List<int>();
         Query(box, near);
         foreach (int i in near)
         {
             ref readonly var it = ref Items[i];
-            if (box.Left < it.X + it.W - 1e-6 && it.X < box.Right - 1e-6 && box.Top < it.Y + it.H - 1e-6 && it.Y < box.Bottom - 1e-6)
+            if (box.Left < it.X + it.W - 1e-6 && it.X < box.Right - 1e-6 && box.Top < it.Y + it.H - 1e-6 && it.Y < box.Bottom - 1e-6
+                && (collides is null || collides(i)))
                 return true;
         }
         return false;

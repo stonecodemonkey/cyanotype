@@ -1,0 +1,157 @@
+namespace Blueprint.GameData.Tests;
+
+/// <summary>The game's placement rules, read from the prototype dump: surface conditions, tiles, tile rules.</summary>
+[TestClass]
+public sealed class PlacementTests
+{
+    private static Prototypes? _protos;
+
+    private static Prototypes Protos()
+    {
+        var dump = Prototypes.DefaultDumpPath;
+        if (dump is null || !File.Exists(dump)) Assert.Inconclusive("No prototype dump.");
+        return _protos ??= Prototypes.Load(dump);
+    }
+
+    /// <summary>A space platform with foundation on the given cells and empty space everywhere else.</summary>
+    private static Func<int, int, CollisionMask?> Platform(Prototypes p, IEnumerable<(int X, int Y)> foundation)
+    {
+        var cells = foundation.ToHashSet();
+        var floor = p.TileMask("space-platform-foundation")!.Value;
+        return (x, y) => cells.Contains((x, y)) ? floor : p.EmptySpace;
+    }
+
+    private static IEnumerable<(int, int)> Square(int left, int top, int right, int bottom) =>
+        from x in Enumerable.Range(left, right - left + 1) from y in Enumerable.Range(top, bottom - top + 1) select (x, y);
+
+    private static PlacementCheck Check(Prototypes p, string name, double x, double y, int direction, string surface,
+        Func<int, int, CollisionMask?> tiles) =>
+        Placement.Check(p.Find(name)!, x, y, direction, p.FindSurface(surface)!, tiles, p.Layers,
+            surface == "space-platform" ? p.TileMask("space-platform-foundation") : null);
+
+    private static readonly Func<int, int, CollisionMask?> Unknown = (_, _) => null;
+
+    [TestMethod]
+    public void SurfacesAreThePlanetsThenThePlatform()
+    {
+        var p = Protos();
+        Assert.AreEqual("nauvis", p.Surfaces[0].Name);
+        Assert.AreEqual("space-platform", p.Surfaces[^1].Name);
+        Assert.IsTrue(p.Surfaces[^1].Platform);
+        Assert.AreEqual(10, p.FindSurface("nauvis")!.Properties["gravity"]); // the default fills in
+        Assert.AreEqual(0, p.FindSurface("space-platform")!.Properties["pressure"]);
+    }
+
+    [TestMethod]
+    public void SurfaceConditionsRefuse()
+    {
+        var p = Protos();
+        var floor = Platform(p, Square(-5, -5, 5, 5));
+        Assert.AreEqual(Verdict.Refused, Check(p, "iron-chest", 0.5, 0.5, 0, "space-platform", floor).Verdict); // needs gravity
+        Assert.AreEqual(Verdict.Allowed, Check(p, "iron-chest", 0.5, 0.5, 0, "nauvis", Unknown).Verdict);
+        Assert.AreEqual(Verdict.Refused, Check(p, "thruster", 0, 0.5, 0, "nauvis", Unknown).Verdict);        // needs no pressure
+        Assert.AreEqual(Verdict.Refused, Check(p, "stone-furnace", 1, 1, 0, "space-platform", floor).Verdict);
+        StringAssert.Contains(Check(p, "iron-chest", 0.5, 0.5, 0, "space-platform", floor).Why, "gravity");
+    }
+
+    [TestMethod]
+    public void OffTheFoundationIsNotBuildableYet()
+    {
+        var p = Protos();
+        Assert.AreEqual(Verdict.Allowed, Check(p, "assembling-machine-1", 0.5, 0.5, 0, "space-platform", Platform(p, Square(-1, -1, 1, 1))).Verdict);
+        var gap = Check(p, "assembling-machine-1", 0.5, 0.5, 0, "space-platform", Platform(p, Square(-1, -1, 1, 0)));
+        Assert.AreEqual(Verdict.NotBuildableYet, gap.Verdict);
+        StringAssert.Contains(gap.Why, "foundation");
+        // The bottom row is missing: force build lays those three cells.
+        CollectionAssert.AreEquivalent(new[] { (-1, 1), (0, 1), (1, 1) }, gap.Missing!.ToList());
+        // A planet's ground beyond the blueprint's tiles is unknown, so it passes.
+        Assert.AreEqual(Verdict.Allowed, Check(p, "assembling-machine-1", 0.5, 0.5, 0, "nauvis", Unknown).Verdict);
+    }
+
+    [TestMethod]
+    public void AThrusterNeedsFoundationUnderItAndSpaceBehindIt()
+    {
+        var p = Protos();
+        // A thruster facing north at (0, 0.5): its body covers cells -2..1 across and -2..2 down; it blows south.
+        var body = Square(-2, -2, 1, 2).ToList();
+        Assert.AreEqual(Verdict.Allowed, Check(p, "thruster", 0, 0.5, 0, "space-platform", Platform(p, body)).Verdict);
+        // Foundation in the flame path: refused, force build or not, with the footprint and the path marked.
+        var blocked = Check(p, "thruster", 0, 0.5, 0, "space-platform", Platform(p, body.Concat(Square(-2, 3, 1, 3))));
+        Assert.AreEqual(Verdict.Refused, blocked.Verdict);
+        StringAssert.Contains(blocked.Why, "empty space behind it");
+        Assert.HasCount(2, blocked.Marks!);
+        // Over empty space: it waits for foundation under it, which force build lays (5 rows of 4).
+        var floating = Check(p, "thruster", 0, 0.5, 0, "space-platform", Platform(p, []));
+        Assert.AreEqual(Verdict.NotBuildableYet, floating.Verdict);
+        Assert.HasCount(20, floating.Missing!);
+        // Turned east, the space it needs is to the west.
+        var east = Square(-2, -2, 2, 1).ToList();
+        Assert.AreEqual(Verdict.Allowed, Check(p, "thruster", 0.5, 0, 4, "space-platform", Platform(p, east)).Verdict);
+        Assert.AreEqual(Verdict.Refused,
+            Check(p, "thruster", 0.5, 0, 4, "space-platform", Platform(p, east.Concat(Square(-4, -2, -4, 1)))).Verdict);
+    }
+
+    [TestMethod]
+    public void AnAsteroidCollectorReachesOverTheEdge()
+    {
+        var p = Protos();
+        // At (0.5, 0.5) facing north: foundation under its lower part, empty space ahead.
+        Assert.AreEqual(Verdict.Allowed, Check(p, "asteroid-collector", 0.5, 0.5, 0, "space-platform", Platform(p, Square(-1, 0, 1, 1))).Verdict);
+        Assert.AreEqual(Verdict.Refused,
+            Check(p, "asteroid-collector", 0.5, 0.5, 0, "space-platform", Platform(p, Square(-1, -2, 1, 1))).Verdict);
+        // Its lower part over empty space: force build lays foundation there.
+        var floating = Check(p, "asteroid-collector", 0.5, 0.5, 0, "space-platform", Platform(p, Square(-1, 0, 1, 0)));
+        Assert.AreEqual(Verdict.NotBuildableYet, floating.Verdict);
+        Assert.IsNotNull(floating.Missing);
+    }
+
+    [TestMethod]
+    public void TilesGoWhereTheirItemsAllow()
+    {
+        var p = Protos();
+        var tiles = p.Palette.SelectMany(g => g.Rows).SelectMany(r => r).Where(i => i.Tile is not null).ToDictionary(i => i.Item, i => i.Tile!);
+        (string, CollisionMask)? On(string tile) => (tile, p.TileMask(tile)!.Value);
+        var foundation = tiles["space-platform-foundation"];
+        Assert.IsTrue(foundation.CanGoOn(On("empty-space"), p.CanBeCovered));
+        Assert.IsFalse(foundation.CanGoOn(null, p.CanBeCovered), "a planet's ground isn't empty space");
+        Assert.IsFalse(tiles["concrete"].CanGoOn(On("empty-space"), p.CanBeCovered));
+        Assert.IsFalse(tiles["concrete"].CanGoOn(On("space-platform-foundation"), p.CanBeCovered), "platform foundation can't be covered");
+        Assert.IsTrue(tiles["concrete"].CanGoOn(On("grass-1"), p.CanBeCovered));
+        Assert.IsFalse(tiles["concrete"].CanGoOn(On("water"), p.CanBeCovered));
+        Assert.IsTrue(tiles["landfill"].CanGoOn(On("water"), p.CanBeCovered));
+        Assert.IsFalse(tiles["landfill"].CanGoOn(On("grass-1"), p.CanBeCovered));
+        Assert.IsTrue(tiles["landfill"].CanGoOn(null, p.CanBeCovered), "unknown ground: assumed fit");
+    }
+
+    [TestMethod]
+    public void TheStarterPlatformIsTheHubOnItsFoundation()
+    {
+        var p = Protos();
+        var starter = p.Starter;
+        Assert.IsNotNull(starter, "Space Age's starter pack");
+        Assert.AreEqual("space-platform-hub", starter.Hub);
+        Assert.HasCount(100, starter.Tiles);
+        var floor = Platform(p, starter.Tiles.Select(t => (t.X, t.Y)));
+        Assert.AreEqual(Verdict.Allowed, Check(p, starter.Hub, 0, 0, 0, "space-platform", floor).Verdict);
+    }
+
+    [TestMethod]
+    public void BoxesTurnClockwise()
+    {
+        var north = new Box(-1, -3, 2, 0);
+        Assert.AreEqual(new Box(0, -1, 3, 2), Placement.Turn(north, 1));
+        Assert.AreEqual(new Box(-2, 0, 1, 3), Placement.Turn(north, 2));
+        Assert.AreEqual(new Box(-3, -2, 0, 1), Placement.Turn(north, 3));
+    }
+
+    [TestMethod]
+    public void MasksCollideOnASharedLayer()
+    {
+        var p = Protos();
+        var belt = p.Find("transport-belt")!.Rules!.Mask;
+        var inserter = p.Find("inserter")!.Rules!.Mask;
+        var elevated = p.Find("elevated-straight-rail")?.Rules?.Mask;
+        Assert.IsTrue(belt.Collides(inserter));
+        if (elevated is { } rail) Assert.IsFalse(rail.Collides(belt)); // elevated rails pass over buildings
+    }
+}

@@ -20,6 +20,11 @@
             <Button Command="ApplicationCommands.Copy" ToolTip="Copy the selected blueprint or book as a string for the game (Ctrl+C)">Copy</Button>
             <Separator />
             <Button Click="Fit_Click" ToolTip="Fit the blueprint in the window (Home)">Fit</Button>
+            <ToggleButton x:Name="PaletteButton" Click="PaletteButton_Click" ToolTip="Show or hide the palette (E, as the game's inventory)">Palette</ToggleButton>
+            <Separator />
+            <TextBlock Text="Surface" VerticalAlignment="Center" Margin="6,0,4,0" />
+            <ComboBox x:Name="SurfaceBox" Width="130" IsEnabled="False" SelectionChanged="SurfaceBox_SelectionChanged"
+                      ToolTip="The surface this blueprint is for: buildings are checked against its rules, as the game checks them" />
             <Separator />
             <Button Click="ChooseLibrary_Click" ToolTip="Choose the folder your blueprint library lives in">Library folder…</Button>
             <Separator />
@@ -48,7 +53,7 @@
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*" MinHeight="80" />
                     <RowDefinition Height="5" />
-                    <RowDefinition Height="300" MinHeight="80" />
+                    <RowDefinition x:Name="PaletteRow" Height="300" MinHeight="80" />
                 </Grid.RowDefinitions>
 
                 <!-- The library: books are folders, blueprints files. -->
@@ -109,6 +114,8 @@
                                 <MenuItem Header="Delete" InputGestureText="Del" Click="Delete_Click" />
                                 <Separator />
                                 <MenuItem Header="New blueprint" Click="NewBlueprint_Click" />
+                                <MenuItem x:Name="NewPlatformItem" Header="New space platform" Click="NewPlatform_Click"
+                                          ToolTip="A blueprint of the platform a starter pack makes in the game: the hub on its foundation" />
                                 <MenuItem Header="New book" Click="NewBook_Click" />
                                 <MenuItem Header="New folder" Click="NewFolder_Click" />
                                 <Separator />
@@ -121,10 +128,10 @@
                     </TreeView>
                 </DockPanel>
 
-                <GridSplitter Grid.Row="1" Height="5" HorizontalAlignment="Stretch" ResizeBehavior="PreviousAndNext" />
+                <GridSplitter x:Name="PaletteSplitter" Grid.Row="1" Height="5" HorizontalAlignment="Stretch" ResizeBehavior="PreviousAndNext" />
 
-                <!-- The palette: the game's item groups; a click puts a building in hand. -->
-                <DockPanel Grid.Row="2">
+                <!-- The palette: the game's item groups; a click puts a building in hand. E opens and closes it, as the game's inventory. -->
+                <DockPanel x:Name="PalettePanel" Grid.Row="2">
                     <TextBox x:Name="PaletteSearch" DockPanel.Dock="Top" Margin="6,6,6,4"
                              ToolTip="Search buildings by name" TextChanged="PaletteSearch_TextChanged" />
                     <WrapPanel x:Name="PaletteTabs" DockPanel.Dock="Top" Margin="6,0,6,4" />

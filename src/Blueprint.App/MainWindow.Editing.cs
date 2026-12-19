@@ -29,10 +29,12 @@ public partial class MainWindow
 
     private void HookEditor()
     {
+        SetPaletteOpen(_settings.ShowPalette);
         Canvas.WorldMouseMove += world =>
         {
             _mouseWorld = world;
             UpdateGhost();
+            ShowProblemUnder(world);
         };
         Canvas.MouseLeave += (_, _) =>
         {
@@ -69,8 +71,13 @@ public partial class MainWindow
             _editPath = to is null ? null : to + _editPath[from.Length..];
     }
 
+    private bool _tilesChanged;   // the last edit laid or took tiles: draw them afresh
+
+    private static bool TouchesTiles(IEdit edit) => edit is SetTiles || edit is CombinedEdit c && c.Edits.Any(TouchesTiles);
+
     private void OnEdited(IEdit edit)
     {
+        _tilesChanged = TouchesTiles(edit);
         Rebuild();
         if (_editPath is null) Message(edit.Description + " (not saved: this blueprint isn't in the library; copy it with Ctrl+C)");
         else
@@ -85,7 +92,8 @@ public partial class MainWindow
     private void Rebuild()
     {
         if (_history is null) return;
-        var scene = Scene.Build(_history.Blueprint, _prototypes, Canvas.Scene?.Tiles);
+        var scene = Scene.Build(_history.Blueprint, _prototypes, _tilesChanged ? null : Canvas.Scene?.Tiles, _surface?.Platform);
+        _tilesChanged = false;
         Canvas.Scene = scene;
         ShowCounts(_history.Blueprint, scene);
         UpdateGhost();
@@ -118,6 +126,7 @@ public partial class MainWindow
     /// <summary>Puts a building in hand (null empties it), facing as the last one did when it can.</summary>
     private void Take(string? entity, int direction = 0)
     {
+        _handTile = null;
         _hand = entity;
         _handDirection = entity is not null && _prototypes?.Find(entity) is { } info ? Fit(direction, info.Directions) : 0;
         MarkPaletteHand();
@@ -212,19 +221,28 @@ public partial class MainWindow
         return new Rect(entity.X + box.Left, entity.Y + box.Top, box.Width, box.Height);
     }
 
-    /// <summary>Whether another building stands in the way.</summary>
-    private bool Blocked(Rect footprint) => Canvas.Scene?.Overlaps(footprint) == true;
-
     private void UpdateGhost()
     {
+        if (_handTile is not null)
+        {
+            Canvas.Ghost = _history is not null && _mouseWorld is { } at ? TileGhost(at) : null;
+            return;
+        }
         if (_history is null || _mouseWorld is not { } world || HandAt(world) is not { } entity)
         {
             if (Canvas.Ghost is not null) Canvas.Ghost = null;
             return;
         }
         var info = _prototypes!.Find(entity.Name)!;
-        bool platform = Scene.OnPlatform(_history.Blueprint, _prototypes);
-        Canvas.Ghost = Scene.GhostOf([entity], _prototypes, platform, Blocked(FootprintOf(info, entity)), _history.Blueprint, Canvas.Scene);
+        bool platform = _surface?.Platform ?? Scene.OnPlatform(_history.Blueprint, _prototypes);
+        var check = CheckPlacement(info, entity);
+        Canvas.Ghost = Scene.GhostOf([entity], _prototypes, platform, check.Verdict == Verdict.Refused, _history.Blueprint, Canvas.Scene)
+            with
+            {
+                // Foundation that force build would lay shows as the game shows it: red boxes on those cells, nothing more.
+                Warning = check.Verdict == Verdict.NotBuildableYet && check.Missing is null,
+                Marks = check.Marks?.Select(b => new Rect(b.Left, b.Top, b.Width, b.Height)).ToList(),
+            };
     }
 
     /// <summary>Places the building in hand at a world point (a click, or each new spot along a drag).</summary>
@@ -235,6 +253,11 @@ public partial class MainWindow
             Message("Open a blueprint first, or make one (right-click the library, New blueprint).");
             return;
         }
+        if (_handTile is not null)
+        {
+            PlaceTiles(world, first);
+            return;
+        }
         if (HandAt(world) is not { } entity) return;
         var info = _prototypes!.Find(entity.Name)!;
         if (first)
@@ -242,8 +265,14 @@ public partial class MainWindow
             _dragFrom = new Point(entity.X, entity.Y);
             _dragAxis = 0;
             _dragReach = 0;
-            if (Blocked(FootprintOf(info, entity))) Message("Something is in the way.");
-            else _history.Apply(new AddEntities(_history.Blueprint, new Fragment([entity.Json], [])));
+            var check = CheckPlacement(info, entity);
+            if (check.Verdict == Verdict.Refused || check.Missing is not null && !ForceBuild)
+            {
+                Message(check.Why!);
+                return;
+            }
+            Build(entity, check);
+            if (check.Missing is null && check.Why is { } why) Message(why); // placed, but the game won't build it yet
             return;
         }
         // A drag builds along one line, as in the game: the first move away from the first
@@ -267,10 +296,24 @@ public partial class MainWindow
                 X = _dragAxis == 1 ? _dragFrom.X + j * step : _dragFrom.X,
                 Y = _dragAxis == 2 ? _dragFrom.Y + j * step : _dragFrom.Y,
             };
-            if (!Blocked(FootprintOf(info, at))) // what is there already is skipped quietly
-                _history.Apply(new AddEntities(_history.Blueprint, new Fragment([at.Json], [])));
+            var check = CheckPlacement(info, at);
+            if (check.Verdict != Verdict.Refused && (check.Missing is null || ForceBuild)) // what can't go is skipped quietly
+                Build(at, check);
         }
         _dragReach = reach;
+    }
+
+    /// <summary>Shift held: the game's force build, which lays foundation where a building needs it.</summary>
+    private static bool ForceBuild => (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+
+    /// <summary>Adds a building; with foundation missing under it (force build), the foundation too, as one step.</summary>
+    private void Build(BlueprintEntity entity, PlacementCheck check)
+    {
+        var add = new AddEntities(_history!.Blueprint, new Fragment([entity.Json], []));
+        if (check.Missing is { Count: > 0 } cells && FoundationTile is { } tile)
+            _history.Apply(new CombinedEdit($"Placed {entity.Name} with {cells.Count} foundation",
+                add, new SetTiles(cells.Select(c => new BlueprintTile(tile, c.X, c.Y)))));
+        else _history.Apply(add);
     }
 
     private Point _dragFrom;    // where the drag's first building stands
@@ -282,12 +325,24 @@ public partial class MainWindow
     /// <summary>The editor's keys, as the game binds them. True when handled.</summary>
     private bool EditorKey(KeyEventArgs e)
     {
-        if (Keyboard.FocusedElement is TextBox) return false;
         var modifiers = Keyboard.Modifiers;
+        // Escape closes the palette, as it closes the game's inventory, even from its search box.
+        if (e.Key == Key.Escape && !HandFull && PaletteOpen && (Keyboard.FocusedElement is not TextBox || Keyboard.FocusedElement == PaletteSearch))
+        {
+            SetPaletteOpen(false);
+            Canvas.Focus();
+            return true;
+        }
+        if (Keyboard.FocusedElement is TextBox) return false;
+        if (e.Key == Key.E && modifiers == ModifierKeys.None)
+        {
+            SetPaletteOpen(!PaletteOpen);
+            return true;
+        }
         if (modifiers == ModifierKeys.Control && e.Key == Key.Z) return Undo();
         if (modifiers == ModifierKeys.Control && e.Key == Key.Y || modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.Z)
             return Redo();
-        if (e.Key == Key.Escape && _hand is not null)
+        if (e.Key == Key.Escape && HandFull)
         {
             Take(null);
             return true;
@@ -296,6 +351,11 @@ public partial class MainWindow
         if (e.Key == Key.R && modifiers is ModifierKeys.None or ModifierKeys.Shift)
         {
             Rotate(back: modifiers == ModifierKeys.Shift);
+            return true;
+        }
+        if (_handTile is not null && modifiers == ModifierKeys.None && e.Key is Key.Add or Key.Subtract or Key.OemPlus or Key.OemMinus)
+        {
+            ChangeBrush(e.Key is Key.Add or Key.OemPlus ? 1 : -1);
             return true;
         }
         if (e.Key == Key.Q && modifiers == ModifierKeys.None)
@@ -321,7 +381,7 @@ public partial class MainWindow
     /// <summary>R turns the building in hand, or else the one under the cursor; Shift+R the other way.</summary>
     private void Rotate(bool back)
     {
-        if (_prototypes is null) return;
+        if (_prototypes is null || _handTile is not null) return;
         if (_hand is not null)
         {
             if (_prototypes.Find(_hand) is { } held) _handDirection = Turn(_handDirection, held.Directions, back);
@@ -368,7 +428,7 @@ public partial class MainWindow
     /// <summary>Q: takes a building like the one under the cursor; with something in hand, empties the hand.</summary>
     private void Pipette()
     {
-        if (_hand is not null)
+        if (HandFull)
         {
             Take(null);
             return;

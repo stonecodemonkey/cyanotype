@@ -18,6 +18,28 @@ public partial class MainWindow
     private readonly List<(Image Image, IconLayer Layer, double Size)> _paletteIcons = [];
     private readonly List<(ToggleButton Button, string Entity)> _paletteSlots = [];
 
+    private GridLength _paletteHeight = new(300);
+
+    /// <summary>Opens or closes the palette, as E opens and closes the game's inventory; the choice is kept.</summary>
+    private void SetPaletteOpen(bool open)
+    {
+        if (!open && PalettePanel.Visibility == Visibility.Visible && PaletteRow.ActualHeight > 0)
+            _paletteHeight = new GridLength(PaletteRow.ActualHeight);
+        PalettePanel.Visibility = PaletteSplitter.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        PaletteRow.MinHeight = open ? 80 : 0;
+        PaletteRow.Height = open ? _paletteHeight : new GridLength(0);
+        PaletteButton.IsChecked = open;
+        if (_settings.ShowPalette != open)
+        {
+            _settings.ShowPalette = open;
+            _settings.Save();
+        }
+    }
+
+    private bool PaletteOpen => PalettePanel.Visibility == Visibility.Visible;
+
+    private void PaletteButton_Click(object sender, RoutedEventArgs e) => SetPaletteOpen(PaletteButton.IsChecked == true);
+
     /// <summary>Fills the palette from the game data.</summary>
     private void BuildPalette()
     {
@@ -77,17 +99,22 @@ public partial class MainWindow
                     Style = (Style)FindResource("PaletteSlot"),
                     Content = IconImage(item.Icon, SlotIcon),
                     ToolTip = Pretty(item.Item),
-                    IsChecked = item.Entity == _hand,
+                    IsChecked = SlotKey(item) == HandKey,
                 };
-                string entity = item.Entity;
-                slot.Click += (_, _) => Take(entity == _hand ? null : entity, _handDirection);
-                _paletteSlots.Add((slot, entity));
+                var picked = item;
+                slot.Click += (_, _) =>
+                {
+                    if (SlotKey(picked) == HandKey) Take(null);
+                    else if (picked.Tile is { } tile) TakeTile(tile);
+                    else Take(picked.Entity, _handDirection);
+                };
+                _paletteSlots.Add((slot, SlotKey(item)));
                 panel.Children.Add(slot);
             }
             PaletteRows.Children.Add(panel);
         }
         if (search.Length > 0 && PaletteRows.Children.Count == 0)
-            PaletteRows.Children.Add(new TextBlock { Text = "No building by that name.", Opacity = 0.6, Margin = new Thickness(2, 4, 0, 0) });
+            PaletteRows.Children.Add(new TextBlock { Text = "Nothing by that name.", Opacity = 0.6, Margin = new Thickness(2, 4, 0, 0) });
         ResolvePaletteIcons();
     }
 
@@ -96,8 +123,11 @@ public partial class MainWindow
     /// <summary>Shows which building is in hand.</summary>
     private void MarkPaletteHand()
     {
-        foreach (var (button, entity) in _paletteSlots) button.IsChecked = entity == _hand;
+        foreach (var (button, key) in _paletteSlots) button.IsChecked = key == HandKey;
     }
+
+    /// <summary>A palette item as <see cref="HandKey"/> names it.</summary>
+    private static string SlotKey(PaletteItem item) => item.Tile is { } t ? "tile:" + t.Tile : item.Entity;
 
     /// <summary>An image for an icon; filled in when the picture has loaded.</summary>
     private Image IconImage(IReadOnlyList<IconLayer> icon, double size)

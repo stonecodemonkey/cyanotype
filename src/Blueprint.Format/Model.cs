@@ -136,6 +136,17 @@ public sealed class Blueprint
         return array;
     }
 
+    /// <summary>The tiles array, made when missing where the game puts it: after the entities and wires, before the item.</summary>
+    internal JsonArray TilesArray()
+    {
+        if (Json["tiles"] is JsonArray existing) return existing;
+        var array = new JsonArray();
+        int index = Json.IndexOf("item");
+        if (index >= 0) Json.Insert(index, "tiles", array);
+        else Json["tiles"] = array;
+        return array;
+    }
+
     /// <summary>The wires array, made when missing.</summary>
     internal JsonArray WiresArray()
     {

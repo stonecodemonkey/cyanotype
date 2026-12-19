@@ -273,7 +273,10 @@ public sealed class GraphicsTests
         var all = palette.SelectMany(g => g.Rows).SelectMany(r => r).ToList();
         CollectionAssert.DoesNotContain(all.Select(i => i.Entity).ToList(), "construction-robot");
         CollectionAssert.DoesNotContain(all.Select(i => i.Entity).ToList(), "car");
-        Assert.IsTrue(all.All(i => Protos.Find(i.Entity)!.Placeable && i.Icon.Count > 0));
+        Assert.IsTrue(all.All(i => (i.Tile is not null || Protos.Find(i.Entity)!.Placeable) && i.Icon.Count > 0));
+        // Tiles too, in their groups: platform foundation is on the space tab, concrete with the terrain.
+        Assert.IsTrue(all.Any(i => i.Tile?.Tile == "space-platform-foundation"));
+        Assert.IsTrue(all.Any(i => i.Tile?.Tile == "concrete"));
     }
 
     [TestMethod]

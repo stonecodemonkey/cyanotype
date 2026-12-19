@@ -73,6 +73,7 @@ public partial class MainWindow : Window
                         + (_install is null ? "; no install, so no icons" : ""));
                 GenerateButton.IsEnabled = true;
                 BuildPalette();
+                FillSurfaceBox();
                 ResolveIcons();
             }
             catch (Exception e) when (e is IOException or System.Text.Json.JsonException or UnauthorizedAccessException)
@@ -231,7 +232,8 @@ public partial class MainWindow : Window
     private void ShowBlueprint(Format.Blueprint blueprint)
     {
         _blueprint = blueprint;
-        var scene = Scene.Build(blueprint, _prototypes);
+        UseSurface(blueprint, _shownPath);
+        var scene = Scene.Build(blueprint, _prototypes, platform: _surface?.Platform);
         Canvas.Scene = scene;
         Canvas.UpdateLayout();
         Canvas.FitToView();
@@ -242,7 +244,9 @@ public partial class MainWindow : Window
     private void ShowCounts(Format.Blueprint blueprint, Scene scene)
     {
         int unknown = _prototypes is null ? 0 : scene.UnknownCount;
+        EntitiesText.ToolTip = null;
         EntitiesText.Text = $"{scene.Items.Length:N0} entities" + (unknown > 0 ? $" ({unknown:N0} unknown)" : "")
+                            + CheckPlaced(blueprint, scene)
                             + (blueprint.Label is { } label ? $" · {label}" : "");
     }
 

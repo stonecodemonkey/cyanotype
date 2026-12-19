@@ -15,6 +15,12 @@ public sealed class Settings
     /// <summary>Whether books show their empty slots in the tree.</summary>
     public bool ShowEmptySlots { get; set; }
 
+    /// <summary>Whether the palette is open (E opens and closes it, as the game's inventory). Closed at first, as in the game.</summary>
+    public bool ShowPalette { get; set; }
+
+    /// <summary>The surface picked for a blueprint file ("nauvis", "space-platform", ...), by its path; the rest are worked out.</summary>
+    public Dictionary<string, string> Surfaces { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
     public static string FilePath { get; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "BlueprintDesigner", "settings.json");
 

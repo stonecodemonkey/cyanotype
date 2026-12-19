@@ -14,6 +14,8 @@ A Windows app for designing Factorio blueprints outside the game. Paste a bluepr
 
 On first start the app finds Factorio through Steam (or asks for the folder) and runs `factorio.exe --dump-data`. That gives it every prototype the user's game has, **including their enabled mods**. It then reads the English names from the locale files. All of it goes into a cache in `%LOCALAPPDATA%`, and is redone automatically when the game version or mod list changes.
 
+A startup check comes before the designer (added in M2, step 4b): the install, its version and expansions, the user data folder, whether the game data is up to date with the game and mods, and the library, each with a button that fixes it. The app never opens onto a blueprint it can't draw, and the same list stays on hand as **About your Factorio**. It can't check that the game is paid for (Wube has no API for that); that question goes to Wube.
+
 ### 2. Opening a blueprint
 
 A string is decoded with built-in .NET (base64, zlib, JSON) into a model that holds each entity's raw JSON plus the fields the app edits: position, direction, mirror, quality, recipe, modules, wires and tags. Blueprint books open as a list to pick from.

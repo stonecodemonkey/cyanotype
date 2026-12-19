@@ -241,6 +241,88 @@ public sealed class ChangeEntities : IEdit
     }
 }
 
+/// <summary>
+/// Lays tiles, as the game does with a tile in hand: a tile replaces a different one on its
+/// cell and leaves the same one alone. Undo puts each replaced tile back in its place in the array.
+/// </summary>
+public sealed class SetTiles : IEdit
+{
+    private readonly List<BlueprintTile> _tiles;
+    private readonly List<(int Index, JsonObject Before, JsonObject After)> _replaced = [];
+    private readonly List<JsonObject> _added = [];
+    private bool _madeTiles;
+
+    public SetTiles(IEnumerable<BlueprintTile> tiles, string? description = null)
+    {
+        _tiles = tiles.DistinctBy(t => (t.X, t.Y)).ToList();
+        Description = description ?? (_tiles.Count == 1 ? $"Laid {_tiles[0].Name}" : $"Laid {_tiles.Count} tiles");
+    }
+
+    public string Description { get; }
+
+    /// <summary>Whether it would change nothing on <paramref name="blueprint"/> (every tile is there already).</summary>
+    public bool ChangesNothing(Blueprint blueprint)
+    {
+        var have = blueprint.Tiles.ToDictionary(t => (t.X, t.Y), t => t.Name);
+        return _tiles.All(t => have.TryGetValue((t.X, t.Y), out var name) && name == t.Name);
+    }
+
+    public void Do(Blueprint blueprint)
+    {
+        _replaced.Clear();
+        _added.Clear();
+        _madeTiles = blueprint.Json["tiles"] is not JsonArray;
+        var array = blueprint.TilesArray();
+        var at = new Dictionary<(int, int), int>();
+        for (int i = 0; i < array.Count; i++)
+            if (array[i] is JsonObject o && o["position"] is JsonObject p
+                && p["x"] is JsonValue x && x.TryGetValue(out int tx) && p["y"] is JsonValue y && y.TryGetValue(out int ty))
+                at[(tx, ty)] = i;
+        foreach (var t in _tiles)
+        {
+            var made = new JsonObject { ["position"] = new JsonObject { ["x"] = t.X, ["y"] = t.Y }, ["name"] = t.Name };
+            if (at.TryGetValue((t.X, t.Y), out int i))
+            {
+                var old = (JsonObject)array[i]!;
+                if (old["name"] is JsonValue n && n.TryGetValue(out string? name) && name == t.Name) continue;
+                array[i] = made;
+                _replaced.Add((i, old, made));
+            }
+            else
+            {
+                array.Add(made);
+                _added.Add(made);
+            }
+        }
+    }
+
+    public void Undo(Blueprint blueprint)
+    {
+        if (blueprint.Json["tiles"] is not JsonArray array) return;
+        foreach (var t in _added) array.Remove(t);
+        foreach (var (i, before, _) in _replaced) array[i] = before;
+        if (_madeTiles) blueprint.Json.Remove("tiles");
+    }
+}
+
+/// <summary>Several edits as one step of undo (a building and the foundation laid under it).</summary>
+public sealed class CombinedEdit(string description, params IEdit[] edits) : IEdit
+{
+    public string Description { get; } = description;
+
+    public IReadOnlyList<IEdit> Edits => edits;
+
+    public void Do(Blueprint blueprint)
+    {
+        foreach (var e in edits) e.Do(blueprint);
+    }
+
+    public void Undo(Blueprint blueprint)
+    {
+        for (int i = edits.Length - 1; i >= 0; i--) edits[i].Undo(blueprint);
+    }
+}
+
 /// <summary>Turning and flipping a group of buildings, as the game does to a blueprint in hand.</summary>
 public static class Transform
 {

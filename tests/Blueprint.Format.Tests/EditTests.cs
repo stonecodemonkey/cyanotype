@@ -72,6 +72,34 @@ public sealed class EditTests
     }
 
     [TestMethod]
+    public void TilesReplaceOthersAndUndoPutsThemBack()
+    {
+        var bp = Load("simple-platform.txt");
+        var first = bp.Tiles[0];
+        int count = bp.Tiles.Count;
+        var tiles = new[] { first with { Name = "concrete" }, new BlueprintTile("space-platform-foundation", 500, 500), first with { Name = "concrete" } };
+        AssertUndoRedo(bp, () => new SetTiles(tiles));
+        var edit = new SetTiles(tiles);
+        edit.Do(bp);
+        Assert.HasCount(count + 1, bp.Tiles);
+        Assert.AreEqual("concrete", bp.Tiles[0].Name, "replaced in its place");
+        Assert.IsTrue(new SetTiles([first with { Name = "concrete" }]).ChangesNothing(bp));
+    }
+
+    [TestMethod]
+    public void TilesGoWhereTheGameWritesThem()
+    {
+        var bp = BlueprintFile.Decode(Blueprint.CreateFile("Empty").Encode()).Blueprints[0].Blueprint;
+        var thing = new JsonObject { ["entity_number"] = 1, ["name"] = "iron-chest", ["position"] = new JsonObject { ["x"] = 0.5, ["y"] = 0.5 } };
+        AssertUndoRedo(bp, () => new CombinedEdit("Placed", new AddEntities(bp, new Fragment([thing], [])),
+            new SetTiles([new BlueprintTile("space-platform-foundation", 0, 0)])));
+        new SetTiles([new BlueprintTile("space-platform-foundation", 0, 0)]).Do(bp);
+        var keys = bp.Json.Select(kv => kv.Key).ToList();
+        Assert.AreEqual(keys.IndexOf("item") - 1, keys.IndexOf("tiles"));
+        Assert.AreEqual("{\"position\":{\"x\":0,\"y\":0},\"name\":\"space-platform-foundation\"}", bp.Json["tiles"]![0]!.ToJsonString());
+    }
+
+    [TestMethod]
     public void ChangesKeepKeyOrderThroughUndo()
     {
         var bp = Load("egg-burner.txt");

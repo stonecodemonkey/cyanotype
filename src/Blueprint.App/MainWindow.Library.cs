@@ -70,6 +70,7 @@ public partial class MainWindow
     {
         ShowEmptySlotsItem.IsChecked = _settings.ShowEmptySlots;
         SetActiveItem.IsEnabled = SelectedNode is { Slot: not null, IsActive: false };
+        NewPlatformItem.Visibility = _prototypes?.Starter is not null ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>The selected item becomes its book's active blueprint (what the game hands you when you pick the book up).</summary>
@@ -335,6 +336,24 @@ public partial class MainWindow
         }
         if (NameDialog.Ask(this, "New blueprint", "Name of the blueprint:", "New blueprint") is not { } name) return;
         await SaveIntoLibraryAsync(Format.Blueprint.CreateFile(name).Root, folder);
+    }
+
+    /// <summary>A new blueprint holding what the game's starter pack makes: the hub at the centre on its foundation.</summary>
+    private async void NewPlatform_Click(object sender, RoutedEventArgs e)
+    {
+        if (_prototypes?.Starter is not { } starter) return;
+        if (TargetFolder is not { } folder)
+        {
+            Message("Choose a library folder first.");
+            return;
+        }
+        if (NameDialog.Ask(this, "New space platform", "Name of the platform:", "New platform") is not { } name) return;
+        var file = Format.Blueprint.CreateFile(name);
+        var blueprint = file.Blueprints[0].Blueprint;
+        var hub = new JsonObject { ["entity_number"] = 1, ["name"] = starter.Hub, ["position"] = new JsonObject { ["x"] = 0, ["y"] = 0 } };
+        new AddEntities(blueprint, new Fragment([hub], [])).Do(blueprint);
+        new SetTiles(starter.Tiles.Select(t => new BlueprintTile(t.Tile, t.X, t.Y))).Do(blueprint);
+        await SaveIntoLibraryAsync(file.Root, folder);
     }
 
     /// <summary>Saves a blueprint, book or planner into the library, then selects and shows it.</summary>

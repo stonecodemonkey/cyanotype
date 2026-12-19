@@ -115,6 +115,22 @@ public sealed class BlueprintCanvas : FrameworkElement
     private Ghost? _ghost;
     private bool _placing;
 
+    /// <summary>
+    /// Placed buildings the game wouldn't build as they stand: footprints tinted red where it
+    /// refuses them (the surface's conditions), amber where it waits for the tiles (off the foundation).
+    /// </summary>
+    public IReadOnlyList<(Rect Footprint, bool Refused)> Problems
+    {
+        get => _problems;
+        set
+        {
+            _problems = value;
+            InvalidateVisual();
+        }
+    }
+
+    private IReadOnlyList<(Rect Footprint, bool Refused)> _problems = [];
+
     /// <summary>The world point under the mouse, as it moves over the canvas.</summary>
     public event Action<Point>? WorldMouseMove;
 
@@ -308,6 +324,8 @@ public sealed class BlueprintCanvas : FrameworkElement
             }
         }
 
+        foreach (var (footprint, refused) in _problems)
+            if (footprint.IntersectsWith(view)) dc.DrawRectangle(refused ? BlockedBrush : WarningBrush, null, footprint);
         DrawGhost(dc, sprites, devicePixelsPerTile);
 
         // Wires above everything, shadows first, as the game draws them.
@@ -337,6 +355,10 @@ public sealed class BlueprintCanvas : FrameworkElement
     }
 
     private static readonly Brush BlockedBrush = Frozen(new SolidColorBrush(Color.FromArgb(110, 230, 40, 40)));
+    private static readonly Pen TileGhostPen = Frozen(new Pen(Frozen(new SolidColorBrush(Color.FromArgb(120, 255, 255, 255))), 0.04));
+    private static readonly Brush MarkBrush = Frozen(new SolidColorBrush(Color.FromArgb(150, 230, 40, 40)));
+    private static readonly Pen MarkPen = Frozen(new Pen(Frozen(new SolidColorBrush(Color.FromArgb(230, 255, 70, 70))), 0.06));
+    private static readonly Brush WarningBrush = Frozen(new SolidColorBrush(Color.FromArgb(100, 240, 170, 20)));
     private static readonly Brush GhostFootprintBrush = Frozen(new SolidColorBrush(Color.FromArgb(40, 120, 200, 255)));
 
     /// <summary>
@@ -346,6 +368,12 @@ public sealed class BlueprintCanvas : FrameworkElement
     private void DrawGhost(DrawingContext dc, bool sprites, double devicePixelsPerTile)
     {
         if (_ghost is not { } ghost) return;
+        if (ghost.Tiles is { Count: > 0 } tiles)
+        {
+            var fill = new SolidColorBrush(Color.FromArgb(150, ghost.TileColor.R, ghost.TileColor.G, ghost.TileColor.B));
+            fill.Freeze();
+            foreach (var cell in tiles) dc.DrawRectangle(fill, TileGhostPen, cell);
+        }
         // Placed buildings as they would become, whole; then the hand, see-through.
         foreach (var part in ghost.Parts)
             if (part.Solid && sprites && part.Sprites is { } changed)
@@ -372,7 +400,14 @@ public sealed class BlueprintCanvas : FrameworkElement
         }
         dc.Pop();
         foreach (var part in ghost.Parts)
-            if (!part.Solid) dc.DrawRectangle(ghost.Blocked ? BlockedBrush : GhostFootprintBrush, null, part.Footprint);
+            if (!part.Solid) dc.DrawRectangle(ghost.Blocked ? BlockedBrush : ghost.Warning ? WarningBrush : GhostFootprintBrush, null, part.Footprint);
+        // The game's red marks: a small box on each cell missing foundation, or a whole area.
+        foreach (var mark in ghost.Marks ?? [])
+        {
+            bool cell = mark.Width == 1 && mark.Height == 1;
+            var r = cell ? new Rect(mark.X + 0.2, mark.Y + 0.2, 0.6, 0.6) : mark;
+            dc.DrawRectangle(cell ? MarkBrush : BlockedBrush, cell ? MarkPen : null, r);
+        }
     }
 
     /// <summary>An arrow pointing north, in a 1-tile square centred on the origin.</summary>
