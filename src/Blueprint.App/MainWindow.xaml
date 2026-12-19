@@ -19,6 +19,9 @@
             <Button Command="ApplicationCommands.Paste" ToolTip="Save the clipboard's blueprint string into the selected folder (Ctrl+V)">Paste</Button>
             <Button Command="ApplicationCommands.Copy" ToolTip="Copy the selected blueprint or book as a string for the game (Ctrl+C)">Copy</Button>
             <Separator />
+            <Button x:Name="UndoButton" Click="Undo_Click" IsEnabled="False" ToolTipService.ShowOnDisabled="True" ToolTip="Nothing to undo (Ctrl+Z)">Undo</Button>
+            <Button x:Name="RedoButton" Click="Redo_Click" IsEnabled="False" ToolTipService.ShowOnDisabled="True" ToolTip="Nothing to redo (Ctrl+Y)">Redo</Button>
+            <Separator />
             <Button Click="Fit_Click" ToolTip="Fit the blueprint in the window (Home)">Fit</Button>
             <ToggleButton x:Name="PaletteButton" Click="PaletteButton_Click" ToolTip="Show or hide the palette (E, as the game's inventory)">Palette</ToggleButton>
             <Separator />

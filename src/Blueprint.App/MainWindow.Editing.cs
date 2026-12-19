@@ -42,7 +42,12 @@ public partial class MainWindow
             _mouseWorld = null;
             UpdateGhost();
         };
-        Canvas.PlaceRequested += Place;
+        Canvas.PlaceRequested += (world, first) =>
+        {
+            if (first) _history?.BeginGroup(); // a click and its drag are one step of undo, as in the game
+            Place(world, first);
+        };
+        Canvas.PlaceEnded += EndGroup;
         HookMining();
         HookCopyPaste();
         _saveTimer = new DispatcherTimer(SaveDelay, DispatcherPriority.Background, (_, _) => SaveNow(), Dispatcher);
@@ -50,15 +55,42 @@ public partial class MainWindow
         Closing += (_, _) => FlushSave();
     }
 
+    /// <summary>
+    /// Closes a drag's group of edits: what it did becomes one step of undo, and the status bar
+    /// says it all ("Placed 12 transport-belt") instead of the last building.
+    /// </summary>
+    private void EndGroup()
+    {
+        if (_history?.EndGroup() is { } group) Message(_editPath is null ? group.Description + " (not saved: this blueprint isn't in the library; copy it with Ctrl+C)" : group.Description);
+        UpdateUndoButtons();
+    }
+
+    /// <summary>The toolbar's Undo and Redo: enabled when there is a step to take, named in the tooltip.</summary>
+    private void UpdateUndoButtons()
+    {
+        var undo = _history?.NextUndo;
+        var redo = _history?.NextRedo;
+        UndoButton.IsEnabled = undo is not null;
+        RedoButton.IsEnabled = redo is not null;
+        UndoButton.ToolTip = undo is null ? "Nothing to undo (Ctrl+Z)" : $"Undo: {undo.Description} (Ctrl+Z)";
+        RedoButton.ToolTip = redo is null ? "Nothing to redo (Ctrl+Y)" : $"Redo: {redo.Description} (Ctrl+Y)";
+    }
+
+    private void Undo_Click(object sender, RoutedEventArgs e) => Undo();
+
+    private void Redo_Click(object sender, RoutedEventArgs e) => Redo();
+
     /// <summary>Starts editing what is now on the canvas, saving the last one's changes first.</summary>
     private void StartEditing(Format.Blueprint blueprint)
     {
         if (_history?.Blueprint == blueprint) return; // drawn again (game data arrived), same edits
+        _history?.EndGroup();
         FlushSave();
         _history = new EditHistory(blueprint);
         _history.Changed += OnEdited;
         _editFile = _file;
         _editPath = _shownPath;
+        UpdateUndoButtons();
         UpdateGhost();
     }
 
@@ -82,6 +114,7 @@ public partial class MainWindow
     {
         _tilesChanged = TouchesTiles(edit);
         Rebuild();
+        UpdateUndoButtons();
         if (_editPath is null) Message(edit.Description + " (not saved: this blueprint isn't in the library; copy it with Ctrl+C)");
         else
         {

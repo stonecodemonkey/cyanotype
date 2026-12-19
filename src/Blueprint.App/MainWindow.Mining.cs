@@ -47,6 +47,7 @@ public partial class MainWindow
         _miningTarget = null;
         _cantMineSaid = null;
         _lastMined = null;
+        _history.BeginGroup(); // one hold of the button is one step of undo, however many it sweeps up
         _miningTimer.Start();
         MineTick();
         UpdateCursorBoxes();
@@ -57,6 +58,7 @@ public partial class MainWindow
         _miningTimer?.Stop();
         _miningTarget = null;
         Canvas.Mining = null;
+        EndGroup();
         UpdateCursorBoxes();
     }
 

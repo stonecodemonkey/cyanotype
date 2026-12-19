@@ -183,6 +183,9 @@ public sealed class BlueprintCanvas : FrameworkElement
     /// </summary>
     public event Action<Point, bool>? PlaceRequested;
 
+    /// <summary>The left button came up (or the mouse was taken away) after a click or drag that placed.</summary>
+    public event Action? PlaceEnded;
+
     /// <summary>
     /// The copy or cut tool is in hand: a left drag draws a box (<see cref="SelectionBox"/>) instead
     /// of placing or panning, reported as it grows and when the button comes up.
@@ -337,6 +340,10 @@ public sealed class BlueprintCanvas : FrameworkElement
 
         if (s < IconMinScale)
         {
+            // Zoomed out, buildings are their footprints; the hand and the tools still show, as in the game.
+            DrawProblems(dc, view);
+            DrawGhost(dc, sprites: false, devicePixelsPerTile: 0, far: true);
+            DrawTools(dc);
             dc.Pop();
             LastImageCount = 0;
             LastRenderMs = _renderWatch.Elapsed.TotalMilliseconds;
@@ -411,9 +418,8 @@ public sealed class BlueprintCanvas : FrameworkElement
             }
         }
 
-        foreach (var (footprint, refused) in _problems)
-            if (footprint.IntersectsWith(view)) dc.DrawRectangle(refused ? BlockedBrush : WarningBrush, null, footprint);
-        DrawGhost(dc, sprites, devicePixelsPerTile);
+        DrawProblems(dc, view);
+        DrawGhost(dc, sprites, devicePixelsPerTile, far: false);
 
         // Wires above everything, shadows first, as the game draws them.
         foreach (var wire in scene.Wires) dc.DrawGeometry(null, WireShadowPen, wire.Shadows);
@@ -435,6 +441,24 @@ public sealed class BlueprintCanvas : FrameworkElement
             }
         }
 
+        DrawTools(dc);
+
+        dc.Pop();
+        LastVisibleCount = _visible.Count;
+        LastImageCount = images;
+        LastRenderMs = _renderWatch.Elapsed.TotalMilliseconds;
+    }
+
+    /// <summary>Buildings refused or not buildable yet, tinted. Drawn in world tiles.</summary>
+    private void DrawProblems(DrawingContext dc, Rect view)
+    {
+        foreach (var (footprint, refused) in _problems)
+            if (footprint.IntersectsWith(view)) dc.DrawRectangle(refused ? BlockedBrush : WarningBrush, null, footprint);
+    }
+
+    /// <summary>The cursor boxes, the mining bar and the copy and cut tools' box, over everything. Drawn in world tiles.</summary>
+    private void DrawTools(DrawingContext dc)
+    {
         DrawCursorBoxes(dc);
         DrawMining(dc);
         if (_selectionBox is { } selection)
@@ -444,11 +468,6 @@ public sealed class BlueprintCanvas : FrameworkElement
             pen.Freeze();
             dc.DrawRectangle(SelectionFill, pen, selection);
         }
-
-        dc.Pop();
-        LastVisibleCount = _visible.Count;
-        LastImageCount = images;
-        LastRenderMs = _renderWatch.Elapsed.TotalMilliseconds;
     }
 
     private static readonly Pen MiningPen = Frozen(new Pen(Frozen(new SolidColorBrush(Color.FromArgb(230, 255, 210, 80))), 1));
@@ -525,12 +544,18 @@ public sealed class BlueprintCanvas : FrameworkElement
     ];
     private static readonly Brush PlacedSupplyBrush = Frozen(new SolidColorBrush(Color.FromArgb(22, 70, 160, 255)));
     private static readonly Brush GhostFootprintBrush = Frozen(new SolidColorBrush(Color.FromArgb(40, 120, 200, 255)));
+    private static readonly Brush FarGhostBrush = Frozen(new SolidColorBrush(Color.FromArgb(150, 120, 200, 255)));
+    private static readonly Pen FarGhostPen = Frozen(new Pen(Frozen(new SolidColorBrush(Color.FromArgb(200, 200, 235, 255))), 0.1));
 
     /// <summary>
     /// The hand: each building see-through, as the game draws a building in hand, over a faint
     /// footprint; red over the footprint where it can't go.
     /// </summary>
-    private void DrawGhost(DrawingContext dc, bool sprites, double devicePixelsPerTile)
+    /// <summary>
+    /// The hand. With <paramref name="far"/> (zoomed out past icons, where buildings are their
+    /// footprints), each building in hand is a brighter see-through footprint instead of its picture.
+    /// </summary>
+    private void DrawGhost(DrawingContext dc, bool sprites, double devicePixelsPerTile, bool far)
     {
         if (_ghost is not { } ghost) return;
         if (ghost.PlacedSupply is { Count: > 0 } areas)
@@ -547,6 +572,15 @@ public sealed class BlueprintCanvas : FrameworkElement
             var fill = new SolidColorBrush(Color.FromArgb(150, ghost.TileColor.R, ghost.TileColor.G, ghost.TileColor.B));
             fill.Freeze();
             foreach (var cell in tiles) dc.DrawRectangle(fill, TileGhostPen, cell);
+        }
+        if (far)
+        {
+            foreach (var part in ghost.Parts)
+                if (!part.Solid)
+                    dc.DrawRectangle(ghost.Blocked || part.Blocked ? BlockedBrush : ghost.Warning || part.Warning ? WarningBrush : FarGhostBrush,
+                        FarGhostPen, part.Footprint);
+            foreach (var mark in ghost.Marks ?? []) dc.DrawRectangle(BlockedBrush, null, mark);
+            return;
         }
         // Placed buildings as they would become, whole; then the hand, see-through.
         foreach (var part in ghost.Parts)
@@ -792,8 +826,7 @@ public sealed class BlueprintCanvas : FrameworkElement
         }
         if (_placing && e.ChangedButton == MouseButton.Left)
         {
-            _placing = false;
-            ReleaseMouseCapture();
+            ReleaseMouseCapture(); // OnLostMouseCapture ends the placing
             e.Handled = true;
             return;
         }
@@ -808,7 +841,12 @@ public sealed class BlueprintCanvas : FrameworkElement
     protected override void OnLostMouseCapture(MouseEventArgs e)
     {
         base.OnLostMouseCapture(e);
-        // Released, or taken away (another window, Alt+Tab): mining stops either way.
+        // Released, or taken away (another window, Alt+Tab): placing and mining stop either way.
+        if (_placing)
+        {
+            _placing = false;
+            PlaceEnded?.Invoke();
+        }
         if (!_rightHeld) return;
         _rightHeld = false;
         MiningButton?.Invoke(false);

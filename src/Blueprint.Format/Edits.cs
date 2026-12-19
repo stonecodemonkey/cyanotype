@@ -14,16 +14,27 @@ public interface IEdit
     void Undo(Blueprint blueprint);
 }
 
-/// <summary>A blueprint's edits, for undo and redo. Edits are made through <see cref="Apply"/>.</summary>
+/// <summary>
+/// A blueprint's edits, for undo and redo. Edits are made through <see cref="Apply"/>. Edits made
+/// between <see cref="BeginGroup"/> and <see cref="EndGroup"/> (a drag, a sweep while deleting)
+/// become one step of undo, as the game undoes a dragged line at once.
+/// </summary>
 public sealed class EditHistory(Blueprint blueprint)
 {
     private readonly List<IEdit> _done = [];
     private readonly List<IEdit> _undone = [];
+    private int? _groupFrom;    // where the open group starts in _done, or null
 
     public Blueprint Blueprint { get; } = blueprint;
 
     public bool CanUndo => _done.Count > 0;
     public bool CanRedo => _undone.Count > 0;
+
+    /// <summary>What Undo would take back (the last step), or null.</summary>
+    public IEdit? NextUndo => _done.Count > 0 ? _done[^1] : null;
+
+    /// <summary>What Redo would make again, or null.</summary>
+    public IEdit? NextRedo => _undone.Count > 0 ? _undone[^1] : null;
 
     /// <summary>Whether the blueprint differs from when it was opened or last saved (as far as edits go).</summary>
     public bool IsDirty => _done.Count != _savedAt || _savedEdit != (_done.Count > 0 ? _done[^1] : null);
@@ -42,8 +53,75 @@ public sealed class EditHistory(Blueprint blueprint)
         Changed?.Invoke(edit);
     }
 
+    /// <summary>Whether a group is open.</summary>
+    public bool Grouping => _groupFrom is not null;
+
+    /// <summary>Starts a group: the edits applied until <see cref="EndGroup"/> undo as one (closes any open one first).</summary>
+    public void BeginGroup()
+    {
+        EndGroup();
+        _groupFrom = _done.Count;
+    }
+
+    /// <summary>
+    /// Closes the open group. Two or more edits in it become one <see cref="CombinedEdit"/>, described
+    /// by <see cref="Summarize"/>, which is returned; one edit stays as it is, and null is returned then,
+    /// or when there was nothing in it.
+    /// </summary>
+    public IEdit? EndGroup()
+    {
+        if (_groupFrom is not { } from) return null;
+        _groupFrom = null;
+        int count = _done.Count - from;
+        if (count < 2) return null;
+        bool saved = !IsDirty;
+        var parts = _done.GetRange(from, count);
+        _done.RemoveRange(from, count);
+        var group = new CombinedEdit(Summarize(parts), [.. parts]);
+        _done.Add(group);
+        if (saved) MarkSaved(); // saved after its last edit: the group is what was saved
+        return group;
+    }
+
+    /// <summary>
+    /// What several edits did, for the status bar: "Placed 12 transport-belt", "Removed 3 buildings",
+    /// "Laid 40 foundation", joined when there is more than one kind.
+    /// </summary>
+    public static string Summarize(IEnumerable<IEdit> edits)
+    {
+        var placed = new List<string>();
+        var removed = new List<string>();
+        var laid = new List<string>();
+        void Walk(IEdit edit)
+        {
+            switch (edit)
+            {
+                case CombinedEdit c: foreach (var e in c.Edits) Walk(e); break;
+                case AddEntities a: placed.AddRange(a.Added.Select(AddEntities.Name)); break;
+                case RemoveEntities r: removed.AddRange(r.Removed.Select(AddEntities.Name)); break;
+                case SetTiles t: laid.AddRange(t.Laid); break;
+            }
+        }
+        var list = edits.ToList();
+        foreach (var e in list) Walk(e);
+        static string? Part(string verb, List<string> names, string many)
+        {
+            if (names.Count == 0) return null;
+            var kinds = names.Distinct().ToList();
+            return names.Count == 1 ? $"{verb} {names[0]}"
+                : kinds.Count == 1 ? $"{verb} {names.Count} {kinds[0]}"
+                : $"{verb} {names.Count} {many}";
+        }
+        var parts = new[] { Part("Placed", placed, "buildings"), Part("removed", removed, "buildings"), Part("laid", laid, "tiles") }
+            .Where(p => p is not null).Select(p => p!).ToList();
+        if (parts.Count == 0) return list.Count > 0 ? list[^1].Description : "Nothing";
+        string text = string.Join(", ", parts);
+        return char.ToUpperInvariant(text[0]) + text[1..];
+    }
+
     public IEdit? Undo()
     {
+        EndGroup();
         if (_done.Count == 0) return null;
         var edit = _done[^1];
         _done.RemoveAt(_done.Count - 1);
@@ -55,6 +133,7 @@ public sealed class EditHistory(Blueprint blueprint)
 
     public IEdit? Redo()
     {
+        EndGroup();
         if (_undone.Count == 0) return null;
         var edit = _undone[^1];
         _undone.RemoveAt(_undone.Count - 1);
@@ -154,6 +233,9 @@ public sealed class RemoveEntities : IEdit
     }
 
     public string Description { get; }
+
+    /// <summary>The removed buildings' JSON.</summary>
+    public IReadOnlyCollection<JsonObject> Removed => _targets;
 
     public void Do(Blueprint blueprint)
     {
@@ -259,6 +341,9 @@ public sealed class SetTiles : IEdit
     }
 
     public string Description { get; }
+
+    /// <summary>The names of the tiles it put down while done (not those already there).</summary>
+    public IEnumerable<string> Laid => _replaced.Select(r => r.After).Concat(_added).Select(t => t["name"]?.GetValue<string>() ?? "tile");
 
     /// <summary>Whether it would change nothing on <paramref name="blueprint"/> (every tile is there already).</summary>
     public bool ChangesNothing(Blueprint blueprint)
