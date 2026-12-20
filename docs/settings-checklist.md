@@ -131,7 +131,7 @@ Status words: **Done**; **Drawn** (shown in alt mode, not yet editable); **To do
 
 **Space platform hub** (not in the palette; in every platform blueprint)
 - Window: requests `request_filters` (the game writes two sections, the second inactive); request missing construction materials `request_missing_construction_materials` (default on); provide to other platforms `providing_to_other_platforms`; inventory limit `bar`. **To do.**
-- The hub's window also shows the platform's own schedule (stations, interrupts, automatic or paused): that belongs to the platform, not to a blueprint.
+- The hub's window also shows the platform's schedule (stations, interrupts, automatic or paused). **Correction (2026-12-20):** a blueprint does store it, in its top-level `schedules`, tied to the hub's entity number (13 of the user's 29 platform blueprints carry one). Shown still in M4, edited in M5; see [m4-design-space.md](m4-design-space.md).
 - Circuit, input: set requests; send to platform `send_to_platform` (default on). Output: read contents (default on); read empty slots with signal (E); read moving from and to `read_moving_from`, `read_moving_to`; read speed `read_speed` with `speed_signal` (V); read damage taken `read_damage_taken` with `damage_taken_signal` (D). **To do.**
 
 ### Rolling stock (placed on rails, M5)

@@ -9,14 +9,14 @@ As in M3, each piece is worked out from the game first: what it shows, what a bl
 The first draft went straight from the settings window to copy and paste. The user stopped development there: every palette building's settings had to be known first, with the circuit and logistic panels, so that nothing is left out. That research is [settings-checklist.md](settings-checklist.md): each type's fields, the game's defaults, its panels as the game lays them out, and their status. The steps below follow its order, and each step ticks off its lines there.
 
 1. **Alt mode** (done).
-2. **Settings window** (done): quality, recipe, recipe quality, modules.
+2. **Settings window** (done): quality, recipe, recipe quality, modules. Quality moves to the palette and the window is rebuilt to [m4-design.md](m4-design.md), approved 2026-12-20; its §9 gives the order of work from here, mapped to these steps.
 3. **Shared controls:** the signal picker, the condition editor (signal, comparator, signal or constant), red and green network choice, enable/disable, the logistic condition. Every later step uses them.
 4. **Logistic requests:** logistic sections (requester, buffer, storage chest's filter, cargo landing pad, hub, roboport, the constant combinator's sections), the inventory bar, trash unrequested, request from buffer chests, the silo's automatic requests.
 5. **Window settings** that aren't circuit: inserter filters and hand size, splitter priorities and filter, drill and pump filters, turret priorities, train stop, lamp, speaker, display panel, power switch, asteroid collector, silo and hub switches.
 6. **Circuit panels,** type by type, laid out as the game's: an Input part and an Output part, each with its red and green checkboxes, greyed out until a wire is attached; and the logistic panel (Connect, Enable if). Until step 9 they are tried on wired blueprints from the library.
 7. **Combinators:** arithmetic, decider, selector, constant (these have no side panel; their whole window is circuit settings).
 8. **Copy and paste settings.** Shift+right click copies, Shift+left click pastes, with the game's rules for what goes onto what.
-9. **Wires by hand.** Red and green wire in the palette, within reach of both ends; the game's rule for taking a wire away. Attaching a wire adds the fields the game adds (the checklist's "Defaults" section), so a building wired in the designer exports as one wired in the game. Wires drawn as the game draws them: sagging, with long shadows.
+9. **Wires by hand.** Red and green wire in the palette, within reach of both ends; the game's rule for taking a wire away. Attaching a wire adds the fields the game adds (the checklist's "Defaults" section), so a building wired in the designer exports as one wired in the game. Wires drawn as the game draws them: sagging, with long shadows. (Red and green by hand are built, `8b5fe1b`; adding the game's fields on wire moves into each type's panel; copper by hand and sagging wires stay here.)
 10. **Ratio scripts.** A Ratio combinator's window: its program (`tags.ratio_source`) as text and its **Game alerts** box, kept in the blueprint as the mod keeps them.
 11. **Done check.** A wired Ratio setup made in the app (a chest, an assembler with a recipe, a Ratio combinator running the README's builder script, wired red and green) pasted in game, where it works.
 
