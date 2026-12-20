@@ -4,14 +4,23 @@ Goal (from the proposal): recipes, modules, quality, circuit wires, Ratio script
 
 As in M3, each piece is worked out from the game first: what it shows, what a blueprint holds for it (the game's own export of a build set up by script), and what the game allows, before the designer copies it.
 
-## Steps (draft, 2026-12-19)
+## Steps (revised 2026-12-20)
 
-1. **Alt mode.** Alt shows what each building is set to, as the game's alt mode does: the recipe's icon on machines and furnaces, the modules, chests' and inserters' filters, the fluid each connection takes. Read-only, so it comes first: it shows what blueprints already hold, and the game's own screenshots (`show_entity_info`) are the bar.
-2. **Properties panel.** A click on a building with an empty hand opens its settings, as the game opens its window: the recipe (only those the machine can make, by the game's groups), the recipe's quality, the building's quality, and its modules (its slots, and only the modules it allows). Each change is one step of undo; a recipe change opens and closes fluid connections as M3 worked out (`FluidPort.Opens`).
-3. **Copy and paste settings.** Shift+right click copies a building's settings, Shift+left click pastes them, with the game's rules for what goes onto what (checked in game: the same kind of building, a machine's recipe onto a requester chest or an inserter's filter, ...).
-4. **Wires by hand.** Red, green and copper wire in the palette: click one end, then the other, within the reach of both (the smaller of the two, `circuit_wire_max_distance` and `maximum_wire_distance`, as M2 found for copper); the game's rule for taking a wire away. Wires drawn as the game draws them: sagging, with their long shadows (the done check of M3 found the designer's straight).
-5. **Ratio scripts.** A Ratio combinator's window: its program (`tags.ratio_source`) as text, and its **Game alerts** box, edited in the app and kept in the blueprint as the mod keeps them.
-6. **Done check.** A wired Ratio setup made in the app (a chest, an assembler with a recipe, a Ratio combinator running the README's builder script, wired red and green) pasted in game, where it works.
+The first draft went straight from the settings window to copy and paste. The user stopped development there: every palette building's settings had to be known first, with the circuit and logistic panels, so that nothing is left out. That research is [settings-checklist.md](settings-checklist.md): each type's fields, the game's defaults, its panels as the game lays them out, and their status. The steps below follow its order, and each step ticks off its lines there.
+
+1. **Alt mode** (done).
+2. **Settings window** (done): quality, recipe, recipe quality, modules.
+3. **Shared controls:** the signal picker, the condition editor (signal, comparator, signal or constant), red and green network choice, enable/disable, the logistic condition. Every later step uses them.
+4. **Logistic requests:** logistic sections (requester, buffer, storage chest's filter, cargo landing pad, hub, roboport, the constant combinator's sections), the inventory bar, trash unrequested, request from buffer chests, the silo's automatic requests.
+5. **Window settings** that aren't circuit: inserter filters and hand size, splitter priorities and filter, drill and pump filters, turret priorities, train stop, lamp, speaker, display panel, power switch, asteroid collector, silo and hub switches.
+6. **Circuit panels,** type by type, laid out as the game's: an Input part and an Output part, each with its red and green checkboxes, greyed out until a wire is attached; and the logistic panel (Connect, Enable if). Until step 9 they are tried on wired blueprints from the library.
+7. **Combinators:** arithmetic, decider, selector, constant (these have no side panel; their whole window is circuit settings).
+8. **Copy and paste settings.** Shift+right click copies, Shift+left click pastes, with the game's rules for what goes onto what.
+9. **Wires by hand.** Red and green wire in the palette, within reach of both ends; the game's rule for taking a wire away. Attaching a wire adds the fields the game adds (the checklist's "Defaults" section), so a building wired in the designer exports as one wired in the game. Wires drawn as the game draws them: sagging, with long shadows.
+10. **Ratio scripts.** A Ratio combinator's window: its program (`tags.ratio_source`) as text and its **Game alerts** box, kept in the blueprint as the mod keeps them.
+11. **Done check.** A wired Ratio setup made in the app (a chest, an assembler with a recipe, a Ratio combinator running the README's builder script, wired red and green) pasted in game, where it works.
+
+Rolling stock, train schedules and the rail planner go with M5.
 
 ## Step 1: alt mode (done)
 
@@ -30,7 +39,7 @@ Worked out from the game's own screenshots with `show_entity_info` of two builds
 - **Not yet:** alt mode on what's in hand (the game shows it on a blueprint in hand), pumps' and other fluid buildings' arrows, a filter's blacklist mark, icons of several layers (mods'; the base game's recipes have one).
 - **Seen on the way, not alt mode:** a splitter on its own shows the yellow chevrons of its belt where the game's show dark ones (from M2's splitters).
 
-## Step 2: properties panel (done)
+## Step 2: settings window (done)
 
 Worked out from the game: a script built every crafting machine, drill, lab and beacon (base game and Space Age) and asked `set_recipe` for every recipe and `can_insert` for every module, with no recipe and with a few; the designer's rules agree with all 421 answers.
 
@@ -40,8 +49,7 @@ Worked out from the game: a script built every crafting machine, drill, lab and 
 - **In the app:** a click on a building with an empty hand opens its window over the canvas (a drag still pans); a click on empty ground, Esc or E closes it. Quality, recipe (by tabs, the current one checked; a click on it again clears it) and its quality, modules (a click on a slot lists what it takes, with "Fill every slot" and "Empty"), and the quality new modules go in at. Each change is one step of undo, and the window follows undo.
 - **Not yet:** the game's names for things (the designer shows prototype names as words), recipes a surface forbids marked.
 
-## Decided (with the user, 2026-12-19)
+## Decided (with the user)
 
-- The steps in the order above.
-- Combinators' own settings (decider and arithmetic conditions, constant combinators' signals, circuit conditions on inserters, belts and lamps) wait for a later milestone. They round-trip untouched, and the JSON view edits them meanwhile.
+- 2026-12-20: the steps in the revised order above, from the settings checklist. Combinators and circuit conditions are now part of M4 (the first draft left them for later).
 - A building's settings open in a window over the canvas, as the game opens a building's window, closed with Esc or E.
