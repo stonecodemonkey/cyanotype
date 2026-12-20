@@ -220,6 +220,9 @@ public sealed class BlueprintCanvas : FrameworkElement
     /// <summary>The left button came up (or the mouse was taken away) after a click or drag that placed.</summary>
     public event Action? PlaceEnded;
 
+    /// <summary>A left click with nothing in hand (pressed and let go without dragging), at this world point.</summary>
+    public event Action<Point>? Clicked;
+
     /// <summary>
     /// The copy or cut tool is in hand: a left drag draws a box (<see cref="SelectionBox"/>) instead
     /// of placing or panning, reported as it grows and when the button comes up.
@@ -934,6 +937,10 @@ public sealed class BlueprintCanvas : FrameworkElement
             ReleaseMouseCapture();
             Cursor = _selectionTool ? Cursors.Cross : null;
             e.Handled = true;
+            // Barely moved: a click, not a pan.
+            var p = e.GetPosition(this);
+            if (e.ChangedButton == MouseButton.Left && Math.Abs(p.X - _dragStart.X) < 4 && Math.Abs(p.Y - _dragStart.Y) < 4)
+                Clicked?.Invoke(ToWorld(p));
         }
     }
 

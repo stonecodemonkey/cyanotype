@@ -43,6 +43,7 @@ public partial class MainWindow
             _mouseWorld = null;
             UpdateGhost();
         };
+        Canvas.Clicked += ClickedCanvas;
         Canvas.PlaceRequested += (world, first) =>
         {
             if (first) _history?.BeginGroup(); // a click and its drag are one step of undo, as in the game
@@ -89,6 +90,7 @@ public partial class MainWindow
         FlushSave();
         _history = new EditHistory(blueprint);
         _history.Changed += OnEdited;
+        CloseSettings();
         _editFile = _file;
         _editPath = _shownPath;
         UpdateUndoButtons();
@@ -116,6 +118,7 @@ public partial class MainWindow
         _tilesChanged = TouchesTiles(edit);
         Rebuild();
         UpdateUndoButtons();
+        RefreshSettings();
         if (_editPath is null) Message(edit.Description + " (not saved: this blueprint isn't in the library; copy it with Ctrl+C)");
         else
         {
@@ -517,6 +520,13 @@ public partial class MainWindow
             return true;
         }
         if (Keyboard.FocusedElement is TextBox) return false;
+        // Esc or E closes a building's window first, as in the game.
+        if (SettingsOpen && e.Key is Key.Escape or Key.E && modifiers == ModifierKeys.None)
+        {
+            CloseSettings();
+            Canvas.Focus();
+            return true;
+        }
         if (e.Key == Key.E && modifiers == ModifierKeys.None)
         {
             SetPaletteOpen(!PaletteOpen);

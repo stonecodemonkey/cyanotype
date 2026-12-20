@@ -236,8 +236,104 @@ public sealed class BlueprintEntity
         {
             if (Quality == value) return;
             if (value == "normal") Json.Remove("quality");
-            else Json["quality"] = value;
+            else SetAfter("quality", value, "mirror", "direction", "position");
         }
+    }
+
+    /// <summary>A crafting machine's recipe, or null for none. Set, the game writes its quality beside it ("normal" too); cleared, both go.</summary>
+    public string? Recipe
+    {
+        get => Json["recipe"] is JsonValue v && v.TryGetValue(out string? s) ? s : null;
+        set
+        {
+            if (Recipe == value) return;
+            if (value is null)
+            {
+                Json.Remove("recipe");
+                Json.Remove("recipe_quality");
+                return;
+            }
+            SetAfter("recipe", value, "quality", "mirror", "direction", "position");
+            if (!Json.ContainsKey("recipe_quality")) SetAfter("recipe_quality", "normal", "recipe");
+        }
+    }
+
+    /// <summary>The recipe's quality ("normal" when the blueprint names none).</summary>
+    public string RecipeQuality
+    {
+        get => Json["recipe_quality"] is JsonValue v && v.TryGetValue(out string? s) ? s : "normal";
+        set
+        {
+            if (Recipe is null || RecipeQuality == value && Json.ContainsKey("recipe_quality")) return;
+            SetAfter("recipe_quality", value, "recipe");
+        }
+    }
+
+    /// <summary>
+    /// What an inventory's slots hold, as the blueprint asks for it (its <c>items</c>: a crafting machine's
+    /// modules are in inventory 4): each slot's item and quality (null for normal).
+    /// </summary>
+    public SortedDictionary<int, (string Name, string? Quality)> Slots(int inventory)
+    {
+        var slots = new SortedDictionary<int, (string, string?)>();
+        if (Json["items"] is not JsonArray items) return slots;
+        foreach (var item in items)
+        {
+            if (item?["id"] is not JsonObject id || id["name"] is not JsonValue n || !n.TryGetValue(out string? name)) continue;
+            string? quality = id["quality"] is JsonValue q && q.TryGetValue(out string? qs) && qs != "normal" ? qs : null;
+            if (item["items"]?["in_inventory"] is not JsonArray places) continue;
+            foreach (var place in places)
+                if (place?["inventory"] is JsonValue i && i.TryGetValue(out int inv) && inv == inventory
+                    && place["stack"] is JsonValue s && s.TryGetValue(out int stack))
+                    slots[stack] = (name, quality);
+        }
+        return slots;
+    }
+
+    /// <summary>
+    /// Puts an item in an inventory's slot, or empties it (<paramref name="name"/> null), as the game writes
+    /// it: one entry per item and quality, its places in slot order; an emptied entry goes, and
+    /// <c>items</c> with the last. Other inventories' requests are kept as they are.
+    /// </summary>
+    public void SetSlot(int inventory, int stack, string? name, string? quality = null)
+    {
+        if (quality == "normal") quality = null;
+        var items = Json["items"] as JsonArray;
+        if (items is not null)
+            for (int k = items.Count - 1; k >= 0; k--)
+            {
+                if (items[k]?["items"]?["in_inventory"] is not JsonArray places) continue;
+                for (int j = places.Count - 1; j >= 0; j--)
+                    if (places[j]?["inventory"] is JsonValue i && i.TryGetValue(out int inv) && inv == inventory
+                        && places[j]?["stack"] is JsonValue s && s.TryGetValue(out int st) && st == stack)
+                        places.RemoveAt(j);
+                if (places.Count == 0 && items[k]!["items"] is JsonObject within && within.Count == 1) items.RemoveAt(k);
+            }
+        if (name is not null)
+        {
+            if (items is null) SetAfter("items", items = [], "recipe_quality", "recipe", "quality", "mirror", "direction", "position");
+            JsonArray? into = null;
+            foreach (var item in items)
+                if (item?["id"] is JsonObject id && id["name"] is JsonValue n && n.TryGetValue(out string? existing) && existing == name
+                    && (id["quality"] is JsonValue q && q.TryGetValue(out string? qs) && qs != "normal" ? qs : null) == quality
+                    && item["items"]?["in_inventory"] is JsonArray places)
+                {
+                    into = places;
+                    break;
+                }
+            if (into is null)
+            {
+                var id = new JsonObject { ["name"] = name };
+                if (quality is not null) id["quality"] = quality;
+                into = [];
+                items.Add(new JsonObject { ["id"] = id, ["items"] = new JsonObject { ["in_inventory"] = into } });
+            }
+            int at = 0;
+            while (at < into.Count && into[at]?["inventory"] is JsonValue i && i.TryGetValue(out int inv)
+                   && into[at]?["stack"] is JsonValue s && s.TryGetValue(out int st) && (inv, st).CompareTo((inventory, stack)) < 0) at++;
+            into.Insert(at, new JsonObject { ["inventory"] = inventory, ["stack"] = stack });
+        }
+        if (items is { Count: 0 }) Json.Remove("items");
     }
 
     /// <summary>Whether it is mirrored (2.0: crafting machines with fluid connections can be); the game leaves out false.</summary>

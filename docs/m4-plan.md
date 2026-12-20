@@ -30,6 +30,16 @@ Worked out from the game's own screenshots with `show_entity_info` of two builds
 - **Not yet:** alt mode on what's in hand (the game shows it on a blueprint in hand), pumps' and other fluid buildings' arrows, a filter's blacklist mark, icons of several layers (mods'; the base game's recipes have one).
 - **Seen on the way, not alt mode:** a splitter on its own shows the yellow chevrons of its belt where the game's show dark ones (from M2's splitters).
 
+## Step 2: properties panel (done)
+
+Worked out from the game: a script built every crafting machine, drill, lab and beacon (base game and Space Age) and asked `set_recipe` for every recipe and `can_insert` for every module, with no recipe and with a few; the designer's rules agree with all 421 answers.
+
+- **Recipes:** a machine makes a recipe when they share a category (2.1's recipes may name several, `categories`; none means "crafting"). The window leaves out hidden recipes (the game's `set_recipe` takes them, its window doesn't) and blueprint parameters. Tabs and rows follow the game's item groups and subgroups, a recipe going by its own subgroup and order or else its product's. A rocket silo's recipe is fixed; a furnace picks its own.
+- **Modules:** a machine takes a module when each of the module's good effects (above zero) is allowed by the machine (`allowed_effects`) and by the recipe (`allow_productivity`, off unless the recipe says so; the rest on), and its category where either names categories. So a speed module goes in a beacon though it costs a little quality. With none named, a lab allows all but quality and a drill every effect. Setting a recipe that refuses a module takes it out, as the game does (productivity out of an assembler set to iron chests).
+- **What it writes:** as the game's export: `recipe` with `recipe_quality` ("normal" too), `quality` after the position and direction, modules as `items` entries per module and quality with their slots in order; an emptied entry goes, and `items` with the last.
+- **In the app:** a click on a building with an empty hand opens its window over the canvas (a drag still pans); a click on empty ground, Esc or E closes it. Quality, recipe (by tabs, the current one checked; a click on it again clears it) and its quality, modules (a click on a slot lists what it takes, with "Fill every slot" and "Empty"), and the quality new modules go in at. Each change is one step of undo, and the window follows undo.
+- **Not yet:** the game's names for things (the designer shows prototype names as words), recipes a surface forbids marked.
+
 ## Decided (with the user, 2026-12-19)
 
 - The steps in the order above.

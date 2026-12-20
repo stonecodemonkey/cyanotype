@@ -149,6 +149,22 @@
             <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch" ResizeBehavior="PreviousAndNext" />
 
             <render:BlueprintCanvas x:Name="Canvas" Grid.Column="2" />
+
+            <!-- A building's settings, over the canvas, as the game opens a building's window (a click with an empty hand; Esc or E closes it). -->
+            <Border x:Name="SettingsWindow" Grid.Column="2" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Width="470" Padding="12,10,12,12" Background="{DynamicResource NormalBrush}"
+                    BorderBrush="{DynamicResource NormalBorderBrush}" BorderThickness="1">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top">
+                        <Button DockPanel.Dock="Right" Content="Close" Click="CloseSettings_Click" ToolTip="Close (Esc or E, as in the game)" VerticalAlignment="Top" />
+                        <StackPanel Orientation="Horizontal">
+                            <Image x:Name="SettingsIcon" Width="32" Height="32" RenderOptions.BitmapScalingMode="HighQuality" />
+                            <TextBlock x:Name="SettingsTitle" FontSize="15" Margin="8,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </DockPanel>
+                    <StackPanel x:Name="SettingsBody" Margin="0,6,0,0" />
+                </DockPanel>
+            </Border>
         </Grid>
     </DockPanel>
 </Window>

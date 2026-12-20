@@ -52,6 +52,7 @@ public sealed record TileVariants(string File, int Count, int Size, double Scale
 /// <param name="Gate">A gate's pictures; else null.</param>
 /// <param name="Inserter">An inserter's platform and arm; else null.</param>
 /// <param name="Alt">Where alt mode puts its icons (<see cref="AltIcons"/>); null for an entity that can't be placed.</param>
+/// <param name="Machine">What its settings window offers: recipes and modules (<see cref="MachineRules"/>); null for a building with neither.</param>
 /// <param name="FastReplace">Its <c>fast_replaceable_group</c>: placed by hand on a building of the same group and footprint,
 /// it replaces it (a gate on a wall, an iron chest on a wooden one); null when it has none.</param>
 public sealed record EntityInfo(string Name, string Type, Box CollisionBox, IReadOnlyList<IconLayer> Icon, bool Placeable,
@@ -64,7 +65,7 @@ public sealed record EntityInfo(string Name, string Type, Box CollisionBox, IRea
     bool Mirrors = false, bool Flips = true, IReadOnlyList<SpriteLayer>[]? FlippedSprites = null,
     IReadOnlyList<SpriteLayer>[]? FlippedCircuitConnector = null,
     IReadOnlyList<FluidPort>? Ports = null, bool PortsNeedFluidRecipe = false, PipeArt? Pipe = null, int UndergroundReach = 0,
-    WallArt? Wall = null, GateArt? Gate = null, string? FastReplace = null, InserterArt? Inserter = null, AltIcons? Alt = null)
+    WallArt? Wall = null, GateArt? Gate = null, string? FastReplace = null, InserterArt? Inserter = null, AltIcons? Alt = null, MachineRules? Machine = null)
 {
     /// <summary>
     /// The grid a blueprint holding it moves by, in tiles: 2 for rails (their pieces sit on a
@@ -207,6 +208,9 @@ public sealed class Prototypes
         }
         return result;
     }
+
+    /// <summary>Recipes, modules and qualities, and what goes in what (<see cref="MachineSettings"/>).</summary>
+    public MachineSettings Settings { get; private set; } = null!;
 
     /// <summary>The game's cursor boxes by kind ("regular", "not_allowed", "electricity", "pair", ...).</summary>
     public IReadOnlyDictionary<string, CursorBox> CursorBoxes { get; private set; } = new Dictionary<string, CursorBox>();
@@ -413,7 +417,8 @@ public sealed class Prototypes
                     placeable && p.TryGetProperty("fast_replaceable_group", out var frg) && frg.ValueKind == JsonValueKind.String
                         && frg.GetString() is { Length: > 0 } group ? group : null,
                     placeable && type.Name == "inserter" ? InserterArt.Read(p) : null,
-                    placeable ? AltIcons.Read(type.Name, p) : null));
+                    placeable ? AltIcons.Read(type.Name, p) : null,
+                    placeable ? MachineRules.Read(type.Name, p) : null));
             }
         }
         var tileColors = new Dictionary<string, (byte, byte, byte)>(StringComparer.Ordinal);
@@ -451,6 +456,7 @@ public sealed class Prototypes
             foreach (var tile in tiles.EnumerateObject())
                 if (ReadTileArt(tile.Value) is { } art) result._tileArt[tile.Name] = art;
         ReadSignalIcons(raw, entities, result._signalIcons);
+        result.Settings = MachineSettings.Read(raw, ReadIcon);
         result.Palette = ReadPalette(raw, entities, collisionLayers);
         return result;
     }
