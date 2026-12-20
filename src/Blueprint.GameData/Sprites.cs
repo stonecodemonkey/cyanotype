@@ -12,16 +12,17 @@ public readonly record struct Tint(double R, double G, double B, double A)
 /// <summary>
 /// One layer of an entity's picture: a rectangle of a game PNG, placed relative to the entity's
 /// position. A layer of Width×Height pixels at Scale covers Width×Scale/32 tiles, centred on
-/// the entity's position plus Shift (in tiles).
+/// the entity's position plus Shift (in tiles). A layer may be stretched along its height
+/// (Stretch) and turned about its centre (Angle, in degrees clockwise): an inserter's arm.
 /// </summary>
 public sealed record SpriteLayer(
     string File, int X, int Y, int Width, int Height,
     double ShiftX, double ShiftY, double Scale,
-    bool Shadow, Tint Tint, bool RuntimeTint, int Layer = RenderLayers.Object)
+    bool Shadow, Tint Tint, bool RuntimeTint, int Layer = RenderLayers.Object, double Angle = 0, double Stretch = 1)
 {
     public const double PixelsPerTile = 32;
     public double TilesWide => Width * Scale / PixelsPerTile;
-    public double TilesHigh => Height * Scale / PixelsPerTile;
+    public double TilesHigh => Height * Scale * Stretch / PixelsPerTile;
 }
 
 /// <summary>

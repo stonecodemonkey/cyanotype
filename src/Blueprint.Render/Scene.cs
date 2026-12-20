@@ -645,6 +645,11 @@ public sealed class Scene
         if (info is not null && ConveyorSprites(e, info, conveyors ?? ((_, _) => null)) is { } pieces) item.Sprites = pieces;
         if (info?.Pipe is not null && PipeSprites(e, info, joined ?? (_ => false), pipes ?? ((_, _) => null)) is { } pipe) item.Sprites = pipe;
         if (info is { Wall: not null } or { Gate: not null } && WallSprites(e, info, walls ?? ((_, _) => null)) is { } wallLayers) item.Sprites = wallLayers;
+        if (info?.Inserter is { } inserter)
+        {
+            var arm = inserter.Layers(e.Direction, e.Mirror);
+            item.Sprites = wired && circuitConnector?[SpriteReader.Direction4(e.Direction)] is { Count: > 0 } plug ? [.. arm, .. plug] : arm;
+        }
         if (item.Sprites is null && info?.Directions > 0) item.Facing = e.Direction + 1;
         // Pipe ends go under the building, for one drawn with its pictures (a pipe draws its own ends).
         if (item.Sprites is not null && info?.Ports is not null && info.Pipe is null
@@ -654,7 +659,7 @@ public sealed class Scene
         bounds.Union(new Rect(item.IconX, item.IconY, iconSize, iconSize));
         bounds.Union(item.Select);
         if (item.Sprites is not null)
-            foreach (var layer in item.Sprites) bounds.Union(SpriteRect(e.X, e.Y, layer));
+            foreach (var layer in item.Sprites) bounds.Union(SpriteBounds(e.X, e.Y, layer));
         item.Bounds = bounds;
         return item;
     }
@@ -817,7 +822,7 @@ public sealed class Scene
             ref var it = ref items[i];
             it.Sprites = list;
             var bounds = it.Bounds;
-            foreach (var layer in list) bounds.Union(SpriteRect(it.PosX, it.PosY, layer));
+            foreach (var layer in list) bounds.Union(SpriteBounds(it.PosX, it.PosY, layer));
             it.Bounds = bounds;
         }
     }
@@ -862,6 +867,19 @@ public sealed class Scene
         foreach (var e in blueprint.Entities)
             if (prototypes?.Find(e.Name)?.Type == "space-platform-hub") return true;
         return false;
+    }
+
+    /// <summary>The index of the building whose footprint (collision box) holds <paramref name="world"/>, or -1: what an inserter reaches.</summary>
+    public int BuildingAt(Point world)
+    {
+        var near = new List<int>();
+        Query(new Rect(world.X - 0.01, world.Y - 0.01, 0.02, 0.02), near);
+        foreach (int i in near)
+        {
+            ref readonly var it = ref Items[i];
+            if (world.X >= it.X && world.X < it.X + it.W && world.Y >= it.Y && world.Y < it.Y + it.H) return i;
+        }
+        return -1;
     }
 
     /// <summary>The index of the item whose footprint holds <paramref name="world"/> (the smallest, where several do), or -1.</summary>
@@ -921,6 +939,17 @@ public sealed class Scene
     {
         double w = layer.TilesWide, h = layer.TilesHigh;
         return new Rect(x + layer.ShiftX - w / 2, y + layer.ShiftY - h / 2, w, h);
+    }
+
+    /// <summary>What a sprite layer covers, in world tiles: <see cref="SpriteRect"/>, or the box around it once turned.</summary>
+    public static Rect SpriteBounds(double x, double y, SpriteLayer layer)
+    {
+        var rect = SpriteRect(x, y, layer);
+        if (layer.Angle == 0) return rect;
+        double a = layer.Angle * Math.PI / 180, c = Math.Abs(Math.Cos(a)), s = Math.Abs(Math.Sin(a));
+        double w = rect.Width * c + rect.Height * s, h = rect.Width * s + rect.Height * c;
+        double cx = rect.X + rect.Width / 2, cy = rect.Y + rect.Height / 2;
+        return new Rect(cx - w / 2, cy - h / 2, w, h);
     }
 
     /// <summary>Tiles as squares in their map colour, one shape per colour, with each row's runs merged.</summary>

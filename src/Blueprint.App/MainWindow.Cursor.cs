@@ -1,4 +1,5 @@
 using System.Windows;
+using Blueprint.Format;
 using Blueprint.GameData;
 using Blueprint.Render;
 
@@ -8,12 +9,17 @@ namespace Blueprint.App;
 /// The game's cursor boxes, from its own sprites (<c>utility-sprites.cursor_box</c>): yellow round
 /// the building under the cursor with an empty hand ("regular"), red round one held to mine that
 /// can't be ("not_allowed"), blue round each building a pole in hand would power ("electricity").
+/// And an inserter's marks, as the game shows them: over an inserter with an empty hand, a yellow
+/// bar where it picks up and a yellow triangle where it drops; with an inserter in hand, the same,
+/// and a white box round each building it reaches; with any other building in hand, a white box
+/// round each inserter that would reach it, with its marks.
 /// </summary>
 public partial class MainWindow
 {
     private void UpdateCursorBoxes()
     {
         var boxes = new List<(Rect, CursorBox)>();
+        var marks = new List<(double, double, SpriteLayer)>();
         if (_history is not null && _prototypes is not null && Canvas.Scene is { } scene && _mouseWorld is { } world)
         {
             var art = _prototypes.CursorBoxes;
@@ -34,6 +40,7 @@ public partial class MainWindow
                     // Held to mine but can't be: red, as the game marks what it won't do.
                     bool refused = mining && _prototypes.Find(entity.Name) is { } info && _prototypes.MiningDuration(info) is null;
                     if (art.TryGetValue(refused ? "not_allowed" : "regular", out var box)) boxes.Add((scene.Items[index].Select, box));
+                    if (!mining && _prototypes.Find(entity.Name)?.Inserter is { } inserter) AddInserterMarks(entity, inserter, scene, null, marks);
                 }
             }
             else if (Canvas.Ghost?.Supply is { } supply && art.TryGetValue("electricity", out var blue))
@@ -47,7 +54,76 @@ public partial class MainWindow
                         boxes.Add((it.Select, blue));
                 }
             }
+            if (_hand is not null && _tool == Tool.None && !mining && HandAt(world) is { } held && _prototypes.Find(held.Name) is { } heldInfo)
+                AddReach(held, heldInfo, scene, boxes, marks);
         }
         Canvas.CursorBoxes = boxes;
+        Canvas.Marks = marks;
+    }
+
+    /// <summary>The white boxes and marks for a building in hand: what an inserter in hand reaches, and the inserters that reach it.</summary>
+    private void AddReach(BlueprintEntity held, EntityInfo heldInfo, Scene scene, List<(Rect, CursorBox)> boxes,
+        List<(double, double, SpriteLayer)> marks)
+    {
+        var entities = _history!.Blueprint.Entities;
+        // The game's white box (the grey cursor box: "train_visualization" and "multiplayer_selection" share it).
+        _prototypes!.CursorBoxes.TryGetValue("train_visualization", out var white);
+        var footprint = FootprintOf(heldInfo, held);
+        if (heldInfo.Inserter is { } own)
+        {
+            foreach (var (vx, vy) in new[] { own.Pickup(held.Direction, held.Mirror), own.Drop(held.Direction, held.Mirror) })
+            {
+                int i = scene.BuildingAt(new Point(held.X + vx, held.Y + vy));
+                if (white is not null && i >= 0 && i < entities.Count) boxes.Add((scene.Items[i].Select, white));
+            }
+            AddInserterMarks(held, own, scene, null, marks);
+        }
+        for (int i = 0; i < scene.Items.Length && i < entities.Count; i++)
+        {
+            var e = entities[i];
+            if (_prototypes.Find(e.Name)?.Inserter is not { } inserter) continue;
+            var (px, py) = inserter.Pickup(e.Direction, e.Mirror);
+            var (dx, dy) = inserter.Drop(e.Direction, e.Mirror);
+            if (!footprint.Contains(e.X + px, e.Y + py) && !footprint.Contains(e.X + dx, e.Y + dy)) continue;
+            if (white is not null) boxes.Add((scene.Items[i].Select, white));
+            AddInserterMarks(e, inserter, scene, (held, heldInfo, footprint), marks);
+        }
+    }
+
+    /// <summary>
+    /// An inserter's yellow bar where it picks up and yellow triangle where it drops, pointing the way
+    /// items go. Over a belt the triangle stands on the lane the items go to: the far lane of a belt
+    /// running across, the belt's right lane of one in line, as the game drops them.
+    /// </summary>
+    private void AddInserterMarks(BlueprintEntity e, InserterArt inserter, Scene scene,
+        (BlueprintEntity Entity, EntityInfo Info, Rect Footprint)? held, List<(double, double, SpriteLayer)> marks)
+    {
+        var (px, py) = inserter.Pickup(e.Direction, e.Mirror);
+        var (dx, dy) = inserter.Drop(e.Direction, e.Mirror);
+        if (_prototypes!.IndicationLine is { } line)
+            marks.Add((e.X + px, e.Y + py, line with { Angle = Math.Atan2(px, -py) * 180 / Math.PI }));
+        if (_prototypes.IndicationArrow is not { } arrow) return;
+        double qx = e.X + dx, qy = e.Y + dy;
+        BlueprintEntity? target = null;
+        if (held is { } h && h.Footprint.Contains(qx, qy)) target = h.Entity;
+        else if (scene.BuildingAt(new Point(qx, qy)) is int i && i >= 0 && i < _history!.Blueprint.Entities.Count) target = _history.Blueprint.Entities[i];
+        if (target is not null && _prototypes.Find(target.Name)?.Type is "transport-belt" or "underground-belt" or "splitter"
+            or "lane-splitter" or "loader" or "loader-1x1" or "linked-belt")
+            (qx, qy) = OnLane(qx, qy, dx, dy, target.Direction);
+        marks.Add((qx, qy, arrow with { Angle = Math.Atan2(dx, -dy) * 180 / Math.PI }));
+    }
+
+    /// <summary>Where an item dropped at (x, y), moving along (ux, uy), lands on a belt facing <paramref name="direction16"/>.</summary>
+    private static (double X, double Y) OnLane(double x, double y, double ux, double uy, int direction16)
+    {
+        double length = Math.Sqrt(ux * ux + uy * uy);
+        if (length < 1e-9) return (x, y);
+        (ux, uy) = (ux / length, uy / length);
+        (double bx, double by) = SpriteReader.Direction4(direction16) switch { 0 => (0.0, -1.0), 1 => (1.0, 0.0), 2 => (0.0, 1.0), _ => (-1.0, 0.0) };
+        double cx = Math.Floor(x) + 0.5, cy = Math.Floor(y) + 0.5;
+        double along = (x - cx) * bx + (y - cy) * by;
+        // Across the belt: the far lane. In line with it: the belt's right lane.
+        (double ox, double oy) = Math.Abs(bx * ux + by * uy) < 0.5 ? (ux, uy) : (-by, bx);
+        return (cx + 0.25 * ox + along * bx, cy + 0.25 * oy + along * by);
     }
 }

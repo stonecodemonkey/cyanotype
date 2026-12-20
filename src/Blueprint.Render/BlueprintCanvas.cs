@@ -167,6 +167,23 @@ public sealed class BlueprintCanvas : FrameworkElement
     private IReadOnlyList<(Rect Box, CursorBox Art)> _cursorBoxes = [];
 
     /// <summary>
+    /// The game's marks over everything, at points in world tiles, each layer turned its way: an
+    /// inserter's yellow bar where it picks up and yellow triangle where it drops.
+    /// </summary>
+    public IReadOnlyList<(double X, double Y, SpriteLayer Sprite)> Marks
+    {
+        get => _marks;
+        set
+        {
+            if (_marks.Count == 0 && value.Count == 0) return;
+            _marks = value;
+            InvalidateVisual();
+        }
+    }
+
+    private IReadOnlyList<(double X, double Y, SpriteLayer Sprite)> _marks = [];
+
+    /// <summary>
     /// The right button went down over the canvas (true) or came up (false): held, it mines
     /// what is under the cursor, as in the game.
     /// </summary>
@@ -383,7 +400,7 @@ public sealed class BlueprintCanvas : FrameworkElement
                 foreach (var layer in it.Sprites)
                     if (layer.Shadow && _sprites!.Get(layer) is { } image)
                     {
-                        dc.DrawImage(image, Scene.SpriteRect(it.PosX, it.PosY, layer));
+                        DrawLayer(dc, image, it.PosX, it.PosY, layer);
                         images++;
                     }
             }
@@ -412,7 +429,7 @@ public sealed class BlueprintCanvas : FrameworkElement
                 var layer = it.Sprites![k];
                 if (_sprites!.Get(layer) is { } image)
                 {
-                    dc.DrawImage(image, Scene.SpriteRect(it.PosX, it.PosY, layer));
+                    DrawLayer(dc, image, it.PosX, it.PosY, layer);
                     images++;
                 }
             }
@@ -460,6 +477,8 @@ public sealed class BlueprintCanvas : FrameworkElement
     private void DrawTools(DrawingContext dc)
     {
         DrawCursorBoxes(dc);
+        foreach (var (x, y, sprite) in _marks)
+            if (_sprites?.Get(sprite) is { } image) DrawLayer(dc, image, x, y, sprite);
         DrawMining(dc);
         if (_selectionBox is { } selection)
         {
@@ -473,6 +492,20 @@ public sealed class BlueprintCanvas : FrameworkElement
     private static readonly Pen MiningPen = Frozen(new Pen(Frozen(new SolidColorBrush(Color.FromArgb(230, 255, 210, 80))), 1));
     private static readonly Brush MiningBarBack = Frozen(new SolidColorBrush(Color.FromArgb(200, 20, 20, 20)));
     private static readonly Brush MiningBarFill = Frozen(new SolidColorBrush(Color.FromArgb(240, 255, 190, 50)));
+
+    /// <summary>A sprite layer at (x, y), turned about its centre when it has an angle (an inserter's arm).</summary>
+    private static void DrawLayer(DrawingContext dc, ImageSource image, double x, double y, SpriteLayer layer)
+    {
+        var rect = Scene.SpriteRect(x, y, layer);
+        if (layer.Angle == 0)
+        {
+            dc.DrawImage(image, rect);
+            return;
+        }
+        dc.PushTransform(new RotateTransform(layer.Angle, rect.X + rect.Width / 2, rect.Y + rect.Height / 2));
+        dc.DrawImage(image, rect);
+        dc.Pop();
+    }
 
     /// <summary>
     /// Each cursor box as the game draws it: a box of a tile or less whole, centred on it; a bigger
@@ -590,14 +623,14 @@ public sealed class BlueprintCanvas : FrameworkElement
                 if (part.Solid && part.Sprites is { } changed)
                     foreach (var layer in changed)
                         if (layer.Shadow && _sprites!.Get(layer) is { } image)
-                            dc.DrawImage(image, Scene.SpriteRect(part.X, part.Y, layer));
+                            DrawLayer(dc, image, part.X, part.Y, layer);
             dc.Pop();
         }
         foreach (var part in ghost.Parts)
             if (part.Solid && sprites && part.Sprites is { } changed)
                 foreach (var layer in changed.OrderBy(l => l.Layer))
                     if (!layer.Shadow && _sprites!.Get(layer) is { } image)
-                        dc.DrawImage(image, Scene.SpriteRect(part.X, part.Y, layer));
+                        DrawLayer(dc, image, part.X, part.Y, layer);
         dc.PushOpacity(0.6);
         foreach (var part in ghost.Parts)
         {
@@ -606,7 +639,7 @@ public sealed class BlueprintCanvas : FrameworkElement
             {
                 foreach (var layer in layers.OrderBy(l => l.Layer))
                     if (!layer.Shadow && _sprites!.Get(layer) is { } image)
-                        dc.DrawImage(image, Scene.SpriteRect(part.X, part.Y, layer));
+                        DrawLayer(dc, image, part.X, part.Y, layer);
             }
             else
             {

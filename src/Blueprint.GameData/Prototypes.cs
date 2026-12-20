@@ -50,6 +50,7 @@ public sealed record TileVariants(string File, int Count, int Size, double Scale
 /// <param name="UndergroundReach">A pipe to ground's reach to its other end, in tiles (<see cref="FluidPort.UndergroundReach"/>); else 0.</param>
 /// <param name="Wall">A wall's pictures; else null.</param>
 /// <param name="Gate">A gate's pictures; else null.</param>
+/// <param name="Inserter">An inserter's platform and arm; else null.</param>
 /// <param name="FastReplace">Its <c>fast_replaceable_group</c>: placed by hand on a building of the same group and footprint,
 /// it replaces it (a gate on a wall, an iron chest on a wooden one); null when it has none.</param>
 public sealed record EntityInfo(string Name, string Type, Box CollisionBox, IReadOnlyList<IconLayer> Icon, bool Placeable,
@@ -62,7 +63,7 @@ public sealed record EntityInfo(string Name, string Type, Box CollisionBox, IRea
     bool Mirrors = false, bool Flips = true, IReadOnlyList<SpriteLayer>[]? FlippedSprites = null,
     IReadOnlyList<SpriteLayer>[]? FlippedCircuitConnector = null,
     IReadOnlyList<FluidPort>? Ports = null, bool PortsNeedFluidRecipe = false, PipeArt? Pipe = null, int UndergroundReach = 0,
-    WallArt? Wall = null, GateArt? Gate = null, string? FastReplace = null)
+    WallArt? Wall = null, GateArt? Gate = null, string? FastReplace = null, InserterArt? Inserter = null)
 {
     /// <summary>
     /// The grid a blueprint holding it moves by, in tiles: 2 for rails (their pieces sit on a
@@ -205,6 +206,21 @@ public sealed class Prototypes
 
     /// <summary>The game's cursor boxes by kind ("regular", "not_allowed", "electricity", "pair", ...).</summary>
     public IReadOnlyDictionary<string, CursorBox> CursorBoxes { get; private set; } = new Dictionary<string, CursorBox>();
+
+    /// <summary>The yellow triangle the game draws where an inserter drops (<c>utility-sprites.indication_arrow</c>; it points up).</summary>
+    public SpriteLayer? IndicationArrow { get; private set; }
+
+    /// <summary>The yellow bar the game draws where an inserter picks up (<c>utility-sprites.indication_line</c>; it lies across).</summary>
+    public SpriteLayer? IndicationLine { get; private set; }
+
+    private static SpriteLayer? ReadUtilitySprite(JsonElement raw, string name)
+    {
+        if (!raw.TryGetProperty("utility-sprites", out var utility) || utility.ValueKind != JsonValueKind.Object) return null;
+        foreach (var u in utility.EnumerateObject())
+            if (u.Value.TryGetProperty(name, out var sprite) && sprite.ValueKind == JsonValueKind.Object)
+                return SpriteReader.ReadLayer(sprite, 0);
+        return null;
+    }
 
     private static Dictionary<string, CursorBox> ReadCursorBoxes(JsonElement raw)
     {
@@ -382,7 +398,8 @@ public sealed class Prototypes
                     placeable && type.Name == "wall" ? WallArt.Read(p) : null,
                     placeable && type.Name == "gate" ? GateArt.Read(p) : null,
                     placeable && p.TryGetProperty("fast_replaceable_group", out var frg) && frg.ValueKind == JsonValueKind.String
-                        && frg.GetString() is { Length: > 0 } group ? group : null));
+                        && frg.GetString() is { Length: > 0 } group ? group : null,
+                    placeable && type.Name == "inserter" ? InserterArt.Read(p) : null));
             }
         }
         var tileColors = new Dictionary<string, (byte, byte, byte)>(StringComparer.Ordinal);
@@ -410,6 +427,8 @@ public sealed class Prototypes
         result.Starter = ReadStarter(raw, entities);
         result.MiningSpeed = ReadMiningSpeed(raw);
         result.CursorBoxes = ReadCursorBoxes(raw);
+        result.IndicationArrow = ReadUtilitySprite(raw, "indication_arrow");
+        result.IndicationLine = ReadUtilitySprite(raw, "indication_line");
         result._fluidRecipes = ReadFluidRecipes(raw, result._recipes);
         if (tiles.ValueKind == JsonValueKind.Object)
             foreach (var tile in tiles.EnumerateObject())
