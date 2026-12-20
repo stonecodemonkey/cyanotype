@@ -2,6 +2,8 @@
 
 Goal (from the proposal): pipes and pipes to ground, heat pipes, walls and gates, inserters, drawn as the game draws them among their neighbours, in hand too. **Done when** a smelter column and an overgrowth row look as they do in game.
 
+**Changed (2026-12-19, with the user):** the overgrowth row is replaced by the user's Power Plant and a walled section with gates. The proposal never said why an overgrowth row; a Gleba farm row (agricultural towers on overgrowth soil) has no pipes, heat pipes, walls or inserters, so it would test none of M3. The check is now the user's Smelter Column (inserters, belts, furnaces, substations), Power Plant (heat pipes, heat exchangers, a heating tower, steam turbines) and a walled section, each against the game.
+
 Each kind is worked out from the game first, as belts were in M2: a test layout built in the game by a scenario (`create_entity`), its screenshots at 64 pixels a tile, and what the game itself says joins what (2.1's `LuaEntity.fluidbox_neighbours`, `wall_neighbours`, `heat_neighbours`; 2.1 has no `fluidbox` or `neighbours`). The designer then draws the same layout and the two are compared piece by piece. The screenshots are game art and stay out of the repo.
 
 ## Steps
@@ -10,7 +12,7 @@ Each kind is worked out from the game first, as belts were in M2: a test layout 
 2. Heat pipes.
 3. Walls and gates.
 4. Inserters.
-5. Done check: a smelter column and an overgrowth row against the game.
+5. Done check: the Smelter Column, the Power Plant and a walled section against the game.
 
 ## The game's build modes
 
@@ -65,3 +67,4 @@ Super-forced build overrides no placement rule (checked in the game the same day
   - **In the designer:** a sprite layer can now be turned and stretched (`Angle`, `Stretch`). Inserters draw with their arms placed, in hand and with a blueprint in hand. The circuit connector is added when wired. 7 tests.
   - **The marks (from the user's recording, 2026-12-19):** with an empty hand, hovering an inserter shows its yellow box, a yellow bar where it picks up (`utility-sprites.indication_line`) and a yellow triangle where it drops (`indication_arrow`, pointing the way items go). With an inserter in hand, the same marks, and a white box (the grey cursor box) round each building it reaches. With any other building in hand, each inserter whose pickup or drop falls on it gets a white box and its marks. Over a belt the triangle stands on the lane the items go to, the far lane of a belt running across, the right lane of one in line (the recording shows the right lane). A script's `player.selected` doesn't show in `take_screenshot`, so the marks can't be captured that way. The designer draws them at the game's pickup and drop positions (1 and 1.2 tiles out), which the recording can't confirm at its size; the user found them right in the designer. The white box is the target's own selection box, whatever its size (a chest, a machine, the hub), drawn as the game draws any cursor box.
   - **Not done:** the arm's shadows (`hand_base_shadow`, `hand_open_shadow`: faint in the game), and the gripper's last few pixels facing north. Mods' custom pickup vectors are left out: the prototype's vector is used.
+- **Step 5, the done check (2026-12-19):** the user's Smelter Column (48 electric furnaces, 96 inserters, 232 fast belts, 8 substations) and Power Plant (heat pipe, 4 heat exchangers, a heating tower, 16 steam turbines, requester chests and fast inserters, medium poles), and a walled section (a 20 × 12 ring with gates in every side, a thick corner, an inner wall with a gate, a pipe run beside it), 516 buildings and 19 wires, built in the game with `create_entity` and their own wires, screenshotted at 64 px a tile, and drawn by the designer at the same views. Everything M3 draws matches piece for piece: the inserters' platforms and arms, the heat pipe's shapes and the heat exchangers' and heating tower's connections, the walls' pictures, filling, gates, patches and lights, the pipe's windows, the belts' turns and the sideload. Only the walls' variations differ (random in the game). What differs is outside M3: the game's copper wires sag in curves and cast long slanting shadows; the designer draws them straight, with short shadows.
