@@ -51,6 +51,7 @@ public sealed record TileVariants(string File, int Count, int Size, double Scale
 /// <param name="Wall">A wall's pictures; else null.</param>
 /// <param name="Gate">A gate's pictures; else null.</param>
 /// <param name="Inserter">An inserter's platform and arm; else null.</param>
+/// <param name="Alt">Where alt mode puts its icons (<see cref="AltIcons"/>); null for an entity that can't be placed.</param>
 /// <param name="FastReplace">Its <c>fast_replaceable_group</c>: placed by hand on a building of the same group and footprint,
 /// it replaces it (a gate on a wall, an iron chest on a wooden one); null when it has none.</param>
 public sealed record EntityInfo(string Name, string Type, Box CollisionBox, IReadOnlyList<IconLayer> Icon, bool Placeable,
@@ -63,7 +64,7 @@ public sealed record EntityInfo(string Name, string Type, Box CollisionBox, IRea
     bool Mirrors = false, bool Flips = true, IReadOnlyList<SpriteLayer>[]? FlippedSprites = null,
     IReadOnlyList<SpriteLayer>[]? FlippedCircuitConnector = null,
     IReadOnlyList<FluidPort>? Ports = null, bool PortsNeedFluidRecipe = false, PipeArt? Pipe = null, int UndergroundReach = 0,
-    WallArt? Wall = null, GateArt? Gate = null, string? FastReplace = null, InserterArt? Inserter = null)
+    WallArt? Wall = null, GateArt? Gate = null, string? FastReplace = null, InserterArt? Inserter = null, AltIcons? Alt = null)
 {
     /// <summary>
     /// The grid a blueprint holding it moves by, in tiles: 2 for rails (their pieces sit on a
@@ -179,27 +180,30 @@ public sealed class Prototypes
     {
         var result = new Dictionary<string, RecipeFluids>(StringComparer.Ordinal);
         if (!raw.TryGetProperty("recipe", out var recipes) || recipes.ValueKind != JsonValueKind.Object) return result;
-        static (int Count, HashSet<int> Boxes) Fluids(JsonElement r, string key)
+        static (int Count, HashSet<int> Boxes, List<(string, int)> Names) Fluids(JsonElement r, string key)
         {
             int count = 0;
             var boxes = new HashSet<int>();
+            var names = new List<(string, int)>();
             if (r.TryGetProperty(key, out var list) && list.ValueKind == JsonValueKind.Array)
                 foreach (var i in list.EnumerateArray())
                     if (i.ValueKind == JsonValueKind.Object && i.TryGetProperty("type", out var t)
                         && t.ValueKind == JsonValueKind.String && t.GetString() == "fluid")
                     {
                         count++;
-                        if (i.TryGetProperty("fluidbox_index", out var index) && index.ValueKind == JsonValueKind.Number) boxes.Add(index.GetInt32());
+                        int box = i.TryGetProperty("fluidbox_index", out var index) && index.ValueKind == JsonValueKind.Number ? index.GetInt32() : 0;
+                        if (box > 0) boxes.Add(box);
+                        if (i.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String) names.Add((n.GetString()!, box));
                     }
-            return (count, boxes);
+            return (count, boxes, names);
         }
         foreach (var r in recipes.EnumerateObject())
         {
             names.Add(r.Name);
             if (r.Value.ValueKind != JsonValueKind.Object) continue;
-            var (inputs, inBoxes) = Fluids(r.Value, "ingredients");
-            var (outputs, outBoxes) = Fluids(r.Value, "results");
-            if (inputs + outputs > 0) result[r.Name] = new RecipeFluids(inputs, outputs, inBoxes, outBoxes);
+            var (inputs, inBoxes, inNames) = Fluids(r.Value, "ingredients");
+            var (outputs, outBoxes, outNames) = Fluids(r.Value, "results");
+            if (inputs + outputs > 0) result[r.Name] = new RecipeFluids(inputs, outputs, inBoxes, outBoxes, inNames, outNames);
         }
         return result;
     }
@@ -212,6 +216,15 @@ public sealed class Prototypes
 
     /// <summary>The yellow bar the game draws where an inserter picks up (<c>utility-sprites.indication_line</c>; it lies across).</summary>
     public SpriteLayer? IndicationLine { get; private set; }
+
+    /// <summary>Alt mode's blue arrow at a fluid connection (<c>utility-sprites.fluid_indication_arrow</c>; it points up).</summary>
+    public SpriteLayer? FluidArrow { get; private set; }
+
+    /// <summary>Alt mode's arrow at a connection fluid goes both ways through (<c>fluid_indication_arrow_both_ways</c>).</summary>
+    public SpriteLayer? FluidArrowBothWays { get; private set; }
+
+    /// <summary>The mark of a filter that takes any quality (<c>utility-sprites.any_quality</c>).</summary>
+    public IconLayer? AnyQuality { get; private set; }
 
     private static SpriteLayer? ReadUtilitySprite(JsonElement raw, string name)
     {
@@ -399,7 +412,8 @@ public sealed class Prototypes
                     placeable && type.Name == "gate" ? GateArt.Read(p) : null,
                     placeable && p.TryGetProperty("fast_replaceable_group", out var frg) && frg.ValueKind == JsonValueKind.String
                         && frg.GetString() is { Length: > 0 } group ? group : null,
-                    placeable && type.Name == "inserter" ? InserterArt.Read(p) : null));
+                    placeable && type.Name == "inserter" ? InserterArt.Read(p) : null,
+                    placeable ? AltIcons.Read(type.Name, p) : null));
             }
         }
         var tileColors = new Dictionary<string, (byte, byte, byte)>(StringComparer.Ordinal);
@@ -429,6 +443,9 @@ public sealed class Prototypes
         result.CursorBoxes = ReadCursorBoxes(raw);
         result.IndicationArrow = ReadUtilitySprite(raw, "indication_arrow");
         result.IndicationLine = ReadUtilitySprite(raw, "indication_line");
+        result.FluidArrow = ReadUtilitySprite(raw, "fluid_indication_arrow");
+        result.FluidArrowBothWays = ReadUtilitySprite(raw, "fluid_indication_arrow_both_ways");
+        if (ReadUtilitySprite(raw, "any_quality") is { } anyQuality) result.AnyQuality = new IconLayer(anyQuality.File, 64);
         result._fluidRecipes = ReadFluidRecipes(raw, result._recipes);
         if (tiles.ValueKind == JsonValueKind.Object)
             foreach (var tile in tiles.EnumerateObject())

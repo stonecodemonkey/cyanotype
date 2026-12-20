@@ -1,0 +1,37 @@
+# M4: settings
+
+Goal (from the proposal): recipes, modules, quality, circuit wires, Ratio scripts, with copy and paste of settings (Shift+right click, Shift+left click) and alt mode (Alt: recipe and setting icons on buildings). **Done when** a wired Ratio setup made in the app works in game.
+
+As in M3, each piece is worked out from the game first: what it shows, what a blueprint holds for it (the game's own export of a build set up by script), and what the game allows, before the designer copies it.
+
+## Steps (draft, 2026-12-19)
+
+1. **Alt mode.** Alt shows what each building is set to, as the game's alt mode does: the recipe's icon on machines and furnaces, the modules, chests' and inserters' filters, the fluid each connection takes. Read-only, so it comes first: it shows what blueprints already hold, and the game's own screenshots (`show_entity_info`) are the bar.
+2. **Properties panel.** A click on a building with an empty hand opens its settings, as the game opens its window: the recipe (only those the machine can make, by the game's groups), the recipe's quality, the building's quality, and its modules (its slots, and only the modules it allows). Each change is one step of undo; a recipe change opens and closes fluid connections as M3 worked out (`FluidPort.Opens`).
+3. **Copy and paste settings.** Shift+right click copies a building's settings, Shift+left click pastes them, with the game's rules for what goes onto what (checked in game: the same kind of building, a machine's recipe onto a requester chest or an inserter's filter, ...).
+4. **Wires by hand.** Red, green and copper wire in the palette: click one end, then the other, within the reach of both (the smaller of the two, `circuit_wire_max_distance` and `maximum_wire_distance`, as M2 found for copper); the game's rule for taking a wire away. Wires drawn as the game draws them: sagging, with their long shadows (the done check of M3 found the designer's straight).
+5. **Ratio scripts.** A Ratio combinator's window: its program (`tags.ratio_source`) as text, and its **Game alerts** box, edited in the app and kept in the blueprint as the mod keeps them.
+6. **Done check.** A wired Ratio setup made in the app (a chest, an assembler with a recipe, a Ratio combinator running the README's builder script, wired red and green) pasted in game, where it works.
+
+## Step 1: alt mode (done)
+
+Worked out from the game's own screenshots with `show_entity_info` of two builds set up by script (machines with recipes, qualities and modules; filtered inserters; splitters with filters and priorities; chemical plants, refineries and an assembler with fluids, turned; a drill and a lab), and the game's export of each. Every size and place below was fitted to the screenshots; the designer's render of both builds matches the game's icon for icon.
+
+- **A recipe's icon:** 0.9 of a tile times the building's `icon_draw_specification.scale`, at its `shift` from the centre (0, −0.3 on assemblers and chemical plants; a refinery's scale is 2). The shift doesn't turn with the building. The recipe's quality: half the icon's side, on its lower left quarter.
+- **The halo:** every icon (not the arrows) has a dark halo that follows its shape: black, nearly opaque within 3 of a 64 px icon's pixels, gone by 30 (the game's `icon_shadow_*`). Neighbours' halos merge (an inserter's four filters share one).
+- **Modules:** half a tile, 0.55 apart, in rows placed by `icons_positioning` (default: shift 0, 0.7, every slot in one row). Each slot keeps its place: one module in an assembling machine 3 sits at the left of a row of four. A beacon shows none (`module_icons_suppressed`: its modules are in its picture).
+- **Fluids:** at each open connection of a machine with a recipe, `fluid_indication_arrow` (0.75 tiles) on the building's edge, pointing in for an input and out for an output, and the fluid's icon (0.45) on the connection's tile. Which fluid: the one naming the box (`fluidbox_index`), else by the box's place among the recipe's fluids, starting over when boxes outnumber fluids (plastic shows petroleum gas on both of a chemical plant's inputs).
+- **Filters:** an inserter with `use_filters` shows up to four filters (one in the middle, two side by side, three or four in a square), 0.9 × its scale (0.45), 0.5 apart; each with its quality's mark, or `any_quality`'s when it names none.
+- **Splitters:** a priority is `indication_arrow` at 0.655 of a tile, on that lane's side (half a tile out), on the back half (input, 0.25 back) or the front half (output, 0.25 ahead), pointing the way the belt runs. A filter replaces the output arrow with its icon (0.45, 0.1 ahead).
+- **A mining drill:** `indication_arrow` at full size where it drops (`vector_to_place_result`), 0.3 back towards the drill.
+- **Building quality:** the badge shows only in alt mode (the designer drew it always): half a tile in the lower left corner of the tiles the building stands on, a quarter on a building of one tile.
+- **Nothing shown:** chests (a requester's requests too), furnaces, a building with no recipe.
+- **In the app:** Alt turns alt mode on and off when let go on its own (so Alt+Tab and Alt+F4 leave it be; the game toggles on the press), and the toolbar's **Alt mode** button; it is remembered, as the game remembers it.
+- **Not yet:** alt mode on what's in hand (the game shows it on a blueprint in hand), pumps' and other fluid buildings' arrows, a filter's blacklist mark, icons of several layers (mods'; the base game's recipes have one).
+- **Seen on the way, not alt mode:** a splitter on its own shows the yellow chevrons of its belt where the game's show dark ones (from M2's splitters).
+
+## Decided (with the user, 2026-12-19)
+
+- The steps in the order above.
+- Combinators' own settings (decider and arithmetic conditions, constant combinators' signals, circuit conditions on inserters, belts and lamps) wait for a later milestone. They round-trip untouched, and the JSON view edits them meanwhile.
+- A building's settings open in a window over the canvas, as the game opens a building's window, closed with Esc or E.

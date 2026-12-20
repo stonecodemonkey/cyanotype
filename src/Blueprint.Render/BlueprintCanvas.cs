@@ -33,8 +33,8 @@ public sealed class BlueprintCanvas : FrameworkElement
     public const double SpriteMinScale = 24;
     /// <summary>How dark shadows are: the game draws them at about half strength.</summary>
     public const double ShadowOpacity = 0.5;
-    /// <summary>A quality badge's side, in tiles.</summary>
-    public const double QualityBadgeTiles = 0.4;
+    /// <summary>A quality badge's side on a building of two tiles or more, in tiles (half that on one of one tile).</summary>
+    public const double QualityBadgeTiles = 0.5;
 
     private static readonly Brush Background = Frozen(new SolidColorBrush(Color.FromRgb(0x1E, 0x1F, 0x22)));
     private static readonly Pen GridPen = Frozen(new Pen(Frozen(new SolidColorBrush(Color.FromRgb(0x2A, 0x2C, 0x30))), 1));
@@ -182,6 +182,23 @@ public sealed class BlueprintCanvas : FrameworkElement
     }
 
     private IReadOnlyList<(double X, double Y, SpriteLayer Sprite)> _marks = [];
+
+    /// <summary>
+    /// Alt mode, as the game's: what each building is set to drawn over it (<see cref="AltMarks"/>),
+    /// and buildings' quality badges, which the game shows only then.
+    /// </summary>
+    public bool AltMode
+    {
+        get => _altMode;
+        set
+        {
+            if (_altMode == value) return;
+            _altMode = value;
+            InvalidateVisual();
+        }
+    }
+
+    private bool _altMode;
 
     /// <summary>
     /// The right button went down over the canvas (true) or came up (false): held, it mines
@@ -442,21 +459,7 @@ public sealed class BlueprintCanvas : FrameworkElement
         foreach (var wire in scene.Wires) dc.DrawGeometry(null, WireShadowPen, wire.Shadows);
         foreach (var wire in scene.Wires) dc.DrawGeometry(null, WirePens[(int)wire.Color], wire.Wires);
 
-        // Quality badges: bottom-left of the footprint, a third of a tile (at most half the footprint).
-        if (_icons is not null)
-        {
-            foreach (int i in _visible)
-            {
-                ref readonly var it = ref items[i];
-                if (it.QualityIcon is null) continue;
-                double size = Math.Min(QualityBadgeTiles, Math.Min(it.W, it.H) * 0.5);
-                if (_icons.Get(it.QualityIcon, size * devicePixelsPerTile) is { } badge)
-                {
-                    dc.DrawImage(badge, new Rect(it.X, it.Y + it.H - size, size, size));
-                    images++;
-                }
-            }
-        }
+        if (_altMode && _icons is not null) images += DrawAlt(dc, items, devicePixelsPerTile);
 
         DrawTools(dc);
 
@@ -464,6 +467,59 @@ public sealed class BlueprintCanvas : FrameworkElement
         LastVisibleCount = _visible.Count;
         LastImageCount = images;
         LastRenderMs = _renderWatch.Elapsed.TotalMilliseconds;
+    }
+
+    /// <summary>
+    /// Alt mode over the buildings in view: every icon's halo first, so neighbours' halos merge under
+    /// their icons as in the game, then the icons and arrows, then the quality badges (in the footprint's
+    /// lower left corner, half a tile, a quarter on a building of one tile). Drawn in world tiles.
+    /// </summary>
+    private int DrawAlt(DrawingContext dc, SceneItem[] items, double devicePixelsPerTile)
+    {
+        int images = 0;
+        foreach (int i in _visible)
+            foreach (var mark in items[i].Alt ?? [])
+                if (mark is { Shadow: true, Icon: { } icon } && _icons!.Shadow(icon) is { } shadow)
+                {
+                    double side = mark.Size * (1 + 2 * AltMark.HaloReach);
+                    dc.DrawImage(shadow, new Rect(mark.X - side / 2, mark.Y - side / 2, side, side));
+                    images++;
+                }
+        foreach (int i in _visible)
+            foreach (var mark in items[i].Alt ?? [])
+            {
+                if (mark.Icon is { } icon)
+                {
+                    if (_icons!.Get(icon, mark.Size * devicePixelsPerTile) is { } image)
+                    {
+                        dc.DrawImage(image, new Rect(mark.X - mark.Size / 2, mark.Y - mark.Size / 2, mark.Size, mark.Size));
+                        images++;
+                    }
+                }
+                else if (mark.Sprite is { } sprite && _sprites?.Get(sprite) is { } picture)
+                {
+                    double w = mark.Size, h = sprite.Width > 0 ? mark.Size * sprite.Height / sprite.Width : mark.Size;
+                    var rect = new Rect(mark.X - w / 2, mark.Y - h / 2, w, h);
+                    dc.PushTransform(new RotateTransform(mark.Angle, mark.X, mark.Y));
+                    dc.DrawImage(picture, rect);
+                    dc.Pop();
+                    images++;
+                }
+            }
+        foreach (int i in _visible)
+        {
+            ref readonly var it = ref items[i];
+            if (it.QualityIcon is null) continue;
+            // In the corner of the tiles it stands on, not of its collision box (an assembling machine's is 2.4 wide).
+            double tilesW = Scene.Footprint(it.W), tilesH = Scene.Footprint(it.H);
+            double size = Math.Min(tilesW, tilesH) >= 2 ? QualityBadgeTiles : QualityBadgeTiles / 2;
+            if (_icons!.Get(it.QualityIcon, size * devicePixelsPerTile) is { } badge)
+            {
+                dc.DrawImage(badge, new Rect(it.PosX - tilesW / 2, it.PosY + tilesH / 2 - size, size, size));
+                images++;
+            }
+        }
+        return images;
     }
 
     /// <summary>Buildings refused or not buildable yet, tinted. Drawn in world tiles.</summary>

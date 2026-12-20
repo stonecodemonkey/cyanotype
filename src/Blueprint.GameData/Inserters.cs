@@ -60,7 +60,7 @@ public sealed class InserterArt
             Number("hand_size", 0.75), Number("starting_distance", 0.7), px, py, dx, dy);
     }
 
-    private static bool TryVector(JsonElement e, out double x, out double y)
+    internal static bool TryVector(JsonElement e, out double x, out double y)
     {
         x = y = 0;
         if (e.ValueKind == JsonValueKind.Array && e.GetArrayLength() >= 2

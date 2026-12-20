@@ -24,6 +24,7 @@
             <Separator />
             <Button Click="Fit_Click" ToolTip="Fit the blueprint in the window (Home)">Fit</Button>
             <ToggleButton x:Name="PaletteButton" Click="PaletteButton_Click" ToolTip="Show or hide the palette (E, as the game's inventory)">Palette</ToggleButton>
+            <ToggleButton x:Name="AltButton" Click="AltButton_Click" ToolTip="Alt mode: show what each building is set to, its recipe, modules and filters (Alt, as in the game)">Alt mode</ToggleButton>
             <Separator />
             <TextBlock Text="Surface" VerticalAlignment="Center" Margin="6,0,4,0" />
             <ComboBox x:Name="SurfaceBox" Width="130" IsEnabled="False" SelectionChanged="SurfaceBox_SelectionChanged"

@@ -223,4 +223,27 @@ public sealed record FluidPort(double X, double Y, int Direction, IReadOnlyList<
 /// The fluids a recipe takes and makes: how many of each, and the boxes they name
 /// (<c>fluidbox_index</c>, from 1 among a machine's inputs or outputs); empty when they name none.
 /// </summary>
-public sealed record RecipeFluids(int Inputs, int Outputs, IReadOnlySet<int> InputBoxes, IReadOnlySet<int> OutputBoxes);
+/// <param name="InputFluids">The fluids it takes, in the recipe's order, each with the box it names (0 for none).</param>
+/// <param name="OutputFluids">The fluids it makes, likewise.</param>
+public sealed record RecipeFluids(int Inputs, int Outputs, IReadOnlySet<int> InputBoxes, IReadOnlySet<int> OutputBoxes,
+    IReadOnlyList<(string Name, int Box)>? InputFluids = null, IReadOnlyList<(string Name, int Box)>? OutputFluids = null)
+{
+    /// <summary>
+    /// The fluid a machine's input (or output) box takes with this recipe, as the game's alt mode shows it
+    /// (checked in game, 2026-12-19): the fluid naming the box; else, with none named, the box's place among
+    /// the fluids, starting over when the boxes outnumber them (plastic shows petroleum gas on both of a
+    /// chemical plant's inputs; sulfur water on the first, petroleum gas on the second). Null for none.
+    /// </summary>
+    public string? FluidFor(char flow, int rank)
+    {
+        var fluids = flow == 'i' ? InputFluids : flow == 'o' ? OutputFluids : null;
+        if (fluids is not { Count: > 0 }) return null;
+        bool named = false;
+        foreach (var (name, box) in fluids)
+        {
+            if (box == rank + 1) return name;
+            named |= box > 0;
+        }
+        return named ? null : fluids[rank % fluids.Count].Name;
+    }
+}

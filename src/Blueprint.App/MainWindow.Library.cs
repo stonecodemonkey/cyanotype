@@ -595,6 +595,15 @@ public partial class MainWindow
     /// </summary>
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (IsAlt(e))
+        {
+            // Alt on its own turns alt mode on and off when let go; Alt+Tab and Alt+F4 leave it be.
+            // Handled, so Alt doesn't move the focus to the toolbar.
+            if (!e.IsRepeat) _altAlone = true;
+            e.Handled = true;
+            return;
+        }
+        _altAlone = false;
         if (IsBuildModifier(e)) UpdateGhost(); // Shift and Ctrl+Shift change what a click would build
         if (EditorKey(e))
         {
@@ -607,8 +616,33 @@ public partial class MainWindow
 
     private void Window_PreviewKeyUp(object sender, KeyEventArgs e)
     {
+        if (IsAlt(e))
+        {
+            if (_altAlone) SetAltMode(!Canvas.AltMode);
+            _altAlone = false;
+            e.Handled = true;
+            return;
+        }
         if (IsBuildModifier(e)) UpdateGhost();
     }
+
+    private bool _altAlone; // Alt is down and no other key has been pressed since
+
+    private static bool IsAlt(KeyEventArgs e) => e.Key == Key.System && e.SystemKey is Key.LeftAlt or Key.RightAlt;
+
+    /// <summary>Turns alt mode on or off, and remembers it, as the game does.</summary>
+    private void SetAltMode(bool on)
+    {
+        Canvas.AltMode = on;
+        AltButton.IsChecked = on;
+        if (_settings.AltMode != on)
+        {
+            _settings.AltMode = on;
+            _settings.Save();
+        }
+    }
+
+    private void AltButton_Click(object sender, RoutedEventArgs e) => SetAltMode(AltButton.IsChecked == true);
 
     private static bool IsBuildModifier(KeyEventArgs e) =>
         (e.Key == Key.System ? e.SystemKey : e.Key) is Key.LeftShift or Key.RightShift or Key.LeftCtrl or Key.RightCtrl;

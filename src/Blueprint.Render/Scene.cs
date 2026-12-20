@@ -29,6 +29,9 @@ public struct SceneItem
 
     /// <summary>The selection box, in world tiles: what the cursor picks it by (bigger than a small pole's collision box).</summary>
     public Rect Select;
+
+    /// <summary>What alt mode shows on it (<see cref="AltMarks"/>), or null for nothing.</summary>
+    public AltMark[]? Alt;
 }
 
 /// <summary>A layer of merged squares in one colour (a blueprint's tiles).</summary>
@@ -660,6 +663,8 @@ public sealed class Scene
         bounds.Union(item.Select);
         if (item.Sprites is not null)
             foreach (var layer in item.Sprites) bounds.Union(SpriteBounds(e.X, e.Y, layer));
+        if (info is not null && prototypes is not null) item.Alt = AltMarks.Of(e, info, prototypes);
+        foreach (var mark in item.Alt ?? []) bounds.Union(mark.Bounds);
         item.Bounds = bounds;
         return item;
     }

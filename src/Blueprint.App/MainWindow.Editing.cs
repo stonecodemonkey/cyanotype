@@ -31,6 +31,7 @@ public partial class MainWindow
     private void HookEditor()
     {
         SetPaletteOpen(_settings.ShowPalette);
+        SetAltMode(_settings.AltMode);
         Canvas.WorldMouseMove += world =>
         {
             _mouseWorld = world;

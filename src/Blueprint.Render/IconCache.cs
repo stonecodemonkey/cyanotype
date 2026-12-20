@@ -47,6 +47,107 @@ public sealed class IconCache(FactorioInstall install)
         return levels[pick];
     }
 
+    /// <summary>
+    /// The dark halo alt mode draws behind an icon, or null while the icon or its halo is being made.
+    /// It covers the icon's square grown by <see cref="AltMark.HaloReach"/> of its side each way.
+    /// </summary>
+    public ImageSource? Shadow(IconLayer layer)
+    {
+        if (!_entries.TryGetValue(layer.Path, out var entry) || entry.Levels is not { Length: > 0 } levels)
+        {
+            Get(layer, 64);
+            return null;
+        }
+        if (entry.Shadow is { } shadow) return shadow;
+        if (Interlocked.Exchange(ref entry.ShadowStarted, 1) == 0)
+            Task.Run(() =>
+            {
+                try { entry.Shadow = MakeShadow(levels[0]); }
+                catch (Exception e) when (e is IOException or NotSupportedException or FileFormatException) { return; }
+                IconLoaded?.Invoke();
+            });
+        return null;
+    }
+
+    /// <summary>
+    /// The game's icon shadow (<c>icon_shadow_radius</c> and the rest, checked against its screenshots,
+    /// 2026-12-19): black, nearly opaque over the icon and within 3 of a 64 px icon's pixels of it, fading
+    /// out smoothly by 30 pixels from it, so it follows the icon's shape.
+    /// </summary>
+    internal static BitmapSource MakeShadow(BitmapSource icon)
+    {
+        var bgra = new FormatConvertedBitmap(icon, PixelFormats.Bgra32, null, 0);
+        int n = bgra.PixelWidth, h = bgra.PixelHeight;
+        var source = new byte[n * h * 4];
+        bgra.CopyPixels(source, n * 4, 0);
+        int pad = (int)Math.Ceiling(n * AltMark.HaloReach), m = n + 2 * pad, mh = h + 2 * pad;
+        const double Far = 1e10;
+        var f = new double[m * mh];
+        for (int i = 0; i < f.Length; i++) f[i] = Far;
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < n; x++)
+                if (source[(y * n + x) * 4 + 3] > 127) f[(y + pad) * m + x + pad] = 0;
+        // Squared distances to the icon, rows then columns (Felzenszwalb and Huttenlocher's method).
+        var line = new double[Math.Max(m, mh)];
+        var result = new double[line.Length];
+        var v = new int[line.Length];
+        var z = new double[line.Length + 1];
+        for (int y = 0; y < mh; y++)
+        {
+            for (int x = 0; x < m; x++) line[x] = f[y * m + x];
+            Distances(line, m, result, v, z);
+            for (int x = 0; x < m; x++) f[y * m + x] = result[x];
+        }
+        for (int x = 0; x < m; x++)
+        {
+            for (int y = 0; y < mh; y++) line[y] = f[y * m + x];
+            Distances(line, mh, result, v, z);
+            for (int y = 0; y < mh; y++) f[y * m + x] = result[y];
+        }
+        double toIconPixels = 64.0 / n;
+        var pixels = new byte[m * mh * 4];
+        for (int i = 0; i < f.Length; i++)
+        {
+            double d = Math.Sqrt(f[i]) * toIconPixels;
+            double t = Math.Clamp((d - 3) / 27, 0, 1);
+            double alpha = 0.98 * (1 - t * t * (3 - 2 * t));
+            pixels[i * 4 + 3] = (byte)Math.Round(alpha * 255); // black, premultiplied
+        }
+        var shadow = BitmapSource.Create(m, mh, 96, 96, PixelFormats.Pbgra32, null, pixels, m * 4);
+        shadow.Freeze();
+        return shadow;
+    }
+
+    private static void Distances(double[] f, int n, double[] d, int[] v, double[] z)
+    {
+        int k = 0;
+        v[0] = 0;
+        z[0] = double.NegativeInfinity;
+        z[1] = double.PositiveInfinity;
+        for (int q = 1; q < n; q++)
+        {
+            double s;
+            while (true)
+            {
+                int p = v[k];
+                s = (f[q] + (double)q * q - (f[p] + (double)p * p)) / (2.0 * (q - p));
+                if (s <= z[k]) { k--; continue; } // never past the first: z[0] is minus infinity
+                break;
+            }
+            k++;
+            v[k] = q;
+            z[k] = s;
+            z[k + 1] = double.PositiveInfinity;
+        }
+        k = 0;
+        for (int q = 0; q < n; q++)
+        {
+            while (z[k + 1] < q) k++;
+            double dq = q - v[k];
+            d[q] = dq * dq + f[v[k]];
+        }
+    }
+
     private void Load(IconLayer layer, Entry entry)
     {
         try
@@ -97,5 +198,7 @@ public sealed class IconCache(FactorioInstall install)
     private sealed class Entry
     {
         public volatile BitmapSource[]? Levels;
+        public volatile BitmapSource? Shadow;
+        public int ShadowStarted;
     }
 }
