@@ -24,7 +24,7 @@ public partial class MainWindow
         {
             var art = _prototypes.CursorBoxes;
             bool mining = _miningTimer?.IsEnabled == true;
-            if (_tool != Tool.None && !mining)
+            if (_tool is Tool.Copy or Tool.Cut && !mining)
             {
                 // The copy and cut tools: what the box would take (copy-paste-tool's cursor_box_type).
                 if (_selectBox is { } select && art.TryGetValue("copy", out var copy))
@@ -41,6 +41,7 @@ public partial class MainWindow
                     bool refused = mining && _prototypes.Find(entity.Name) is { } info && _prototypes.MiningDuration(info) is null;
                     if (art.TryGetValue(refused ? "not_allowed" : "regular", out var box)) boxes.Add((scene.Items[index].Select, box));
                     if (!mining && _prototypes.Find(entity.Name)?.Inserter is { } inserter) AddInserterMarks(entity, inserter, scene, null, marks);
+                    if (!mining) AddCombinatorArrow(entity, marks);
                 }
             }
             else if (Canvas.Ghost?.Supply is { } supply && art.TryGetValue("electricity", out var blue))
@@ -55,7 +56,10 @@ public partial class MainWindow
                 }
             }
             if (_hand is not null && _tool == Tool.None && !mining && HandAt(world) is { } held && _prototypes.Find(held.Name) is { } heldInfo)
+            {
                 AddReach(held, heldInfo, scene, boxes, marks);
+                AddCombinatorArrow(held, marks);
+            }
         }
         Canvas.CursorBoxes = boxes;
         Canvas.Marks = marks;
@@ -111,6 +115,16 @@ public partial class MainWindow
             or "lane-splitter" or "loader" or "loader-1x1" or "linked-belt")
             (qx, qy) = OnLane(qx, qy, dx, dy, target.Direction);
         marks.Add((qx, qy, arrow with { Angle = Math.Atan2(dx, -dy) * 180 / Math.PI }));
+    }
+
+    /// <summary>
+    /// A combinator, in hand or under the cursor: the game's indication arrow across it, from its input side to
+    /// its output side, so its terminals can be told apart.
+    /// </summary>
+    private void AddCombinatorArrow(BlueprintEntity e, List<(double, double, SpriteLayer)> marks)
+    {
+        if (_prototypes!.Find(e.Name)?.Circuit is not { TwoSided: true } || _prototypes.IndicationArrow is not { } arrow) return;
+        marks.Add((e.X, e.Y, arrow with { Angle = SpriteReader.Direction4(e.Direction) * 90 }));
     }
 
     /// <summary>Where an item dropped at (x, y), moving along (ux, uy), lands on a belt facing <paramref name="direction16"/>.</summary>

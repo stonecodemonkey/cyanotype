@@ -17,7 +17,7 @@ namespace Blueprint.App;
 /// </summary>
 public partial class MainWindow
 {
-    private enum Tool { None, Copy, Cut }
+    private enum Tool { None, Copy, Cut, RedWire, GreenWire }
 
     private Tool _tool;
     private Rect? _selectBox;            // the tool's box while it is dragged
@@ -56,8 +56,11 @@ public partial class MainWindow
     {
         _tool = tool;
         _selectBox = null;
-        Canvas.SelectionTool = tool != Tool.None;
-        UpdateCursorBoxes();
+        _wireFrom = null;
+        Canvas.SelectionTool = tool is Tool.Copy or Tool.Cut;
+        RedWireButton.IsChecked = tool == Tool.RedWire;
+        GreenWireButton.IsChecked = tool == Tool.GreenWire;
+        UpdateGhost();
     }
 
     /// <summary>What a tool's box takes: buildings whose selection box it touches, tiles whose cell it overlaps.</summary>

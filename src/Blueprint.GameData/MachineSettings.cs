@@ -61,8 +61,12 @@ public sealed record RecipeInfo(string Name, IReadOnlyList<string> Categories, b
 /// <summary>A module: its category and effects.</summary>
 public sealed record ModuleInfo(string Name, string Category, IReadOnlyDictionary<string, double> Effects, IconLayer? Icon);
 
-/// <summary>A quality, by level (normal is 0).</summary>
-public sealed record QualityInfo(string Name, int Level, IconLayer? Icon);
+/// <summary>
+/// A quality, by level (normal is 0), and what it adds to an electric pole: wire reach (2 a level unless the
+/// quality says, <c>electric_pole_wire_reach_bonus</c>) and supply area (a tile a level). Checked in game:
+/// a legendary small pole reaches 17.5; no other building's wire reach changes with quality.
+/// </summary>
+public sealed record QualityInfo(string Name, int Level, IconLayer? Icon, double PoleReachBonus = 0, double PoleSupplyBonus = 0);
 
 /// <summary>A tab of a recipe picker: an item group's icon and its rows (subgroups) of recipe names.</summary>
 public sealed record RecipeGroup(string Name, IReadOnlyList<IconLayer> Icon, IReadOnlyList<IReadOnlyList<string>> Rows);
@@ -85,6 +89,17 @@ public sealed class MachineSettings
     public RecipeInfo? Recipe(string name) => _recipes.GetValueOrDefault(name);
 
     public ModuleInfo? Module(string name) => _modules.GetValueOrDefault(name);
+
+    /// <summary>A quality by name; null for one the game doesn't know.</summary>
+    public QualityInfo? Quality(string name) => Qualities.FirstOrDefault(q => q.Name == name);
+
+    /// <summary>
+    /// A pole as it stands at a quality: its wire reach and supply area grown by the quality's bonuses (as the
+    /// game's <c>get_max_wire_distance(quality)</c> answers). Anything else is the same at every quality.
+    /// </summary>
+    public PoleInfo PoleAt(PoleInfo pole, string quality) => Quality(quality) is { } q
+        ? pole with { Reach = pole.Reach + q.PoleReachBonus, SupplyArea = pole.SupplyArea > 0 ? pole.SupplyArea + q.PoleSupplyBonus : 0 }
+        : pole;
 
     /// <summary>Whether a machine can make a recipe: they share a category (as <c>set_recipe</c> agrees, parameters aside).</summary>
     public static bool Makes(MachineRules machine, RecipeInfo recipe) =>
@@ -209,7 +224,10 @@ public sealed class MachineSettings
                 if (p.ValueKind != JsonValueKind.Object || p.TryGetProperty("hidden", out var h) && h.ValueKind == JsonValueKind.True) continue;
                 int level = p.TryGetProperty("level", out var l) && l.ValueKind == JsonValueKind.Number ? l.GetInt32() : 0;
                 var icon = readIcon(p);
-                qualities.Add(new QualityInfo(q.Name, level, icon.Count > 0 ? icon[0] : null));
+                double Bonus(string key, double fallback) =>
+                    p.TryGetProperty(key, out var b) && b.ValueKind == JsonValueKind.Number ? b.GetDouble() : fallback;
+                qualities.Add(new QualityInfo(q.Name, level, icon.Count > 0 ? icon[0] : null,
+                    Bonus("electric_pole_wire_reach_bonus", 2 * level), Bonus("electric_pole_supply_area_distance_bonus", level)));
             }
         settings.Qualities = qualities.OrderBy(q => q.Level).ThenBy(q => q.Name, StringComparer.Ordinal).ToList();
         return settings;

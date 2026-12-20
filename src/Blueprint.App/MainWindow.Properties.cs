@@ -26,6 +26,11 @@ public partial class MainWindow
     /// <summary>A click on the canvas with an empty hand: opens the window of the building under it, or closes the window.</summary>
     private void ClickedCanvas(Point world)
     {
+        if (WireInHand)
+        {
+            WireClick(world);
+            return;
+        }
         if (HandFull || _tool != Tool.None || _history is null || Canvas.Scene is not { } scene)
             return;
         int index = scene.ItemAt(world);
@@ -49,7 +54,10 @@ public partial class MainWindow
     private void CloseSettings()
     {
         _settingsOf = null;
+        _side = Side.None;
         SettingsWindow.Visibility = Visibility.Collapsed;
+        SidePanel.Visibility = Visibility.Collapsed;
+        SidePanelBody.Children.Clear();
         SettingsBody.Children.Clear();
         _settingsIcons.Clear();
     }
@@ -91,6 +99,7 @@ public partial class MainWindow
         if (rules is not null && slots > 0) AddModules(entity, info, rules, slots, settings);
         else if (info.Type is "furnace" && rules is not null)
             SettingsBody.Children.Add(Label("A furnace picks its recipe from what it is given, as in the game."));
+        ShowSidePanel(entity, info);
         ResolvePaletteIcons();
     }
 

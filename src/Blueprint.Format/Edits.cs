@@ -426,6 +426,49 @@ public sealed class AddWires(IEnumerable<BlueprintWire> wires) : IEdit
     }
 }
 
+/// <summary>Takes wires away (either way round, as the blueprint lists them); undo puts each back where it was.</summary>
+public sealed class RemoveWires(IEnumerable<BlueprintWire> wires) : IEdit
+{
+    private readonly List<BlueprintWire> _wires = wires.ToList();
+    private readonly List<(int Index, JsonArray Node)> _removed = [];
+
+    public string Description => _wires.Count == 1 ? "Removed a wire" : $"Removed {_wires.Count} wires";
+
+    private static bool Same(JsonArray node, BlueprintWire w)
+    {
+        if (node.Count < 4) return false;
+        int Int(int i) => node[i] is JsonValue v && v.TryGetValue(out int n) ? n : 0;
+        return Int(0) == w.Entity1 && Int(1) == w.Connector1 && Int(2) == w.Entity2 && Int(3) == w.Connector2
+            || Int(0) == w.Entity2 && Int(1) == w.Connector2 && Int(2) == w.Entity1 && Int(3) == w.Connector1;
+    }
+
+    public void Do(Blueprint blueprint)
+    {
+        _removed.Clear();
+        if (blueprint.Json["wires"] is not JsonArray array) return;
+        for (int i = array.Count - 1; i >= 0; i--)
+            if (array[i] is JsonArray node && _wires.Any(w => Same(node, w)))
+            {
+                _removed.Add((i, node));
+                array.RemoveAt(i);
+            }
+        blueprint.Sync();
+    }
+
+    public void Undo(Blueprint blueprint)
+    {
+        if (_removed.Count == 0) return;
+        var array = blueprint.WiresArray();
+        for (int k = _removed.Count - 1; k >= 0; k--)
+        {
+            var (i, node) = _removed[k];
+            array.Insert(Math.Min(i, array.Count), node);
+        }
+        _removed.Clear();
+        blueprint.Sync();
+    }
+}
+
 /// <summary>Several edits as one step of undo (a building and the foundation laid under it).</summary>
 public sealed class CombinedEdit(string description, params IEdit[] edits) : IEdit
 {

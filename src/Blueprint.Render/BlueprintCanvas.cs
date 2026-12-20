@@ -862,7 +862,7 @@ public sealed class BlueprintCanvas : FrameworkElement
             return;
         }
         // With something in hand, the left button places it (and keeps placing along a drag).
-        if (e.ChangedButton == MouseButton.Left && _ghost is not null && CaptureMouse())
+        if (e.ChangedButton == MouseButton.Left && _ghost is { Places: true } && CaptureMouse())
         {
             _placing = true;
             PlaceRequested?.Invoke(ToWorld(e.GetPosition(this)), true);

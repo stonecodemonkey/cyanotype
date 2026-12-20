@@ -16,7 +16,9 @@ public partial class MainWindow
 {
     /// <summary>A building as a pole, by its entity number; null for anything else.</summary>
     private Pole? PoleOf(BlueprintEntity entity) =>
-        _prototypes?.Find(entity.Name)?.Pole is { } info ? new Pole(entity.EntityNumber, entity.X, entity.Y, info) : null;
+        _prototypes?.Find(entity.Name)?.Pole is { } info
+            ? new Pole(entity.EntityNumber, entity.X, entity.Y, _prototypes.Settings.PoleAt(info, entity.Quality))
+            : null;
 
     /// <summary>Every pole in the blueprint, but those numbered in <paramref name="gone"/> (about to be removed).</summary>
     private List<Pole> Poles(IReadOnlySet<int>? gone = null) =>
@@ -71,7 +73,7 @@ public partial class MainWindow
     /// <summary>The areas the poles already placed power, shown with a pole in hand.</summary>
     private List<Rect> PlacedSupply() =>
         _history is null ? [] : _history.Blueprint.Entities
-            .Select(e => (e, Info: _prototypes?.Find(e.Name)?.Pole))
+            .Select(e => (e, Info: _prototypes?.Find(e.Name)?.Pole is { } p ? _prototypes.Settings.PoleAt(p, e.Quality) : null))
             .Where(x => x.Info is { SupplyArea: > 0 })
             .Select(x => new Rect(x.e.X - x.Info!.SupplyArea, x.e.Y - x.Info.SupplyArea, 2 * x.Info.SupplyArea, 2 * x.Info.SupplyArea))
             .ToList();

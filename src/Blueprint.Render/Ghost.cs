@@ -21,7 +21,8 @@ namespace Blueprint.Render;
 /// </remarks>
 public sealed record Ghost(IReadOnlyList<GhostPart> Parts, bool Blocked, IReadOnlySet<int>? Replaced = null, bool Warning = false,
     IReadOnlyList<Rect>? Marks = null, IReadOnlyList<Rect>? Tiles = null, System.Windows.Media.Color TileColor = default,
-    IReadOnlyList<(Point From, Point To, WireColor Color)>? Wires = null, Rect? Supply = null, IReadOnlyList<Rect>? PlacedSupply = null);
+    IReadOnlyList<(Point From, Point To, WireColor Color)>? Wires = null, Rect? Supply = null, IReadOnlyList<Rect>? PlacedSupply = null,
+    bool Places = true);
 
 /// <summary>
 /// One building in hand. <paramref name="Facing"/>: as <see cref="SceneItem.Facing"/>.

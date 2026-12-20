@@ -65,7 +65,8 @@ public sealed record EntityInfo(string Name, string Type, Box CollisionBox, IRea
     bool Mirrors = false, bool Flips = true, IReadOnlyList<SpriteLayer>[]? FlippedSprites = null,
     IReadOnlyList<SpriteLayer>[]? FlippedCircuitConnector = null,
     IReadOnlyList<FluidPort>? Ports = null, bool PortsNeedFluidRecipe = false, PipeArt? Pipe = null, int UndergroundReach = 0,
-    WallArt? Wall = null, GateArt? Gate = null, string? FastReplace = null, InserterArt? Inserter = null, AltIcons? Alt = null, MachineRules? Machine = null)
+    WallArt? Wall = null, GateArt? Gate = null, string? FastReplace = null, InserterArt? Inserter = null, AltIcons? Alt = null, MachineRules? Machine = null,
+    CircuitWiring? Circuit = null)
 {
     /// <summary>
     /// The grid a blueprint holding it moves by, in tiles: 2 for rails (their pieces sit on a
@@ -211,6 +212,9 @@ public sealed class Prototypes
 
     /// <summary>Recipes, modules and qualities, and what goes in what (<see cref="MachineSettings"/>).</summary>
     public MachineSettings Settings { get; private set; } = null!;
+
+    /// <summary>Every signal the game's signal picker offers, by its tabs.</summary>
+    public SignalCatalog Signals { get; private set; } = null!;
 
     /// <summary>The game's cursor boxes by kind ("regular", "not_allowed", "electricity", "pair", ...).</summary>
     public IReadOnlyDictionary<string, CursorBox> CursorBoxes { get; private set; } = new Dictionary<string, CursorBox>();
@@ -418,7 +422,8 @@ public sealed class Prototypes
                         && frg.GetString() is { Length: > 0 } group ? group : null,
                     placeable && type.Name == "inserter" ? InserterArt.Read(p) : null,
                     placeable ? AltIcons.Read(type.Name, p) : null,
-                    placeable ? MachineRules.Read(type.Name, p) : null));
+                    placeable ? MachineRules.Read(type.Name, p) : null,
+                    placeable ? CircuitWiring.Read(type.Name, p, type.Name == "electric-pole" ? PoleOf(p) : null) : null));
             }
         }
         var tileColors = new Dictionary<string, (byte, byte, byte)>(StringComparer.Ordinal);
@@ -457,6 +462,7 @@ public sealed class Prototypes
                 if (ReadTileArt(tile.Value) is { } art) result._tileArt[tile.Name] = art;
         ReadSignalIcons(raw, entities, result._signalIcons);
         result.Settings = MachineSettings.Read(raw, ReadIcon);
+        result.Signals = SignalCatalog.Read(raw, ReadIcon);
         result.Palette = ReadPalette(raw, entities, collisionLayers);
         return result;
     }

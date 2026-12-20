@@ -236,7 +236,7 @@ public sealed class BlueprintEntity
         {
             if (Quality == value) return;
             if (value == "normal") Json.Remove("quality");
-            else SetAfter("quality", value, "mirror", "direction", "position");
+            else SetAfter("quality", value, "control_behavior", "mirror", "direction", "position");
         }
     }
 
@@ -253,7 +253,7 @@ public sealed class BlueprintEntity
                 Json.Remove("recipe_quality");
                 return;
             }
-            SetAfter("recipe", value, "quality", "mirror", "direction", "position");
+            SetAfter("recipe", value, "quality", "control_behavior", "mirror", "direction", "position");
             if (!Json.ContainsKey("recipe_quality")) SetAfter("recipe_quality", "normal", "recipe");
         }
     }
@@ -311,7 +311,7 @@ public sealed class BlueprintEntity
             }
         if (name is not null)
         {
-            if (items is null) SetAfter("items", items = [], "recipe_quality", "recipe", "quality", "mirror", "direction", "position");
+            if (items is null) SetAfter("items", items = [], "recipe_quality", "recipe", "quality", "control_behavior", "mirror", "direction", "position");
             JsonArray? into = null;
             foreach (var item in items)
                 if (item?["id"] is JsonObject id && id["name"] is JsonValue n && n.TryGetValue(out string? existing) && existing == name
@@ -335,6 +335,12 @@ public sealed class BlueprintEntity
         }
         if (items is { Count: 0 }) Json.Remove("items");
     }
+
+    /// <summary>
+    /// Puts a new <c>control_behavior</c> where the game writes it: right after the mirror, direction or
+    /// position, ahead of the quality, recipe and the rest. See <see cref="ControlBehavior"/>.
+    /// </summary>
+    public void SetControlBehavior(JsonObject value) => SetAfter("control_behavior", value, "mirror", "direction", "position");
 
     /// <summary>Whether it is mirrored (2.0: crafting machines with fluid connections can be); the game leaves out false.</summary>
     public bool Mirror

@@ -315,6 +315,11 @@ public partial class MainWindow
 
     private void UpdateHandGhost()
     {
+        if (WireInHand)
+        {
+            Canvas.Ghost = WireGhost();
+            return;
+        }
         if (_handTile is not null)
         {
             Canvas.Ghost = _history is not null && _mouseWorld is { } at ? TileGhost(at) : null;
