@@ -59,14 +59,8 @@
             </Grid.ColumnDefinitions>
 
             <Grid Grid.Column="0">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="*" MinHeight="80" />
-                    <RowDefinition Height="5" />
-                    <RowDefinition x:Name="PaletteRow" Height="300" MinHeight="80" />
-                </Grid.RowDefinitions>
-
                 <!-- The library: books are folders, blueprints files. -->
-                <DockPanel Grid.Row="0">
+                <DockPanel>
                     <TextBlock x:Name="LibraryTitle" DockPanel.Dock="Top" FontWeight="SemiBold" Margin="8,6"
                                TextTrimming="CharacterEllipsis" Text="Library" />
                     <TreeView x:Name="LibraryTree" BorderThickness="0" AllowDrop="True"
@@ -137,17 +131,6 @@
                     </TreeView>
                 </DockPanel>
 
-                <GridSplitter x:Name="PaletteSplitter" Grid.Row="1" Height="5" HorizontalAlignment="Stretch" ResizeBehavior="PreviousAndNext" />
-
-                <!-- The palette: the game's item groups; a click puts a building in hand. E opens and closes it, as the game's inventory. -->
-                <DockPanel x:Name="PalettePanel" Grid.Row="2">
-                    <TextBox x:Name="PaletteSearch" DockPanel.Dock="Top" Margin="6,6,6,4"
-                             ToolTip="Search buildings by name" TextChanged="PaletteSearch_TextChanged" />
-                    <WrapPanel x:Name="PaletteTabs" DockPanel.Dock="Top" Margin="6,0,6,4" />
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                        <StackPanel x:Name="PaletteRows" Margin="6,0,6,6" />
-                    </ScrollViewer>
-                </DockPanel>
             </Grid>
 
             <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch" ResizeBehavior="PreviousAndNext" />
@@ -182,6 +165,39 @@
                 </StackPanel>
             </Border>
             </StackPanel>
+
+            <!-- The palette: the game's Set ghost cursor window, floating over the canvas (m4-design §3). It opens centred,
+                 drags by its title bar, and closes once a building is taken (a double-click, or a slot selected and the check). -->
+            <Border x:Name="PalettePanel" Grid.Column="2" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Background="{DynamicResource NormalBrush}" BorderBrush="{DynamicResource NormalBorderBrush}" BorderThickness="1">
+                <Border.RenderTransform>
+                    <TranslateTransform x:Name="PaletteOffset" />
+                </Border.RenderTransform>
+                <DockPanel Margin="8,0,8,8">
+                    <DockPanel x:Name="PaletteTitleBar" DockPanel.Dock="Top" Background="Transparent" Height="34" Cursor="SizeAll"
+                               MouseLeftButtonDown="PaletteTitle_MouseDown" MouseMove="PaletteTitle_MouseMove" MouseLeftButtonUp="PaletteTitle_MouseUp">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource PaletteTitleButton}" Content="&#xE711;" Click="PaletteClose_Click"
+                                ToolTip="Close (E or Esc)" Cursor="Arrow" />
+                        <ToggleButton x:Name="PaletteSearchButton" DockPanel.Dock="Right" Style="{StaticResource PaletteTitleToggle}" Content="&#xE721;"
+                                      Margin="0,0,4,0" Click="PaletteSearchButton_Click" ToolTip="Search every group" Cursor="Arrow" />
+                        <TextBlock Text="Set ghost cursor" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <TextBox x:Name="PaletteSearch" DockPanel.Dock="Top" Margin="0,0,0,6" Visibility="Collapsed"
+                             ToolTip="Search buildings by name, in every group" TextChanged="PaletteSearch_TextChanged" />
+                    <UniformGrid x:Name="PaletteTabs" DockPanel.Dock="Top" Margin="0,0,0,6" />
+                    <!-- The quality the building is taken at; the check takes the selected slot, as the game's. -->
+                    <DockPanel x:Name="PaletteQualityRow" DockPanel.Dock="Bottom" Margin="0,6,0,0">
+                        <Button x:Name="PaletteCheck" DockPanel.Dock="Right" Style="{StaticResource PaletteCheck}" Content="&#xE73E;"
+                                Click="PaletteCheck_Click" ToolTip="Take the selected building at the pressed quality" />
+                        <StackPanel x:Name="PaletteQualities" Orientation="Horizontal" />
+                    </DockPanel>
+                    <Border Background="{DynamicResource WindowBackgroundBrush}" BorderBrush="{DynamicResource NormalBorderBrush}" BorderThickness="1">
+                        <ScrollViewer x:Name="PaletteScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel x:Name="PaletteRows" HorizontalAlignment="Left" />
+                        </ScrollViewer>
+                    </Border>
+                </DockPanel>
+            </Border>
         </Grid>
     </DockPanel>
 </Window>

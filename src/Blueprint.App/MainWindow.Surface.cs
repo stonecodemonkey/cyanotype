@@ -118,7 +118,8 @@ public partial class MainWindow
     /// The building a building placed by hand replaces, as the game's fast replace does (checked in the game,
     /// 2026-12-19: a gate on a wall, an iron chest on a wooden one, a fast belt on a belt): the only one in
     /// the way, of the same <c>fast_replaceable_group</c>, on the same footprint, and not the same building
-    /// facing the same way (that one stays, and nothing is placed). Null when there is none.
+    /// facing the same way at the same quality (that one stays, and nothing is placed); one of another quality is
+    /// replaced, as the game upgrades it. Null when there is none.
     /// </summary>
     private int? ReplaceTarget(EntityInfo info, BlueprintEntity entity, Func<int, bool> inTheWay)
     {
@@ -131,7 +132,7 @@ public partial class MainWindow
         var oldBox = FootprintOf(oldInfo, old);
         if (Math.Abs(oldBox.X - box.X) > 1e-6 || Math.Abs(oldBox.Y - box.Y) > 1e-6
             || Math.Abs(oldBox.Width - box.Width) > 1e-6 || Math.Abs(oldBox.Height - box.Height) > 1e-6) return null;
-        if (old.Name == entity.Name && old.Direction == entity.Direction) return null;
+        if (old.Name == entity.Name && old.Direction == entity.Direction && old.Quality == entity.Quality) return null;
         return hits[0];
     }
 

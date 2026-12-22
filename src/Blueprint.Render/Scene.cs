@@ -524,7 +524,7 @@ public sealed class Scene
         foreach (var e in entities)
         {
             var it = Layout(e, prototypes, platform, wired: false, at, joined, pipeAt, wallAt);
-            parts.Add(new GhostPart(it.PosX, it.PosY, it.Sprites, it.Icon, it.IconSize, new Rect(it.X, it.Y, it.W, it.H), it.Facing));
+            parts.Add(new GhostPart(it.PosX, it.PosY, it.Sprites, it.Icon, it.IconSize, new Rect(it.X, it.Y, it.W, it.H), it.Facing, QualityIcon: it.QualityIcon));
         }
 
         HashSet<int>? replaced = null;

@@ -26,6 +26,7 @@ public partial class MainWindow
     private string? _hand;              // the building in hand (an entity name), or null
     private int _handDirection;
     private bool _handMirror;           // flipped by H or V, for buildings that mirror
+    private string _handQuality = "normal"; // the quality the building in hand is held at (the palette's, or Q's)
     private Point? _mouseWorld;         // the world point under the mouse, while it is over the canvas
 
     private void HookEditor()
@@ -44,6 +45,7 @@ public partial class MainWindow
             UpdateGhost();
         };
         Canvas.Clicked += ClickedCanvas;
+        Canvas.SizeChanged += (_, _) => KeepPaletteInside();
         Canvas.PlaceRequested += (world, first) =>
         {
             if (first) _history?.BeginGroup(); // a click and its drag are one step of undo, as in the game
@@ -163,9 +165,10 @@ public partial class MainWindow
 
     // ---- The hand ----
 
-    /// <summary>Puts a building in hand (null empties it), facing and mirrored as the last one was when it can.</summary>
-    private void Take(string? entity, int direction = 0, bool mirror = false)
+    /// <summary>Puts a building in hand (null empties it) at a quality, facing and mirrored as the last one was when it can.</summary>
+    private void Take(string? entity, int direction = 0, bool mirror = false, string quality = "normal")
     {
+        _handQuality = _prototypes?.Settings.Quality(quality) is not null ? quality : "normal";
         _handTile = null;
         _print = null;
         _hand = entity;
@@ -173,7 +176,6 @@ public partial class MainWindow
         var info = entity is not null ? _prototypes?.Find(entity) : null;
         _handDirection = info is not null ? Fit(direction, info.Directions) : 0;
         _handMirror = mirror && info is { Mirrors: true };
-        MarkPaletteHand();
         UpdateGhost();
         if (entity is not null) Canvas.Focus();
     }
@@ -208,7 +210,7 @@ public partial class MainWindow
             ["name"] = _hand,
             ["position"] = new JsonObject { ["x"] = 0, ["y"] = 0 },
         })
-        { Direction = _handDirection, Mirror = _handMirror };
+        { Direction = _handDirection, Mirror = _handMirror, Quality = _handQuality };
         var box = BoxOf(info, entity);
         // An odd number of tiles centres on a tile, an even number on a tile edge, as the game snaps.
         double w = Scene.Footprint(box.Width), h = Scene.Footprint(box.Height);
@@ -349,8 +351,8 @@ public partial class MainWindow
                 // Foundation that force build would lay shows as the game shows it: red boxes on those cells, nothing more.
                 Warning = check.Verdict == Verdict.NotBuildableYet && check.Missing is null,
                 Marks = check.Marks?.Select(b => new Rect(b.Left, b.Top, b.Width, b.Height)).ToList(),
-                // A pole: the area it powers, and the wires it would take where it can go (none out of reach).
-                Supply = info.Pole is { SupplyArea: > 0 } pole
+                // A pole: the area it powers at its quality, and the wires it would take where it can go (none out of reach).
+                Supply = PoleOf(entity)?.Info is { SupplyArea: > 0 } pole
                     ? new Rect(entity.X - pole.SupplyArea, entity.Y - pole.SupplyArea, 2 * pole.SupplyArea, 2 * pole.SupplyArea)
                     : null,
                 Wires = info.Pole is not null && check.Verdict != Verdict.Refused ? GhostWires(entity, check.Clears) : null,
@@ -378,7 +380,8 @@ public partial class MainWindow
         }
         if (HandAt(world) is not { } entity) return;
         var info = _prototypes!.Find(entity.Name)!;
-        if (!first && info.Pole is { } pole)
+        // A pole's reach is at the quality it is held at.
+        if (!first && PoleOf(entity)?.Info is { } pole)
         {
             DragPole(world, info, pole);
             return;
@@ -392,7 +395,7 @@ public partial class MainWindow
             _dragAxis = 0;
             _dragReach = 0;
             _dragPairFrom = 0;
-            if (info.Pole is { } held) StartPoleDrag(world, new Point(entity.X, entity.Y), held.Reach);
+            if (PoleOf(entity)?.Info is { } held) StartPoleDrag(world, new Point(entity.X, entity.Y), held.Reach);
             var check = CheckPlacement(info, entity, replace: true, clear: SuperForceBuild);
             if (check.Verdict == Verdict.Refused || check.Missing is not null && !ForceBuild)
             {
@@ -517,16 +520,15 @@ public partial class MainWindow
     private bool EditorKey(KeyEventArgs e)
     {
         var modifiers = Keyboard.Modifiers;
-        // Escape closes the palette, as it closes the game's inventory, even from its search box.
-        if (e.Key == Key.Escape && !HandFull && PaletteOpen && (Keyboard.FocusedElement is not TextBox || Keyboard.FocusedElement == PaletteSearch))
+        // Esc in the palette's search box closes the search first; a second Esc acts as usual (m4-design §3).
+        if (e.Key == Key.Escape && SearchOpen && Keyboard.FocusedElement == PaletteSearch)
         {
-            SetPaletteOpen(false);
-            Canvas.Focus();
+            CloseSearch();
             return true;
         }
         if (Keyboard.FocusedElement is TextBox) return false;
         // Esc or E closes a building's window first, as in the game.
-        if (SettingsOpen && e.Key is Key.Escape or Key.E && modifiers == ModifierKeys.None)
+        if (SettingsOpen && (e.Key == Key.E || e.Key == Key.Escape && !HandFull) && modifiers == ModifierKeys.None)
         {
             CloseSettings();
             Canvas.Focus();
@@ -545,7 +547,16 @@ public partial class MainWindow
             Take(null);
             return true;
         }
-        if (!Canvas.IsMouseOver) return false;
+        // Esc with an empty hand closes the palette, as it closes the game's windows.
+        if (e.Key == Key.Escape && PaletteOpen && modifiers == ModifierKeys.None)
+        {
+            SetPaletteOpen(false);
+            Canvas.Focus();
+            return true;
+        }
+        // Over the palette, Q selects the slot under the mouse; R, H and V do nothing (m4-design §3).
+        if (e.Key == Key.Q && modifiers == ModifierKeys.None && SelectSlotUnderMouse()) return true;
+        if (!Canvas.IsMouseOver || PalettePanel.IsMouseOver) return false;
         // Over the canvas, Ctrl+C and Ctrl+X take the copy and cut tools and Ctrl+V pastes into the hand;
         // over the library they copy and paste its items (the window's commands).
         if (modifiers == ModifierKeys.Control && e.Key is Key.C or Key.X)
@@ -645,7 +656,10 @@ public partial class MainWindow
         _history.Apply(new ChangeEntities($"Turned {entity.Name}", [entity], e => e.Direction = to));
     }
 
-    /// <summary>Q: takes a building like the one under the cursor; with something in hand, empties the hand.</summary>
+    /// <summary>
+    /// Q: takes a building like the one under the cursor, at its quality (the palette's quality row
+    /// follows); with something in hand, empties the hand.
+    /// </summary>
     private void Pipette()
     {
         if (HandFull || _tool != Tool.None)
@@ -674,7 +688,7 @@ public partial class MainWindow
             Message($"{entity.Name} can't be built from the palette.");
             return;
         }
-        Take(entity.Name, entity.Direction, entity.Mirror);
+        Take(entity.Name, entity.Direction, entity.Mirror, entity.Quality); // at its quality (m4-design §3)
     }
 
     /// <summary>

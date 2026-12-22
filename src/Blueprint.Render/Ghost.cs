@@ -29,6 +29,7 @@ public sealed record Ghost(IReadOnlyList<GhostPart> Parts, bool Blocked, IReadOn
 /// <paramref name="Solid"/>: a building already placed, shown as it would become (drawn whole, without a footprint).
 /// <paramref name="Blocked"/> and <paramref name="Warning"/>: this part alone can't go, or waits (a blueprint in
 /// hand, some of whose buildings are in the way); the ghost's own flags tint every part.
+/// <paramref name="QualityIcon"/>: the quality it is held at, drawn as alt mode draws a placed building's badge; null for normal.
 /// </summary>
 public sealed record GhostPart(double X, double Y, IReadOnlyList<SpriteLayer>? Sprites, IconLayer? Icon, double IconSize, Rect Footprint,
-    int Facing = 0, bool Solid = false, bool Blocked = false, bool Warning = false);
+    int Facing = 0, bool Solid = false, bool Blocked = false, bool Warning = false, IconLayer? QualityIcon = null);

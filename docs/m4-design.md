@@ -19,6 +19,7 @@ Agreed with the user, 2026-12-20:
 7. **Differences from the game, everywhere:**
    - The logistic button shows on every type with a logistic condition. The game shows it only inside a roboport's area, which a blueprint cannot know.
    - The Character panel and Factoriopedia button are left out.
+   - The palette offers only what can be placed; the game's Set ghost cursor offers every item (§3).
 
 ## 2. The window frame
 
@@ -35,7 +36,7 @@ The game's building window, top to bottom, as the screenshots show it:
 └───────────────────────────────────────────────────────────────┘
 ```
 
-- **Title bar:** the building's name (the game's locale name when the designer reads locale; until then its prototype name as words). On the right, as small icon buttons in the game's order: circuit connection (on types with a circuit panel), logistic connection (on types with a logistic condition; §1.7), close.
+- **Title bar:** the building's name (the game's locale name when the designer reads locale; until then its prototype name as words). On the right, as small icon buttons in the game's order: search (on windows that show Ghost cursor selection, §4.9; `machine-dialog.png`), circuit connection (on types with a circuit panel), logistic connection (on types with a logistic condition; §1.7), close.
 - **Columns:** the game's left "Character" panel is the player's inventory, not the building's, and is left out. The game's ghost window shows a **"Ghost cursor selection"** panel there instead (`machine-dialog.png`, `landing-pad.png`), and the designer keeps it (§4.9): every building in a blueprint is a ghost. Which ghost windows show it is §7 C; the designer shows it on buildings with module slots and on the landing pad until then. The hub has none: the game never makes a hub a ghost, and its window (`space-platform-hub.png`) is a built hub's. Every column the game gives the building is kept. Most have one. The cargo landing pad has Ghost cursor selection and two building columns; the hub has three, the third its route plan ([m4-design-space.md](m4-design-space.md)).
 - **Header row:** the game's status row. Its status text is left out. The row stays only where the game puts controls on it:
   - the lamp's colour eyedropper and swatch, at the right of its status row;
@@ -44,18 +45,69 @@ The game's building window, top to bottom, as the screenshots show it:
 - **Picture:** the building as the designer draws it (its sprite, facing and quality badge), still, centred on a checkered strip the width of the column, as in the game.
 - **Sections** follow, each separated by a thin rule, in the game's order (§5).
 - **Side panels** (circuit, logistic) open beside the window's right edge, top-aligned, from their title-bar buttons. The button shows pressed while its panel is open. Both can be open at once (§7, A4 answered, `logistic-connection.png`): they stack beside the window, circuit always on top, logistic under it; closing the circuit panel moves the logistic panel up to the window's top edge.
-- **Placement:** centred over the canvas, as the game centres its windows. One window at a time; clicking another building replaces it.
-- **Closing:** Esc, E, the close button, or a click on empty ground. Undo and redo keep it open and show the change; if the building is gone (undone, mined) it closes.
+- **Placement:** opens centred over the canvas, as the game centres its windows, and can be dragged by its title bar (the user, 2026-12-22). Every window opens centred, every time; a dragged position is not kept (the user, 2026-12-22). One window at a time.
+- **Closing:** Esc (once the hand is empty: Esc empties it first, §3), E, or the close button. **Clicks on the canvas do nothing while it is open,** on empty ground or on another building: the window stays open on the building it was opened for (the user, 2026-12-22). Something taken from Ghost cursor selection (§4.9) is placed once the window is closed.
+- **Overlays:** building windows, pickers and the palette are all drawn inside the designer's window, over the canvas, and kept inside the canvas area (§3), not separate Windows windows. Undo and redo keep it open and show the change; if the building is gone (undone, mined) it closes.
 - **Combinators, the display panel and the speaker** have no side panel. Their frame differs (§5.10): under the title, a bar "Input: Connected / Not connected" and "Output: ..." (one "Connected / Not connected" for one-sided ones).
 
-## 3. Quality in the palette
+## 3. The palette ("Set ghost cursor")
 
-- The palette gets a **quality row** along its bottom, as the game's signal picker and recipe window have: one button per quality, with its icon; the chosen one pressed. Default normal; remembered between runs.
-- **When the game data has only normal quality** (the quality mod is off), the row is hidden. The same goes for the quality rows of the pickers in §4.
-- What is taken from the palette is held at that quality. The ghost shows the quality badge as alt mode does. Placing writes `quality`.
-- **Q (pipette)** over a building takes it **at its quality**, and the palette's row follows.
+Every building in the designer is placed as a ghost, so the palette is the game's **"Set ghost cursor"** window, the one map view opens (`set-ghost-cursor.png`). It is the picker window of §4.2, built once and used by every picker (§4.3). The palette is that window offering what can be placed. Agreed with the user, 2026-12-22: the game's windows open centred and can be dragged by their title bar; the crafting window (`crafting.png`), Set ghost cursor and Select a signal (`select-signal/p*.png`) are one window offering different groups.
+
+**Approved by the user, 2026-12-22**, after five review rounds.
+
+```
+┌ Set ghost cursor ──────────────────── [🔍][✕] ┐   ← drag by the title bar
+│ [tab ][tab ][tab ][tab ]                       │   ← groups, up to six to a row
+│ ┌──────────────────────────────────────────┐ │
+│ │ ▢▢▢▢▢▢▢▢▢▢   each subgroup starts a row;  │ │
+│ │ ▢▢▢▢▢          ten slots to a row;         │ │
+│ │ ▢▢▢▢▢▢▢▢▢▢   empty slots fill the rest     │ │
+│ └──────────────────────────────────────────┘ │
+│ [N][U][R][E][L]                           [✓] │   ← quality row, check at its right
+└───────────────────────────────────────────────┘
+```
+
+**The window**
+- **An overlay inside the designer's window**, over the canvas, not a separate Windows window. It is drawn in MonolithTheme and cannot leave the canvas area, as the game's windows cannot leave the screen. It leaves the left column: the library takes its whole height.
+- **Size, fixed (no resizing):** ten slots of 40 px at 100 % scale wide (the §4.1 slot); a grid fourteen slots tall, as `set-ghost-cursor.png` shows it, padded with empty slots. A longer grid scrolls. The grid frame keeps a right margin for the scrollbar whether or not it scrolls, as the screenshots show (the scrollbar in `select-signal/p1.png`, the same margin empty in `set-ghost-cursor.png`), so the width never changes. Fourteen rows is the palette's height. The signal picker's follows `select-signal/p1.png` (§4.2), and so does every other picker's, which has no screenshot of its own: the window is p1's height and the grid takes what the tab rows leave. The constant panel of §4.4 takes its height from the grid.
+- **Placement:** opens centred over the canvas every time, as every game window (the user, 2026-12-22). Dragged by its title bar; the dragged position is not kept. If the app's window shrinks, or the scale or monitor changes, while it is open, it is moved back just inside the canvas area.
+- **One window at a time, as the game shows one.** Opening a building's window hides the palette; the building's window opens centred (§2). Closing the building's window shows the palette again if it was open. (The building's window has its own Ghost cursor selection column, §4.9.)
+- **Clicks on the window never reach the canvas under it.** Building goes on wherever the window does not cover.
+
+**Title bar, tabs and grid**
+- **Title bar:** "Set ghost cursor", then a search button and close, as the game's.
+- **Search:** the search button shows a search box under the title, with the keyboard in it. Search covers every tab, not only the open one (the user, 2026-12-22): typing shows the matching slots of all groups together, in group order, and no tab is pressed while it is on. Clearing the box goes back to the open tab.
+- **Tabs:** the groups that hold something placeable, in the game's order, the open one pressed. Six to a row. When they all fit in one row, fewer than six widen to fill it, as the five tabs of `crafting.png` do; on a second row, a short row is filled out with empty tab cells, as `select-signal/p1.png` shows. Large tabs with the group's icon, as the game's.
+- **Grid:** every building and tile the designer can place, in its item's group and subgroup, in the game's order (as the palette is built now). Each subgroup starts a new row (a long one wraps onto more); empty slots fill the end of each row.
+- **Difference from the game:** the game's Set ghost cursor offers every item (`set-ghost-cursor.png` has intermediate products and unsorted tabs, guns and ammunition). The palette offers only what can be placed, because nothing else can go on the canvas. With Space Age that leaves logistics, production, space and combat. Enemies, environment, fluids and signals never appear; intermediate products and unsorted only if a mod puts something placeable there. Seeds (`plant_result`, in intermediate products) are not offered: whether a blueprint can hold plants is checked before they are added. (Listed in §1.7.)
+
+**Taking a building**
+As the game's Set ghost cursor works (the user, 2026-12-22; chosen for the palette over the E window, where a click takes at once):
+- **A click on a slot selects it** (highlighted); nothing changes in hand yet. **Q** with the mouse over a slot selects it too.
+- **A double-click on a slot**, or **the green check** with a slot selected, puts that building (or tile brush) in hand at the pressed quality and **closes the palette**. It replaces whatever was in hand: a building, a tile brush, or a blueprint from copy or paste. One building at a time: E opens the palette again for the next.
+- **When the palette opens**, the slot of what is in hand starts selected, so pressing another quality and the check changes the hand's quality. Nothing is selected when the hand is empty or holds a blueprint.
+- **Keys:**
+
+| Where | Keys |
+|---|---|
+| Mouse over the canvas | As now: R, Shift+R, H, V turn and flip the hand; Q picks up or empties the hand; Ctrl+C, Ctrl+X, Ctrl+V; numpad + and − change the tile brush. Esc empties the hand if it holds something, else closes the palette. |
+| Mouse over the palette | Q over a slot selects it. R, H and V do nothing (the user, 2026-12-22). E closes the palette. Esc empties the hand if it holds something, else closes the palette. |
+| In the search box | Keys type. Esc closes the search box (its filter is cleared); a second Esc acts as above (the user, 2026-12-22). |
+| A building's window open | Esc empties the hand (cursor, §4.9) if it holds something, else closes the building's window. E closes the building's window. Closing it shows the palette again if it was open. Over the window, R, H and V do nothing (the user, 2026-12-22) and Q over a Ghost cursor selection slot acts as a click (§4.9). Over the canvas, R, H and V turn and flip the hand only, never a placed building, and Q does nothing, as clicks do nothing there. *(Guess: the game's keys over the world while a building's window is open.)* |
+| A crafting machine's "No recipe" window (§5.1), which is a picker | As a picker open, below: Q over a recipe acts as a click; while its search box is open, Esc closes it first. |
+| A picker open (over a building's window) | While its search box is open, keys type in it, and Esc closes the search box first. Otherwise Esc and E close the picker unchanged (the user, 2026-12-22: E closes an open window). R, H and V do nothing. Q over a slot acts as a click (§4.2), as Q over a palette slot acts as one there. |
+
+With no building's window or picker open and the keyboard not in a text box, E opens and closes the palette, and so does the toolbar's Palette button. Whether it is open is remembered between runs, as now.
+
+**Quality** (the row along the bottom)
+- One button per quality, with its icon; the pressed one is the quality the next building is taken at. **Normal each time the window opens** (the user, 2026-12-22), in every window with a quality row but Set orbital request opened on a full slot, which starts at the request's own quality ([m4-design-space.md](m4-design-space.md) §3); nothing is remembered between openings or runs. It can always be pressed, even with a tile brush or a blueprint in hand.
+- **Pressing a quality only presses it.** The green **check** at the row's right takes the selected slot at the pressed quality and closes the palette (above). It is greyed when no slot is selected. A tile brush ignores the quality (tiles have none).
+- **When the game data has only normal quality** (the quality mod is off), the row and its check are hidden. The same goes for the quality rows of the pickers in §4.
+- What is in hand shows its quality badge on the ghost, as alt mode badges a placed building, and placing writes `quality`. A pole's reach and supply area are its quality's.
+- **Q (pipette)** over a building on the canvas takes it **at its quality**. The palette's row is not changed: it starts at normal whenever the palette opens.
+- Placing a building over the same building at another quality replaces it, as fast replace does. *(Guess, checked by the user in game.)*
 - The **settings window has no quality setting** (removed from step 2's window).
-- Tiles have no quality: the row is greyed while a tile brush is in hand.
 
 ## 4. Shared controls
 
@@ -74,13 +126,14 @@ A square button the size of the game's (40 px at 100 %), dark, with a thin borde
 
 Taken from the user's screenshots of every tab (`C:\My\factorio\screenshots\select-signal`):
 
-- **The window:** a floating window titled "Select a signal", opened under the slot. Its title bar has a search button and close. Pressing search shows a search box below the title, as in the game.
+- **The window:** a floating window titled "Select a signal", opened centred over the canvas, on top of the building's window, and dragged by its title bar, as every game window (the user, 2026-12-22). Its height follows `select-signal/p1.png` (two rows of tabs, a taller grid than the palette's). Its title bar has a search button and close. Pressing search shows a search box below the title, as in the game.
 - **Tabs:** the item groups that hold any offered signal, in the game's order, six to a row (logistics, production, intermediate products, space, combat, fluids; signals, enemies, environment, unsorted).
 - **Grid:** ten slots to a row. Each subgroup starts a new row, and empty slots fill the end of a row, as the game draws them. The grid scrolls when it is longer than the window.
 - **What is offered** (`SignalCatalog`, tested against every tab): items, fluids, virtual signals, recipes with their own icon, entities no item places, space locations, asteroid chunks and qualities. The wildcards are only those the use allows (table below).
-- **Quality row** along the bottom sets the quality the signal is picked at. A green **confirm** (check) button sits at its right: the picker's OK (§7, A2, answered).
-- **Choosing:** the picker holds two choices, the signal and its quality. Clicking a signal highlights it; clicking a quality selects it. Neither changes the slot yet. The check is greyed until a signal is highlighted, with one exception: the recipe picker opened on a machine that has a recipe, where the check with nothing highlighted clears the recipe (§5.1). When the picker opens on a filled slot, its signal and quality start highlighted.
-- **Closing:** the check writes both choices to the slot and closes the picker (one step of undo). Esc, close or a click outside closes it unchanged.
+- **Quality row** along the bottom sets the quality the signal is picked at. A green **confirm** (check) button sits at its right (§7, A2, answered).
+- **Choosing** (the user, 2026-12-22, for every picker but two: Set orbital request, whose check writes its whole form, [m4-design-space.md](m4-design-space.md) §3; and the palette, which follows the game's Set ghost cursor, §3): **clicking a signal writes it** to the slot at the row's quality and closes the picker (one step of undo). **Pressing a quality only presses it.** The **check confirms quality**: it writes the slot's current signal at the pressed quality and closes (one step of undo). It is greyed when the slot holds no signal (empty, or a constant, §4.4) or its signal is already at that quality. When the picker opens on a filled slot, its signal shows highlighted, with its quality's mark. The row starts at normal every time it opens (the user, 2026-12-22).
+- **A click on the current entry:** at the pressed quality, the signal picker closes unchanged (a right click on the slot clears it, §4.1); Ghost cursor selection empties the hand (§4.9); the recipe picker clears the recipe (§5.1). At another quality, each of these writes it at the pressed quality. (The palette selects on a click and takes on a double-click or the check, §3.)
+- **Closing:** Esc, E, close or a click outside closes it unchanged.
 
 **Wildcards by use** (Everything ✱, Anything ∃, Each ∀):
 
@@ -120,7 +173,7 @@ The game's row, left to right:
 - **comparator**: a small dropdown with `>`, `<`, `=`, `≥`, `≤`, `≠`, in that order; `<` by default, as the game shows it;
 - **second slot**: a signal, or a constant shown as a number; 0 by default.
 
-**The second slot's constant** (§7, A1, answered): clicking the second slot opens the same signal picker (§4.2) with an extra panel along its bottom, under the quality row: a header "Or set a constant", then a slider, a number box showing the current constant, and a green **Set constant** button. Set constant (or Enter in the box) writes the constant, clears any second signal and closes the picker. Set constant is its own commit: it writes the constant whatever is highlighted, and the quality row does not apply to it. Highlighting a signal and pressing the check sets the signal (at the row's quality) and drops the constant. Only second slots that take a constant (conditions, the arithmetic and decider inputs) show the panel.
+**The second slot's constant** (§7, A1, answered): clicking the second slot opens the same signal picker (§4.2) with an extra panel along its bottom, under the quality row: a header "Or set a constant", then a slider, a number box showing the current constant, and a green **Set constant** button. Set constant (or Enter in the box) writes the constant, clears any second signal and closes the picker. Set constant is its own commit, and the quality row does not apply to it. Clicking a signal sets it (at the row's quality) and drops the constant. Only second slots that take a constant (conditions, the arithmetic and decider inputs) show the panel.
 
 It is written as the game writes it (`Condition`, tested):
 - nothing at all without a signal;
@@ -166,8 +219,10 @@ The game's section block, used by requester and buffer chests, the cargo landing
 
 The left column of a ghost window (§2 Columns), as the game has it (`machine-dialog.png`): the header "Ghost cursor selection", the item tabs and grid of §4.2 (items only, the game's whole list), and the quality row along the bottom.
 
-- Clicking an item puts it in the cursor at the row's quality, as the game does: the cursor shows its icon over the window.
+- **Size and search:** its grid is fourteen slots tall, as `machine-dialog.png` shows it; the window's search button (§2) filters it as §3's search does.
+- Clicking an item puts it in the cursor at the row's quality, as the game does: the cursor shows its icon over the window. The cursor is the designer's hand (§3): a building taken here can be placed on the canvas. This row has no check (`machine-dialog.png`): a quality pressed here applies to the next item taken.
 - With a module in the cursor, clicking a module slot puts it there; slots it may not go in (§5.1, module rules) ignore the click. Shift+click fills every empty slot.
+- A click on the item already in the cursor empties the cursor when the row's pressed quality is the cursor's; at another quality it puts the item in the cursor at the pressed quality. **Q** over a slot acts as a click.
 - Right click on a module slot empties it. Right click or Esc with something in the cursor empties the cursor.
 - Items that are not modules can be picked, as in the game, but go nowhere yet: fuel and ammunition requests are a later step.
 - Each module put in or taken out is one step of undo; a Shift+click fill is one step.
@@ -185,10 +240,10 @@ Every inventory the game shows (fuel, source, result, science packs, ammunition,
 
 ### 5.1 Crafting machines (assembling machines, chemical plant, refinery, centrifuge, foundry, biochamber, ...)
 
-- **No recipe:** the window *is* the recipe picker, titled "Select a recipe for <machine>". It has the recipe tabs and rows of §4.2 (only recipes the machine can make), and an **"Ingredient quality"** row at the bottom with a confirm button (`recipe_quality`). It works as §4.2: clicking a recipe highlights it, and the check writes `recipe` and `recipe_quality` (one step of undo) and turns the window into the machine's window.
+- **No recipe:** the window *is* the recipe picker, titled "Select a recipe for <machine>". It has the recipe tabs and rows of §4.2 (only recipes the machine can make), and an **"Ingredient quality"** row at the bottom with a confirm button (`recipe_quality`), greyed here, as no recipe is set yet. It works as §4.2: clicking a recipe writes `recipe` and `recipe_quality` (at the pressed ingredient quality; one step of undo) and turns the window into the machine's window.
 - **With a recipe** (`machine-dialog.png`, §7 A3 answered): the window is the machine's own window. Left column: Ghost cursor selection (§4.9). Right column, top to bottom:
   - picture;
-  - the **recipe row**: the recipe's icon (with its quality mark) and name, and on the right a **gears button** that reopens "Select a recipe" (choosing there changes `recipe` and `recipe_quality`). To clear the recipe: in that picker, a click on the current recipe unhighlights it and the check clears `recipe` and `recipe_quality`; the window then goes back to the "No recipe" picker. (How the game clears a ghost's recipe is §7, C; this is the designer's way until then, as step 2 built it.)
+  - the **recipe row**: the recipe's icon (with its quality mark) and name, and on the right a **gears button** that reopens "Select a recipe" (clicking a recipe there changes `recipe` and `recipe_quality`; the check changes only `recipe_quality`, §4.2). To clear the recipe: in that picker, a click on the current (highlighted) recipe, with the pressed ingredient quality the recipe's (§4.2), clears `recipe` and `recipe_quality`; the window then goes back to the "No recipe" picker. (How the game clears a ghost's recipe is §7, C; this is the designer's way until then, as step 2 built it.)
   - a rule; the **crafting row**: the ingredient slots, a progress bar at 0 %, the result slot (all still);
   - a rule; the **module slots** (filled from the left column, §4.9).
 - **Module rules:** a module goes in only if both the machine and the recipe allow it: its category (`allowed_module_categories` on each) and each good effect (the machine's `allowed_effects`, the recipe's allow flags). Already built and checked against all 421 of the game's `set_recipe` and `can_insert` answers in Factorio 2.1 (step 2; `MachineRules`). Changing the recipe to one a placed module does not suit does to that module what the game does (§7, B5). The slot count follows quality only where a machine sets `quality_affects_module_slots`; none in the game's data does, and the rule is read from the data so mods are covered.
@@ -397,10 +452,10 @@ A click on any of these shows the window with the picture (and modules where it 
 
 ## 7. To confirm before building
 
-**A. Asked of the user, one at a time** (all four answered 2026-12-20):
+**A. Asked of the user, one at a time** (all four answered 2026-12-20; A2 corrected 2026-12-22):
 
 1. ~~The second slot of a condition: how the game sets a constant there.~~ Answered (user's screenshot `select-signal/selector-with-constant.png`): the signal picker with an "Or set a constant" panel at the bottom (§4.4).
-2. ~~The signal picker's green check: what it confirms.~~ Answered by the user: it is the picker's OK button and accepts both choices, the signal and its quality (§4.2).
+2. ~~The signal picker's green check: what it confirms.~~ Answered by the user. First answer (2026-12-20): the picker's OK, for both the signal and its quality. **Corrected by the user, 2026-12-22:** in the signal and recipe pickers a click on a slot takes it, and the check only confirms quality (§4.2). The palette follows the game's Set ghost cursor: a click selects, a double-click or the check takes and closes (§3). Set orbital request's check writes its whole form ([m4-design-space.md](m4-design-space.md) §3).
 3. ~~A crafting machine's window with a recipe set (layout of recipe, modules).~~ Answered by the user with `machine-dialog.png`: the machine's own window, a gears button to reopen the recipe picker, and the Ghost cursor selection panel for modules (§4.9, §5.1).
 4. ~~Whether the circuit and logistic panels can be open at the same time.~~ Answered by the user: they coexist, circuit always on top; closing it slides logistic to the top edge (§2).
 
@@ -446,7 +501,8 @@ Each step names the M4 plan steps it covers. Once this spec is approved, the pla
 - its step 2 line, "quality", moves to the palette (§3);
 - its step 9 keeps copper wire by hand and sagging wires. Red and green by hand are built, and adding the game's fields on wire moves into each type's panel.
 
-1. **Quality in the palette** (§3); quality out of the window. (Plan step 2, corrected.)
+1. **Quality in the palette** (§3); quality out of the window. (Plan step 2, corrected.) Built 2026-12-22 as a row in the docked palette, without the check: pressing a quality there changes the hand at once. Step 1b replaces it.
+1b. **The palette as a floating window** (§3): the picker window of §4.2 built once, with its tabs, grid, search, quality row and check, and used first as the palette, with its keys, placement and the one-window-at-a-time rule. The quality saved by step 1 (`HandQuality` in settings.json) is removed: the row starts at normal on every opening. Step 2's pickers reuse it.
 2. **The frame (§2), the shared controls (§4.1 to 4.6), the pickers (§4.3) and Ghost cursor selection (§4.9).** Shown on the inserter, belt, lamp, chest and assembler (§5.1, 5.3 to 5.5, lamp), each compared with its game screenshot, with their circuit and logistic panels and the fields added on wire. (Plan steps 3, 5 and 6 for these types.)
 3. **Logistic sections (§4.7) and the inventory limit (§4.8):** requester, buffer, storage, roboport, landing pad, hub; the landing pad and hub as [m4-design-space.md](m4-design-space.md) §7 (their columns, the request editor, groups, the route plan shown still with its delete, copy, paste and fast-replace rules and their round-trip test). (Plan step 4.)
 4. **The remaining main windows and circuit panels** (§5), each with its fields added on wire. (Plan steps 5 and 6.)

@@ -709,6 +709,15 @@ public sealed class BlueprintCanvas : FrameworkElement
             }
         }
         dc.Pop();
+        // The quality each is held at, in the footprint's lower left corner, as alt mode badges placed buildings.
+        foreach (var part in ghost.Parts)
+        {
+            if (part.Solid || part.QualityIcon is null) continue;
+            double tilesW = Scene.Footprint(part.Footprint.Width), tilesH = Scene.Footprint(part.Footprint.Height);
+            double size = Math.Min(tilesW, tilesH) >= 2 ? QualityBadgeTiles : QualityBadgeTiles / 2;
+            if (_icons?.Get(part.QualityIcon, size * devicePixelsPerTile) is { } badge)
+                dc.DrawImage(badge, new Rect(part.X - tilesW / 2, part.Y + tilesH / 2 - size, size, size));
+        }
         // The wires a pole in hand would take, see-through, sagging as placed ones do.
         foreach (var (from, to, color) in ghost.Wires ?? [])
         {

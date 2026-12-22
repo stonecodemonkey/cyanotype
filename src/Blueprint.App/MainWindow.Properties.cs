@@ -10,7 +10,7 @@ namespace Blueprint.App;
 
 /// <summary>
 /// A building's settings window, over the canvas, as the game opens a building's window on a click with
-/// an empty hand: its quality, its recipe (only those it can make, by the game's groups) and the recipe's
+/// an empty hand: its recipe (only those it can make, by the game's groups) and the recipe's
 /// quality, and its modules (only those it takes with that recipe). Each change is one step of undo.
 /// Esc or E closes it, as in the game.
 /// </summary>
@@ -48,6 +48,7 @@ public partial class MainWindow
         if (_settingsOf != entity.Json) _recipeGroup = -1;
         _settingsOf = entity.Json;
         SettingsWindow.Visibility = Visibility.Visible;
+        UpdatePaletteVisibility(); // one window at a time: the palette steps aside
         ShowSettings();
     }
 
@@ -56,6 +57,7 @@ public partial class MainWindow
         _settingsOf = null;
         _side = Side.None;
         SettingsWindow.Visibility = Visibility.Collapsed;
+        UpdatePaletteVisibility();
         SidePanel.Visibility = Visibility.Collapsed;
         SidePanelBody.Children.Clear();
         SettingsBody.Children.Clear();
@@ -86,9 +88,7 @@ public partial class MainWindow
         if (info.Icon.Count > 0) _settingsIcons.Add((SettingsIcon, info.Icon[0], 32));
         SettingsTitle.Text = Pretty(entity.Name);
 
-        SettingsBody.Children.Add(QualityRow("Quality", entity.Quality, settings.Qualities, q =>
-            Change($"Made {entity.Name} {q}", e => e.Quality = q)));
-
+        // No quality here: it is chosen in the palette before placing, as in the game (m4-design §3).
         var rules = info.Machine;
         if (rules is { FixedRecipe: { } fixedRecipe })
             SettingsBody.Children.Add(Label($"Makes {Pretty(fixedRecipe)}, always."));

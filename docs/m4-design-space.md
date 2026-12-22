@@ -102,7 +102,7 @@ Clicking a request slot on the hub opens the game's **Set orbital request** wind
 - **Custom minimum payload:** a checkbox, with a slider and a box under it. They write `minimum_delivery_count`, and only when the box is ticked.
 - **Import from:** a planet slot (`import_from`) and the radios **Planet / Platforms / All** (`request_from`).
 - **The green check** at the bottom right writes everything, then closes the window. It is one step of undo. Esc or a click outside leaves the filter as it was.
-- **Opening on a full slot** shows that filter's values.
+- **Opening on a full slot** shows that filter's values, its quality and comparator included: editing a request shows what it holds, unlike choosing something new, where every quality row starts at normal ([m4-design.md](m4-design.md) §3). On an empty slot the comparator shows "=" with normal pressed. (The user, 2026-12-22: it starts at the request's own quality. The "=" and normal on an empty slot follow the rule for new choices.)
 - **Right click on a full slot** in the section clears it, without opening the window.
 - **Slider ends:** as in m4-design §4.6. The slider covers the game's everyday range; the boxes take any value the field holds (`count` int32; `max_count` and `minimum_delivery_count` ItemCountType).
 

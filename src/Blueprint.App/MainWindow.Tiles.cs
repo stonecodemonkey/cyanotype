@@ -31,7 +31,6 @@ public partial class MainWindow
         _print = null;
         _handTile = tile;
         if (tile is not null) SetTool(Tool.None);
-        MarkPaletteHand();
         UpdateGhost();
         if (tile is not null)
         {

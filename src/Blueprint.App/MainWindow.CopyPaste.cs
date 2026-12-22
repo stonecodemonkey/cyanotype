@@ -191,7 +191,6 @@ public partial class MainWindow
         _print = held;
         _printTurns++;
         SetTool(Tool.None);
-        MarkPaletteHand();
         UpdateGhost();
         Canvas.Focus();
     }
