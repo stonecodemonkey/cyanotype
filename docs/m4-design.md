@@ -236,7 +236,11 @@ Each entry gives three things:
 
 Every inventory the game shows (fuel, source, result, science packs, ammunition, robots, trash) is drawn as empty slots in its place, even where an entry doesn't name it. Field names are the blueprint's (checklist). "Game screenshot" names the research crop the entry is checked against.
 
-**Mods' buildings** take the entry for their prototype type. The Ratio combinator's own window (its program, `tags.ratio_source`, as text, and its Game alerts box; M4 plan step 10) gets its own page, written and agreed before that step. The Ratio billboards are lamps; billboard-lab (`simple-entity-with-owner`) has nothing to set.
+**Mods' buildings** take the entry for their prototype type, unless the mod replaces that type's window. **A mod building whose window the mod replaces** (its `on_gui_opened` opens its own window, ghost included) never gets its type's window, since that window would offer settings the game never shows for it. The Ratio mod replaces every one of its buildings' windows (its `control.lua`, `on_gui_opened`; checked 2026-12-22):
+- `ratio-combinator` (an `arithmetic-combinator`) and the billboards `ratio-billboard-medium`, `-large` and `-xl` (lamps) open the mod's Ratio window: their program (`tags.ratio_source`) as text, and the Game alerts box. That window gets its own page, written and agreed before M4 plan step 10. Until then they take the fallback window (§5.12).
+- `ratio-wagon-reader` (a `constant-combinator`) opens the mod's read-only window, so signals can never be set on it. It takes the fallback window.
+
+All of them keep their fields as they are. The user's other mods (Railnet Health, Factory Stats) replace no building's window.
 
 ### 5.1 Crafting machines (assembling machines, chemical plant, refinery, centrifuge, foundry, biochamber, ...)
 
@@ -278,6 +282,7 @@ As 5.1 without a recipe picker: the window shows the picture, the source and res
   - Set hand size, with a Control signal slot (S).
 - **Circuit, Output:** Read hand contents, with Pulse / Hold radios under it.
 - **Logistic:** Connect; Enable if + condition.
+- Not edited, kept: `pickup_position` and `drop_position` (adjustable inserters, a mod's feature; the game writes them only when moved).
 - Game screenshots: `fast-inserter`; the pass 7 inserter, unwired and wired.
 
 ### 5.4 Belts, splitters
@@ -297,6 +302,7 @@ As 5.1 without a recipe picker: the window shows the picture, the source and res
 
 ### 5.5 Chests
 
+- Not edited, kept, on every chest: `filters` (inventory slot filters; the game's chest window has none, and scripts and mods set them, checklist). The storage chest's one filter is written in `request_filters`, below.
 - **Wooden, iron and steel chests:**
   - Main: picture; inventory with limit (§4.8).
   - Circuit, Output only: Read contents (ticked); Read empty slots, with an Output signal slot (E).
@@ -339,7 +345,7 @@ As 5.1 without a recipe picker: the window shows the picture, the source and res
   - No main settings.
   - Circuit, Input: Close signal + condition.
   - Circuit, Output: Read signal, with red, yellow and green signal slots (blue too on chain signals).
-  - Rail placement is M5.
+  - Rail placement is M5. `rail_layer` (ground or elevated) is set by placing them, in M5, and kept as it is until then.
 - Game screenshot: `train-stop`.
 
 ### 5.8 Space: cargo landing pad, platform hub, asteroid collector, silo
@@ -347,10 +353,12 @@ As 5.1 without a recipe picker: the window shows the picture, the source and res
 - **Landing pad and hub:** their own page, [m4-design-space.md](m4-design-space.md): columns, circuit panels, request sections and groups, the "Set orbital request" editor, and the hub's route plan (shown still in M4, edited in M5).
 - **Asteroid collector:**
   - Main: picture; chunk filter slots (asteroid chunk picker); the result inventory (still).
+  - Not edited, kept: `result-inventory`, written by the game.
   - Circuit: Enable if; Set filters; Read contents, with Include hands (ticked).
   - Logistic: Connect; Enable if.
 - **Rocket silo:**
-  - Main: picture; the silo's inventory slots (still); module slots; Automatic requests from space platforms.
+  - Main: picture; the silo's inventory slots (still); module slots; Automatic requests from space platforms (`use_transitional_requests`).
+  - Not edited, kept: `recipe` and `recipe_quality` are fixed (`rocket-part`) and written on placing, as the spawner's (§5.1); `launch_to_orbit_automatically` has no control in the 2.1 window (checklist).
   - Circuit, Output only: Mode of operation radios; Read launched, signal (R).
 - Game screenshots: `cargo-landing-pad`, `space-platform-hub`, `rocket-silo`.
 
@@ -366,7 +374,7 @@ Each follows the checklist's rows, with the picture and the game's sections:
 - **Pump:** picture; fluid filter slot (fluid picker). Circuit, Input only: Enable if; Set filter. Logistic.
 - **Offshore pump:** picture. Circuit, Input only: Enable if. Logistic.
 - **Mining drills:**
-  - Main: picture; module slots; resource filter slots with Whitelist ◯ Blacklist (on drills that take filters).
+  - Main: picture; module slots; resource filter slots with Whitelist ◯ Blacklist, only on a drill whose prototype has `filter_count` above 0. No drill in the 2.1 game data does, so the slots appear only on a mod's drill.
   - Circuit, Input: Enable if.
   - Circuit, Output: Read resources (ticked), with This miner / Entire patch radios.
   - Logistic.
@@ -436,9 +444,91 @@ A click on any of these shows the window with the picture (and modules where it 
 - electric poles; beacons (picture and module slots);
 - engines, turbines, solar panels, fusion, lightning;
 - thrusters, rails, cargo bays, underground belts;
-- gates (checklist: none); plants; billboard-lab; tiles.
+- gates (checklist: none); walls not beside a gate; plants; tiles.
 
 **Rolling stock** (locomotives and wagons: fuel, filters, schedules) is M5, with trains, as the M4 plan says.
+
+### 5.12 Coverage: every type, its entry and the game's window
+
+**Approved by the user, 2026-12-22**, after seven review rounds.
+
+The game data names no window: the engine picks a building's window from its prototype **type**. The runtime API lists the game's windows (`defines.relative_gui_type`, 79 names), and its `BlueprintEntity` lists, type by type, the fields a blueprint stores (local `doc-html/runtime-api.json`, Factorio 2.1). This table joins the two:
+- every type the palette can place (read from the user's game data, 2026-12-22);
+- every other type a blueprint can hold settings for;
+- the entry above that covers it.
+
+The **game window** column pairs a type with the API name that matches it, by name only. *(Guess where marked "?": no API name matches the type plainly.)* The **fields** column is the API's list for that type, beyond the fields every entity has (`entity_number`, `name`, `position`, `direction`, `mirror`, `quality`, `items`, `tags`, `wires`, `burner_fuel_inventory`). A field listed here that its entry does not mention is kept as it is and not edited in M4; the entries name these (chests, asteroid collector, silo, inserter, rail signals).
+
+| Type | Entry | Game window | Fields a blueprint stores |
+|---|---|---|---|
+| `assembling-machine` | §5.1 | `assembling_machine_gui`; `assembling_machine_select_recipe_gui` (No recipe) | `recipe`, `recipe_quality`, `control_behavior` |
+| `furnace` | §5.2 | `furnace_gui` | `control_behavior` |
+| `inserter` | §5.3 | `inserter_gui` | `use_filters`, `filter_mode`, `filters`, `override_stack_size`, `spoil_priority`, `pickup_position`, `drop_position`, `control_behavior` |
+| `transport-belt` | §5.4 | `transport_belt_gui` | `control_behavior` |
+| `splitter` | §5.4 | `splitter_gui` | `input_priority`, `output_priority`, `filter`, `control_behavior` |
+| `container` | §5.5 | `container_gui` | `bar`, `filters`, `control_behavior` |
+| `logistic-container` | §5.5 | `container_gui` ? | `bar`, `filters`, `request_filters`, `control_behavior` |
+| `roboport` | §5.6 | `roboport_gui` | `request_filters`, `control_behavior` |
+| `train-stop` | §5.7 | `train_stop_gui` | `station`, `color`, `manual_trains_limit`, `priority`, `control_behavior` |
+| `rail-signal`, `rail-chain-signal` | §5.7 | `rail_signal_base_gui` | `rail_layer`, `control_behavior` |
+| `cargo-landing-pad` | §5.8, space page | `cargo_landing_pad_gui` | `bar`, `request_filters`, `control_behavior` |
+| `space-platform-hub` | §5.8, space page | `space_platform_hub_gui` | `bar`, `request_filters`, `request_missing_construction_materials`, `providing_to_other_platforms`, `control_behavior` |
+| `asteroid-collector` | §5.8 | `asteroid_collector_gui` | `chunk-filter`, `result-inventory`, `control_behavior` |
+| `rocket-silo` | §5.8 | `rocket_silo_gui` | `recipe`, `recipe_quality`, `launch_to_orbit_automatically`, `use_transitional_requests`, `control_behavior` |
+| `power-switch` | §5.9 | `power_switch_gui` | `switch_state`, `control_behavior` |
+| `accumulator` | §5.9 | `accumulator_gui` | `control_behavior` |
+| `boiler` | §5.9 | `boiler_gui` | `control_behavior` |
+| `reactor` | §5.9 | `reactor_gui` | `control_behavior` |
+| `heat-pipe` | §5.9 | `heat_pipe_gui` | `control_behavior` |
+| `pipe`, `pipe-to-ground`, `storage-tank` | §5.9 | `pipe_gui` ? | `control_behavior` |
+| `pump` | §5.9 | `pump_gui` | `fluid_filter`, `control_behavior` |
+| `offshore-pump` | §5.9 | `pump_gui` ? | `control_behavior` |
+| `mining-drill` | §5.9 | `mining_drill_gui` | `filter`, `control_behavior` |
+| `lab` | §5.9 | `lab_gui` | `control_behavior` |
+| `agricultural-tower` | §5.9 | `agriculture_tower_gui` | `control_behavior` |
+| `ammo-turret`, `electric-turret`, `fluid-turret`, `turret` | §5.9 | `turret_gui` | `priority-list`, `ignore-unprioritised`, `control_behavior` |
+| `artillery-turret` | §5.9 | `turret_gui` ? | `artillery_auto_targeting`, `control_behavior` |
+| `land-mine` | §5.9 | `generic_on_off_entity_gui` ? | `control_behavior` |
+| `radar` | §5.9 | `radar_gui` | `control_behavior` |
+| `lamp` | §5.9; by name, the Ratio billboards (`ratio-billboard-medium`, `-large`, `-xl`) take the Ratio page (step 10), the fallback until then (§5, Mods' buildings) | `lamp_gui` | `always_on`, `color`, `control_behavior` |
+| `wall` | §5.9 beside a gate; §5.11 otherwise | `wall_gui` | `control_behavior` |
+| `constant-combinator` | §5.10; by name, `ratio-wagon-reader` takes the fallback (§5, Mods' buildings) | `constant_combinator_gui` | `player_description`, `control_behavior` |
+| `arithmetic-combinator` | §5.10; by name, `ratio-combinator` takes the Ratio page (step 10), the fallback until then (§5, Mods' buildings) | `arithmetic_combinator_gui` | `player_description`, `control_behavior` |
+| `decider-combinator` | §5.10 | `decider_combinator_gui` | `player_description`, `control_behavior` |
+| `selector-combinator` | §5.10 | `selector_combinator_gui` | `player_description`, `control_behavior` |
+| `programmable-speaker` | §5.10 | `programmable_speaker_gui` | `parameters`, `alert_parameters`, `control_behavior` |
+| `display-panel` | §5.10 | `display_panel_gui` | `text`, `icon`, `always_show`, `show_in_chart`, `control_behavior` |
+| `beacon` | §5.11 | `beacon_gui` | none (modules are `items`) |
+| `electric-pole` | §5.11 | `electric_network_gui` ? | none |
+| `generator`, `solar-panel`, `fusion-generator`, `fusion-reactor`, `lightning-attractor` | §5.11 | `entity_with_energy_source_gui` ? | none |
+| `thruster`, `cargo-bay`, `gate`, `plant` | §5.11 | none ? | none |
+| tiles (palette items that place a tile, not an entity) | §5.11 | none ? | not entities: a blueprint's `tiles` |
+| `underground-belt` | §5.11 | none ? | `type` (entrance or exit, set by placing) |
+| rails: `straight-rail`, `half-diagonal-rail`, `curved-rail-a`, `curved-rail-b`, `elevated-straight-rail`, `elevated-half-diagonal-rail`, `elevated-curved-rail-a`, `elevated-curved-rail-b`, `rail-ramp`, `rail-support` | §5.11 | none ? | none (rails are M5) |
+| `legacy-straight-rail`, `legacy-curved-rail` (1.1 rails, no item places them) | the fallback | none ? | none |
+| `locomotive`, `cargo-wagon`, `fluid-wagon`, `artillery-wagon` | M5; the fallback in M4 | `train_gui` | `orientation`, `color`, `copy_color_from_train_stop`, `enable_logistics_while_moving`, `grid`, `stock_connections`; locomotives `schedule`; cargo wagons `inventory`; artillery wagons `artillery_auto_targeting` |
+| `car`, `spider-vehicle` | M5 (proposed, below); the fallback in M4 | `car_gui`, `spider_vehicle_gui` | `orientation`, `grid`, `trunk_inventory`, `ammo_inventory`, `request_filters`, `driver_is_main_gunner`, `selected_gun_index`, `enable_logistics_while_moving`; spidertrons also `color`, `label`, `automatic_targeting_parameters` |
+| `construction-robot`, `logistic-robot` | not offered (below) | none | none |
+| everything else (below) | the fallback | per type | per type |
+
+**Rolling stock and vehicles:** a click on one in M4 shows the fallback window, and its fields are kept as they are, as the round-trip rule asks. Rolling stock is in the palette today. **Proposed:** the car, tank and spidertron go to M5 with rolling stock, whose fields they share: `orientation` (placed at any angle, not by direction), `grid` and inventories. Until then the palette leaves them out, as it does today (`NotInBlueprints` in `Prototypes.cs`). That code's reason, "blueprints hold no cars or spidertrons", is wrong: the API stores fields for both. The comment is corrected in §9 step 2, and M5 adds them to the palette.
+
+**Robots:** a robot's item places it in the game, but the palette offers none (as today: they fly off at once). Whether a blueprint the game makes can hold one is not known: the API's lack of robot fields proves nothing, since poles and beacons have none either, and the dump gives robots no `not-blueprintable` flag. The unattended run checks it (§7 B7). Until then, a robot in an opened blueprint is drawn, a click shows the fallback window, and it is kept as it is.
+
+**The fallback** covers every type without an entry. That includes the editor's own types (`infinity-container`, `infinity-pipe`, `infinity-cargo-wagon`, `linked-container`, `linked-belt`, `proxy-container`, `heat-interface`, `electric-energy-interface`, `lane-splitter`), `loader` and `loader-1x1`, the 2.1 `valve`, and any type a mod adds. Its window has:
+- the frame (§2);
+- the building's picture;
+- the module slots, if it takes modules;
+- one line: "Its settings are kept as they are; this designer doesn't edit them yet."
+
+None of the fields in its row are touched, so they round-trip. A type later gets its own entry only by an update to this table.
+
+**The fallback window's** title follows §2: the game's locale name when the designer reads locale, otherwise the prototype name as words, for a mod's type too. It takes modules when its prototype has `module_slots` above 0.
+
+**Kept honest by a test:** the designer holds this table as code, one row per type. A test reads the game data and checks two directions:
+- every placeable type has a row. "Placeable" uses the palette's own rule (`ReadPalette`): a non-hidden item whose `place_result` is an entity. Tile items are skipped, as they have their own row. Types whose only items are hidden (e.g. the hub, `burner-generator`, valves, loaders and the editor's types) need no row: they take the fallback unless they have one, as the hub does;
+- rows can name a prototype as well as a type, for the exceptions of §5's Mods' buildings (`ratio-combinator`, the three Ratio billboards, `ratio-wagon-reader`);
+- every type in the API's `BlueprintEntity` variant groups has a row or is in the fallback list above, so a new API version can't add a type silently. The same test runs on a mod's data through the user's dump. This is §9 step 2's first piece of work.
 
 ## 6. Wiring
 
@@ -467,6 +557,7 @@ A click on any of these shows the window with the picture (and modules where it 
 4. A wall beside a gate: whether `can_wire_reach` lets a wire reach it, and the `output_signal` it writes once wired (G in the game's panel?).
 5. A machine with modules whose recipe is changed to one they do not suit: whether the game removes them from the ghost's requests.
 6. The landing pad and hub items: [m4-design-space.md](m4-design-space.md) §6 B1 to B3.
+7. Robots: whether a blueprint the game makes can hold a construction or logistic robot (§5.12).
 
 **C. Asked of the user when that type is built** (one screenshot each, only then):
 - colour swatch and eyedropper (lamp);
@@ -477,6 +568,7 @@ A click on any of these shows the window with the picture (and modules where it 
 - the agricultural tower's conditions;
 - the turret target picker's tabs;
 - which ghost windows show Ghost cursor selection;
+- whether a click on a ghost with nothing to set (§5.11; a wall not beside a gate among them), or on a fallback type (§5.12), opens a window at all, and what it shows;
 - the landing pad and hub items, [m4-design-space.md](m4-design-space.md) §6 C;
 - how the game clears a ghost machine's recipe.
 
@@ -503,8 +595,8 @@ Each step names the M4 plan steps it covers. Once this spec is approved, the pla
 
 1. **Quality in the palette** (§3); quality out of the window. (Plan step 2, corrected.) Built 2026-12-22 as a row in the docked palette, without the check: pressing a quality there changes the hand at once. Step 1b replaces it.
 1b. **The palette as a floating window** (§3): the picker window of §4.2 built once, with its tabs, grid, search, quality row and check, and used first as the palette, with its keys, placement and the one-window-at-a-time rule. The quality saved by step 1 (`HandQuality` in settings.json) is removed: the row starts at normal on every opening. Step 2's pickers reuse it.
-2. **The frame (§2), the shared controls (§4.1 to 4.6), the pickers (§4.3) and Ghost cursor selection (§4.9).** Shown on the inserter, belt, lamp, chest and assembler (§5.1, 5.3 to 5.5, lamp), each compared with its game screenshot, with their circuit and logistic panels and the fields added on wire. (Plan steps 3, 5 and 6 for these types.)
+2. **The coverage table as code and its test (§5.12), with `NotInBlueprints`' wrong comment corrected; the frame (§2), the shared controls (§4.1 to 4.6), the pickers (§4.3) and Ghost cursor selection (§4.9).** Shown on the inserter, belt, lamp, chest and assembler (§5.1, 5.3 to 5.5, lamp), each compared with its game screenshot, with their circuit and logistic panels and the fields added on wire. (Plan steps 3, 5 and 6 for these types.)
 3. **Logistic sections (§4.7) and the inventory limit (§4.8):** requester, buffer, storage, roboport, landing pad, hub; the landing pad and hub as [m4-design-space.md](m4-design-space.md) §7 (their columns, the request editor, groups, the route plan shown still with its delete, copy, paste and fast-replace rules and their round-trip test). (Plan step 4.)
 4. **The remaining main windows and circuit panels** (§5), each with its fields added on wire. (Plan steps 5 and 6.)
 5. **Combinators, speaker and display panel** (§5.10). (Plan step 7.)
-6. **Copy and paste settings; the Ratio combinator's page and window; the done check.** (Plan steps 8, 10 and 11.) Copper wire by hand and sagging wires (plan step 9) fit before the done check.
+6. **Copy and paste settings; the Ratio window's page and window (the Ratio combinator and billboards); the done check.** (Plan steps 8, 10 and 11.) Copper wire by hand and sagging wires (plan step 9) fit before the done check.

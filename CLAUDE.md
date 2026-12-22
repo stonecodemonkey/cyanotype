@@ -32,7 +32,7 @@ A visual Factorio blueprint designer that runs outside the game: open a blueprin
 
 ```
 blueprint-designer/
-  docs/        proposal.md, research.md, m0-plan.md, m0-results.md, m1-plan.md, m1-results.md, m2-plan.md, m3-plan.md, m4-plan.md
+  docs/        proposal.md, research.md, m0-plan.md, m0-results.md, m1-plan.md, m1-results.md, m2-plan.md, m3-plan.md, m4-plan.md, m4-design.md, mod-support.md (a concept, not scheduled)
   src/         BlueprintDesigner.sln: Blueprint.Format, .GameData, .Render, .Library, .App
   tests/       Blueprint.Format.Tests, .GameData.Tests, .Library.Tests (MSTest, dev only)
   tools/       dev-only scripts (game-capture: the game's own screenshots of a blueprint;

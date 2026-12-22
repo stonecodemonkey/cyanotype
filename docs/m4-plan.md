@@ -17,7 +17,7 @@ The first draft went straight from the settings window to copy and paste. The us
 7. **Combinators:** arithmetic, decider, selector, constant (these have no side panel; their whole window is circuit settings).
 8. **Copy and paste settings.** Shift+right click copies, Shift+left click pastes, with the game's rules for what goes onto what.
 9. **Wires by hand.** Red and green wire in the palette, within reach of both ends; the game's rule for taking a wire away. Attaching a wire adds the fields the game adds (the checklist's "Defaults" section), so a building wired in the designer exports as one wired in the game. Wires drawn as the game draws them: sagging, with long shadows. (Red and green by hand are built, `8b5fe1b`; adding the game's fields on wire moves into each type's panel; copper by hand and sagging wires stay here.)
-10. **Ratio scripts.** A Ratio combinator's window: its program (`tags.ratio_source`) as text and its **Game alerts** box, kept in the blueprint as the mod keeps them.
+10. **Ratio scripts.** The Ratio window, which the mod opens for the Ratio combinator and the three Ratio billboards (m4-design §5): its program (`tags.ratio_source`) as text and its **Game alerts** box, kept in the blueprint as the mod keeps them.
 11. **Done check.** A wired Ratio setup made in the app (a chest, an assembler with a recipe, a Ratio combinator running the README's builder script, wired red and green) pasted in game, where it works.
 
 Rolling stock, train schedules and the rail planner go with M5.
