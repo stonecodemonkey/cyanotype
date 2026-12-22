@@ -15,7 +15,7 @@ Agreed with the user, 2026-12-20:
 3. **A blueprint holds settings, not state.** The window edits only what a blueprint stores (checklist fields). Everything else is shown still or left out.
 4. **Every change is one step of undo** and is written as the game's export would write it: defaults left out (checklist, "Defaults"), except the fields the game writes on placing (the decider's empty condition and output, the power switch's state, the train stop's empty name). Clicks, switches and slots write at once; text writes when it is committed (§4.6).
 5. **Greyed, never hidden.** Where the game greys a row (no wire attached; a checkbox not ticked; Connect not ticked), the designer greys the same row. Nothing appears or disappears with a wire, except where the game does it (the display panel, §5.10).
-6. **Wiring a building adds what the game adds** (the checklist's per-type list: S, E, T signals and so on), as part of the same step of undo as the wire. What happens when the last wire is taken away follows the game (§7, B2).
+6. **Wiring a building adds what the game adds** (the checklist's per-type list: S, E, T signals and so on), as part of the same step of undo as the wire. Taking the last wire away keeps the building's circuit settings, as the game does (§7, B2, answered).
 7. **Differences from the game, everywhere:**
    - The logistic button shows on every type with a logistic condition. The game shows it only inside a roboport's area, which a blueprint cannot know.
    - The Character panel and Factoriopedia button are left out.
@@ -212,7 +212,7 @@ The game's section block, used by requester and buffer chests, the cargo landing
 
 - **Slots:** empty slots, the building's inventory size at its quality, in rows of ten.
 - **The limit:** the red **X** button sits after the last open slot, as the game draws it. Slots past the limit are drawn red-tinted, as in the game.
-- **Setting it:** clicking a slot sets the limit there. The `bar` value this writes is the game's (§7, B1). Clicking the X when it sits at the end means no limit.
+- **Setting it:** clicking a slot sets the limit there. The `bar` value this writes is the game's: the number of open slots, from 0 (§7, B1, answered). Clicking the X when it sits at the end means no limit.
 - **The hub's size** is its prototype's `inventory_size` plus each cargo bay's `inventory_size_bonus` in the blueprint (prototype fields).
 
 ### 4.9 Ghost cursor selection
@@ -250,7 +250,7 @@ All of them keep their fields as they are. The user's other mods (Railnet Health
   - the **recipe row**: the recipe's icon (with its quality mark) and name, and on the right a **gears button** that reopens "Select a recipe" (clicking a recipe there changes `recipe` and `recipe_quality`; the check changes only `recipe_quality`, §4.2). To clear the recipe: in that picker, a click on the current (highlighted) recipe, with the pressed ingredient quality the recipe's (§4.2), clears `recipe` and `recipe_quality`; the window then goes back to the "No recipe" picker. (How the game clears a ghost's recipe is §7, C; this is the designer's way until then, as step 2 built it.)
   - a rule; the **crafting row**: the ingredient slots, a progress bar at 0 %, the result slot (all still);
   - a rule; the **module slots** (filled from the left column, §4.9).
-- **Module rules:** a module goes in only if both the machine and the recipe allow it: its category (`allowed_module_categories` on each) and each good effect (the machine's `allowed_effects`, the recipe's allow flags). Already built and checked against all 421 of the game's `set_recipe` and `can_insert` answers in Factorio 2.1 (step 2; `MachineRules`). Changing the recipe to one a placed module does not suit does to that module what the game does (§7, B5). The slot count follows quality only where a machine sets `quality_affects_module_slots`; none in the game's data does, and the rule is read from the data so mods are covered.
+- **Module rules:** a module goes in only if both the machine and the recipe allow it: its category (`allowed_module_categories` on each) and each good effect (the machine's `allowed_effects`, the recipe's allow flags). Already built and checked against all 421 of the game's `set_recipe` and `can_insert` answers in Factorio 2.1 (step 2; `MachineRules`). Changing the recipe to one a placed module does not suit takes that module out, as the game does on a built machine and on a ghost (§7, B5, answered). The slot count follows quality only where a machine sets `quality_affects_module_slots`; none in the game's data does, and the rule is read from the data so mods are covered.
 - **Fixed recipe** (captive biter spawner): placing writes the recipe the game writes (`biter-egg`, checklist). No picker opens; the window shows the recipe still.
 - **Inventories:** fuel slots on burner machines (still).
 - **Circuit, Input:**
@@ -401,7 +401,7 @@ Each follows the checklist's rows, with the picture and the game's sections:
   - Circuit, Input only: Enable if; Use colors, with Color mapping / Color components (Red, Green, Blue signal slots) / Packed RGB (RGB slot) radios.
   - Logistic.
   - Game screenshot: `small-lamp`.
-- **Wall beside a gate:** circuit only: Open gate + condition; Read sensor, with its signal (default §7, B4). How a wire reaches it is §7, B4.
+- **Wall beside a gate:** circuit only: Open gate + condition; Read sensor, with its signal (G by default, not written). Wiring it writes `circuit_open_gate: true` and `circuit_read_sensor: false`, and a wall with no gate beside it takes no wire (§7, B4, answered).
 
 ### 5.10 Combinators, speaker, display panel (no side panel)
 
@@ -513,7 +513,7 @@ The **game window** column pairs a type with the API name that matches it, by na
 
 **Rolling stock and vehicles:** a click on one in M4 shows the fallback window, and its fields are kept as they are, as the round-trip rule asks. Rolling stock is in the palette today. **Proposed:** the car, tank and spidertron go to M5 with rolling stock, whose fields they share: `orientation` (placed at any angle, not by direction), `grid` and inventories. Until then the palette leaves them out, as it does today (`NotInBlueprints` in `Prototypes.cs`). That code's reason, "blueprints hold no cars or spidertrons", is wrong: the API stores fields for both. The comment is corrected in §9 step 2, and M5 adds them to the palette.
 
-**Robots:** a robot's item places it in the game, but the palette offers none (as today: they fly off at once). Whether a blueprint the game makes can hold one is not known: the API's lack of robot fields proves nothing, since poles and beacons have none either, and the dump gives robots no `not-blueprintable` flag. The unattended run checks it (§7 B7). Until then, a robot in an opened blueprint is drawn, a click shows the fallback window, and it is kept as it is.
+**Robots:** a robot's item places it in the game, but the palette offers none (as today: they fly off at once). A blueprint the game makes never holds one (§7 B7, answered by the unattended run, 2026-12-22).
 
 **The fallback** covers every type without an entry. That includes the editor's own types (`infinity-container`, `infinity-pipe`, `infinity-cargo-wagon`, `linked-container`, `linked-belt`, `proxy-container`, `heat-interface`, `electric-energy-interface`, `lane-splitter`), `loader` and `loader-1x1`, the 2.1 `valve`, and any type a mod adds. Its window has:
 - the frame (§2);
@@ -559,6 +559,22 @@ None of the fields in its row are touched, so they round-trip. A type later gets
 6. The landing pad and hub items: [m4-design-space.md](m4-design-space.md) §6 B1 to B3.
 7. Robots: whether a blueprint the game makes can hold a construction or logistic robot (§5.12).
 
+**Results of the unattended run, 2026-12-22** (`tools/m4-probe`, Factorio 2.1 with Space Age; the game's own export strings, read back with the decoder):
+
+1. **`bar` is the number of open slots,** counted from 0: a chest limited to no open slots writes `bar: 0`, to five writes `bar: 5`. (The API's `set_bar(n)` takes the first red slot, 1-based, so it is one more.) No limit: no `bar`.
+2. **Taking the last wire away keeps everything.** An inserter, a belt, a lamp and an assembling machine each wrote exactly the same `control_behavior` before and after their only wire was removed. The designer keeps it too. Keys as the game writes them: `circuit_enabled` (not `circuit_enable_disable`), a belt's read contents as `circuit_read_hand_contents` with `circuit_contents_read_mode: 0`, an assembler's as `set_recipe` and `read_contents`.
+3. **The shape of request sections**, the same on the requester, buffer, landing pad and hub:
+   - `request_filters: { sections: [...], request_from_buffers }`. Each section is `{ index, filters, multiplier, group, active }`, each field written only when it isn't its default: multiplier 1, no group, active.
+   - Each filter is `{ index, name, quality, comparator: "=", count, max_count }`, plus on the pad and hub `minimum_delivery_count`, `import_from` and `request_from`.
+   - The requester, buffer, landing pad and constant combinator each start with an **empty first section**, `{ index: 1 }`, which the game writes. The hub's starter pack starts with two, the second `active: false`.
+   - The constant combinator's sections sit one level deeper: `control_behavior: { sections: { sections: [...] } }`. Its filters carry no comparator when the signal has no quality (a virtual signal).
+   - **The storage chest's filter** is written as one section holding one filter with `count: 0` and `import_from` set to the planet it was set on (`"nauvis"`). §5.5 writes it that way.
+   - **Still open, to §7 C:** which section headers show a multiplier, since the game's own windows can't be read by a script; and the roboport's Robot requests, whose requester point a script can't reach (the roboport has one passive point only).
+4. **A wall beside a gate takes a wire.** On wiring, the game writes `control_behavior: { circuit_open_gate: true, circuit_read_sensor: false }`. The output signal, G (`signal-G`), is the default and isn't written. **A wall with no gate beside it has no circuit connector at all**, although `can_wires_reach` answers true: the wire tool skips it.
+5. **Modules that don't suit a new recipe are taken out,** on a built machine and on a ghost alike. On a ghost, its whole `items` request goes; changing an assembler from gear wheels to iron chests removed all four productivity modules.
+6. The landing pad and hub: [m4-design-space.md](m4-design-space.md) §6, results.
+7. **Robots never go into a blueprint.** A blueprint made over a construction robot, a logistic robot and a chest held only the chest. The palette leaves robots out, as it does today.
+
 **C. Asked of the user when that type is built** (one screenshot each, only then):
 - colour swatch and eyedropper (lamp);
 - the request editor on the requester, buffer and roboport;
@@ -568,6 +584,8 @@ None of the fields in its row are touched, so they round-trip. A type later gets
 - the agricultural tower's conditions;
 - the turret target picker's tabs;
 - which ghost windows show Ghost cursor selection;
+- which logistic section headers show a multiplier (§7 B3: not readable by a script);
+- the roboport's Robot requests: what the game writes (§7 B3: no requester point a script can reach);
 - whether a click on a ghost with nothing to set (§5.11; a wall not beside a gate among them), or on a fallback type (§5.12), opens a window at all, and what it shows;
 - the landing pad and hub items, [m4-design-space.md](m4-design-space.md) §6 C;
 - how the game clears a ghost machine's recipe.

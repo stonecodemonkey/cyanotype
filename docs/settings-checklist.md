@@ -105,7 +105,7 @@ Status words: **Done**; **Drawn** (shown in alt mode, not yet editable); **To do
 **Logistic chests** (active provider, passive provider, storage, buffer, requester)
 - Window: inventory limit `bar`: **To do.**
 - Requester and buffer: logistic requests `request_filters`: sections, filters, trash unrequested `trash_not_requested`; requester only: request from buffer chests `request_from_buffers`. Trash slots follow. **To do.** (The user asked for this one first.)
-- Storage chest: one item filter, written as `request_filters` with one section holding one filter (name, quality, comparator `=`, count 0); confirmed by setting one in the game and exporting it. **To do.**
+- Storage chest: one item filter, written as `request_filters` with one section holding one filter (name, quality, comparator `=`, count 0, and `import_from` set to the planet it was set on); confirmed by the unattended run, 2026-12-22. **To do.**
 - Active and passive provider: nothing beyond the bar.
 - Circuit, input: enable if `circuit_condition_enabled` with `circuit_condition` (on all five; the game writes it off once wired); set requests `set_requests` (requester and buffer). Output: read contents (default on); read empty slots with signal (default E); networks. **To do.**
 

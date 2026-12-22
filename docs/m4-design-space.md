@@ -157,6 +157,19 @@ Everything is drawn greyed: no control changes the plan in M4. Wording for condi
 2. A request with each `request_from` value, a custom minimum payload and a maximum: what the game writes.
 3. The game's starter pack hub (from `space-platform-starter-pack`'s blueprint, as New space platform reads it): which sections and fields it has.
 
+**Results of the unattended run, 2026-12-22** (m4-design §7 B):
+
+1. **`locomotives` follows the hub's number in each blueprint.** The same hub was blueprinted twice. With a combinator before it, the hub was entity 2 and the plan wrote `locomotives: [2]`; alone, it was entity 1 and wrote `locomotives: [1]`. The plan is written at the top level, as `schedules: [{ locomotives, schedule: { records } }]`.
+2. **`request_from`:** "planet" is the default and isn't written; "platforms" and "all" are. `minimum_delivery_count`, `import_from` and `max_count` are written as set. The landing pad and hub also write `request_from_buffers: true` at the level of their sections.
+3. **The starter pack's hub** writes:
+   - two sections, `[{ index: 1 }, { index: 2, active: false }]`;
+   - `request_from_buffers: true`;
+   - `request_missing_construction_materials: true`;
+   - `providing_to_other_platforms: false`.
+
+   New space platform writes the hub this way.
+   - Sections a script added to the hub came out `active: false`. The cause is unknown: it may be how the starter pack sets the hub up, or how scripts add sections. The editor writes `active` as the user sets it, and this is checked again when the hub is built (C2).
+
 **C, asked of the user when this page is built** (one screenshot or a sentence each):
 
 1. The hub's two extra title-bar buttons.
