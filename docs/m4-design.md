@@ -106,7 +106,7 @@ With no building's window or picker open and the keyboard not in a text box, E o
 - **When the game data has only normal quality** (the quality mod is off), the row and its check are hidden. The same goes for the quality rows of the pickers in §4.
 - What is in hand shows its quality badge on the ghost, as alt mode badges a placed building, and placing writes `quality`. A pole's reach and supply area are its quality's.
 - **Q (pipette)** over a building on the canvas takes it **at its quality**. The palette's row is not changed: it starts at normal whenever the palette opens.
-- Placing a building over the same building at another quality replaces it, as fast replace does. *(Guess, checked by the user in game.)*
+- Placing a building over the same building at another quality replaces it, as fast replace does. This is the designer's rule whatever the game does, because it makes blueprinting easier (the user's decision, 2026-12-22).
 - The **settings window has no quality setting** (removed from step 2's window).
 
 ## 4. Shared controls
