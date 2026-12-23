@@ -78,10 +78,8 @@ public partial class MainWindow
         Keyboard.Focus(this);
     }
 
-    /// <param name="mayStay">False when the window must close (another blueprint opens): a question left unanswered discards.</param>
-    private void CloseSettings(bool mayStay = true)
+    private void CloseSettings()
     {
-        if (!RatioMayClose(mayStay)) return;
         if (PickerOpen) ClosePicker();
         _settingsOf = null;
         // A module stays in the cursor, as it stays in the game's hand; anything else Ghost cursor selection gave
@@ -230,9 +228,6 @@ public partial class MainWindow
                 break;
             case WindowKind.Hub:
                 HubColumns(entity, info);
-                break;
-            case WindowKind.Ratio when Ratio is { } mod:
-                RatioColumns(entity, info, mod);
                 break;
             case WindowKind.Lamp:
                 column.Children.Add(LampHeader(entity));

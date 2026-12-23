@@ -91,10 +91,10 @@ public partial class MainWindow
     {
         if (_history?.Blueprint == blueprint) return; // drawn again (game data arrived), same edits
         _history?.EndGroup();
-        CloseSettings(mayStay: false); // before the old blueprint's last save: a Ratio program applied on closing goes with it
         FlushSave();
         _history = new EditHistory(blueprint);
         _history.Changed += OnEdited;
+        CloseSettings();
         _editFile = _file;
         _editPath = _shownPath;
         UpdateUndoButtons();
