@@ -2,7 +2,10 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Text.Json.Nodes;
+using Blueprint.GameData;
 using Blueprint.Library.Import;
+using Blueprint.Render;
 
 namespace Blueprint.App;
 
@@ -15,16 +18,28 @@ public sealed class ImportWindow : Window
     private readonly ImportPlan _plan;
     private readonly List<(NewRow Row, TextBlock Place)> _newRows = [];
     private readonly List<(CollisionRow Row, RadioButton Mine, RadioButton Both)> _collisionRows = [];
+    private readonly Prototypes? _prototypes;
+    private readonly BlueprintCanvas _mine, _game;
+    private readonly TextBlock _mineTitle = new(), _gameTitle = new(), _pictureNote = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly Grid _pictures;
+    private Border? _selected;
+    private bool _syncing;
 
-    public ImportWindow(Window owner, ImportPlan plan, string source)
+    public ImportWindow(Window owner, ImportPlan plan, string source, Prototypes? prototypes, IconCache? icons, SpriteCache? sprites)
     {
         _plan = plan;
+        _prototypes = prototypes;
+        _mine = new BlueprintCanvas { Icons = icons, Sprites = sprites };
+        _game = new BlueprintCanvas { Icons = icons, Sprites = sprites };
+        _mine.ViewChanged += (_, _) => Follow(_mine, _game);
+        _game.ViewChanged += (_, _) => Follow(_game, _mine);
+        _pictures = PicturePanel();
         Owner = owner;
         Title = "Import into your library";
         SetResourceReference(StyleProperty, typeof(Window)); // the theme's window style (WPF applies it only to plain Window)
         DarkTitleBar.Use(this);
-        Width = 900;
-        Height = 720;
+        Width = 1000;
+        Height = 860;
         MinWidth = 520;
         MinHeight = 360;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
@@ -49,20 +64,163 @@ public sealed class ImportWindow : Window
         buttons.Children.Add(import);
         buttons.Children.Add(cancel);
 
-        var dock = new DockPanel();
-        DockPanel.SetDock(buttons, Dock.Bottom);
-        dock.Children.Add(buttons);
-        dock.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
-        Content = dock;
+        // The list above, the pictures below, sharing the window's height; the splitter between them moves.
+        var root = new Grid();
+        bool pictures = _firstCollision is not null;
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star), MinHeight = 120 });
+        root.RowDefinitions.Add(new RowDefinition { Height = pictures ? new GridLength(6) : new GridLength(0) });
+        root.RowDefinitions.Add(new RowDefinition { Height = pictures ? new GridLength(1, GridUnitType.Star) : new GridLength(0), MinHeight = pictures ? 160 : 0 });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var list = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        var splitter = new GridSplitter
+        {
+            Height = 6, HorizontalAlignment = HorizontalAlignment.Stretch, ResizeDirection = GridResizeDirection.Rows,
+            Visibility = pictures ? Visibility.Visible : Visibility.Collapsed, ToolTip = "Drag to give the pictures more room or less",
+        };
+        splitter.SetResourceReference(BackgroundProperty, "NormalBorderBrush");
+        Grid.SetRow(list, 0);
+        Grid.SetRow(splitter, 1);
+        Grid.SetRow(_pictures, 2);
+        Grid.SetRow(buttons, 3);
+        root.Children.Add(list);
+        root.Children.Add(splitter);
+        root.Children.Add(_pictures);
+        root.Children.Add(buttons);
+        Content = root;
+        _mine.SizeChanged += (_, _) => { if (_selected is not null && _selectedRow is not null) Fit(); };
         PreviewKeyDown += (_, e) =>
         {
             if (e.Key == Key.Escape) DialogResult = false;
         };
         UpdatePlaces();
+        Loaded += (_, _) => { if (_firstCollision is { } first) Select(first.Border, first.Row); };
     }
 
+    private (Border Border, CollisionRow Row)? _firstCollision;
+
     /// <summary>Shows the review; true when the user chose Import (the plan's ticks and choices are set).</summary>
-    public static bool Review(Window owner, ImportPlan plan, string source) => new ImportWindow(owner, plan, source).ShowDialog() == true;
+    public static bool Review(Window owner, ImportPlan plan, string source, Prototypes? prototypes, IconCache? icons, SpriteCache? sprites) =>
+        new ImportWindow(owner, plan, source, prototypes, icons, sprites).ShowDialog() == true;
+
+    // ---- The pictures (§4.2): the selected collision's two versions side by side ----
+
+    private Grid PicturePanel()
+    {
+        var grid = new Grid { Margin = new Thickness(14, 6, 14, 0), Visibility = Visibility.Collapsed };
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        grid.RowDefinitions.Add(new RowDefinition());
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        _mineTitle.FontWeight = FontWeights.SemiBold;
+        _gameTitle.FontWeight = FontWeights.SemiBold;
+        Place(grid, _mineTitle, 0, 0);
+        Place(grid, _gameTitle, 0, 2);
+        Place(grid, Framed(_mine), 1, 0);
+        Place(grid, Framed(_game), 1, 2);
+        var note = _pictureNote;
+        note.SetResourceReference(TextBlock.ForegroundProperty, "MutedForegroundBrush");
+        note.Margin = new Thickness(0, 4, 0, 0);
+        Grid.SetColumnSpan(note, 3);
+        Place(grid, note, 2, 0);
+        return grid;
+
+        static void Place(Grid g, UIElement e, int row, int column)
+        {
+            Grid.SetRow(e, row);
+            Grid.SetColumn(e, column);
+            g.Children.Add(e);
+        }
+    }
+
+    private Border Framed(UIElement child)
+    {
+        var border = new Border { BorderThickness = new Thickness(1), Child = child, Margin = new Thickness(0, 3, 0, 0) };
+        border.SetResourceReference(Border.BorderBrushProperty, "NormalBorderBrush");
+        return border;
+    }
+
+    /// <summary>A collision row picked: its row is marked and its two versions drawn, at one scale and one place.</summary>
+    private void Select(Border border, CollisionRow row)
+    {
+        if (_selected is not null) _selected.Background = Brushes.Transparent;
+        _selected = border;
+        border.SetResourceReference(Border.BackgroundProperty, "SelectedBackgroundBrush");
+        _pictures.Visibility = Visibility.Visible;
+        _mineTitle.Text = "Yours: " + System.IO.Path.GetFileName(row.Mine.Path);
+        _gameTitle.Text = "The game's";
+        if (row.IsBookOwn || row.Mine.Content is null || row.Game.IsBook)
+        {
+            _mine.Scene = null;
+            _game.Scene = null;
+            _pictureNote.Text = "A book's own fields (label, description, icons) have no picture: " + row.Differences;
+            return;
+        }
+        _pictureNote.Text = "What differs: " + row.Differences + ". Scroll to zoom and drag to move: both follow.";
+        _mine.Scene = Build(row.Mine.Content);
+        _game.Scene = Build(row.Game.Content);
+        _selectedRow = row;
+        Dispatcher.BeginInvoke(Fit, System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    private CollisionRow? _selectedRow;
+
+    /// <summary>
+    /// Fits both pictures, each on its own blueprint (the game moves a blueprint's coordinates when it exports it, so
+    /// the two can lie far apart), at one scale so they compare at a glance. Again whenever the pictures change size.
+    /// </summary>
+    private void Fit()
+    {
+        if (_mine.ActualWidth <= 0 || _mine.ActualHeight <= 0) return;
+        double scale = BlueprintCanvas.PixelsPerTile * 2;
+        foreach (var canvas in new[] { _mine, _game })
+            if (canvas.Scene is { Bounds.IsEmpty: false } s)
+                scale = Math.Min(scale, Math.Min(canvas.ActualWidth / (s.Bounds.Width + 4), canvas.ActualHeight / (s.Bounds.Height + 4)));
+        _syncing = true;
+        try
+        {
+            _mine.CenterOn(Centre(_mine), scale);
+            _game.CenterOn(Centre(_game), scale);
+        }
+        finally
+        {
+            _syncing = false;
+        }
+    }
+
+    /// <summary>The middle of a picture's blueprint, which the two pictures line up on.</summary>
+    private static Point Centre(BlueprintCanvas canvas) =>
+        canvas.Scene is { Bounds.IsEmpty: false } s ? new Point(s.Bounds.X + s.Bounds.Width / 2, s.Bounds.Y + s.Bounds.Height / 2) : new Point(0, 0);
+
+    private Scene? Build(JsonObject content)
+    {
+        try
+        {
+            return Scene.Build(new Format.Blueprint((JsonObject)content.DeepClone()), _prototypes);
+        }
+        catch (Exception e) when (e is InvalidOperationException or FormatException or ArgumentException or KeyNotFoundException)
+        {
+            return null; // drawn empty: the row's text still says what differs
+        }
+    }
+
+    /// <summary>Panning or zooming one picture moves the other the same way, measured from each one's own blueprint.</summary>
+    private void Follow(BlueprintCanvas from, BlueprintCanvas to)
+    {
+        if (_syncing || from.ActualWidth <= 0 || from.Scene is null || to.Scene is null) return;
+        _syncing = true;
+        try
+        {
+            var looking = new Point(from.Origin.X + from.ActualWidth / 2 / from.Scale, from.Origin.Y + from.ActualHeight / 2 / from.Scale);
+            Vector offset = looking - Centre(from);
+            to.CenterOn(Centre(to) + offset, from.Scale);
+        }
+        finally
+        {
+            _syncing = false;
+        }
+    }
 
     // ---- Sections ----
 
@@ -109,7 +267,7 @@ public sealed class ImportWindow : Window
         int group = 0;
         foreach (var row in _plan.Collisions)
         {
-            var text = new StackPanel { Margin = new Thickness(8, 3, 0, 5) };
+            var text = new StackPanel { Margin = new Thickness(8, 3, 4, 5) };
             text.Children.Add(new TextBlock { Text = $"{row.Game.Name}  ({(row.IsBookOwn ? "the book's own fields" : KindWord(row.Game.Kind))})", TextWrapping = TextWrapping.Wrap });
             text.Children.Add(Muted($"In {row.Place.Text}; yours is {System.IO.Path.GetFileName(row.Mine.Path)}"));
             text.Children.Add(Muted("What differs: " + row.Differences));
@@ -128,7 +286,11 @@ public sealed class ImportWindow : Window
                 text.Children.Add(choice);
                 _collisionRows.Add((row, mine, both));
             }
-            panel.Children.Add(text);
+            // A click on the row draws its two versions below (§4.2).
+            var frame = new Border { Child = text, Background = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = "Show both versions below" };
+            frame.MouseLeftButtonDown += (_, _) => Select(frame, row);
+            _firstCollision ??= (frame, row);
+            panel.Children.Add(frame);
         }
         return panel;
     }

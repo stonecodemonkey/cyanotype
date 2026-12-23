@@ -121,7 +121,7 @@ public partial class MainWindow
         }
         Message("");
 
-        if (!ImportWindow.Review(this, plan, source))
+        if (!ImportWindow.Review(this, plan, source, _prototypes, Canvas.Icons, Canvas.Sprites))
         {
             Message("Import cancelled: nothing was written");
             return;

@@ -175,7 +175,7 @@ There is no "take the game's": it would overwrite. Keep both, then deleting the 
 
 - **Keep both for all** and **Keep mine for all** set every row at once.
 - **A book's own fields:** Keep both isn't offered, because it would copy the whole book. The row says the library's book is kept.
-- **A picture of each side:** selecting a row draws its two versions side by side (the user's, the game's) at the size the library's preview uses.
+- **A picture of each side:** selecting a row draws its two versions side by side (the user's, the game's). As built: the library has no preview, so the pictures sit below the list, each half the window's width and 320 px tall. Both are framed on the two versions together, at one scale, so a moved building shows as moved; scrolling or dragging one moves both. The first collision is selected when the review opens. A book's own row has no picture.
 
 ### 4.3 Confirm
 
