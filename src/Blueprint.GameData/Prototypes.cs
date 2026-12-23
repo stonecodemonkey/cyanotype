@@ -327,6 +327,9 @@ public sealed class Prototypes
     /// <summary>Every technology that isn't hidden, in the game's order: a lab's research conditions pick one.</summary>
     public IReadOnlyList<TechnologyInfo> Technologies { get; private set; } = [];
 
+    /// <summary>The game's shortcut bar buttons, in the bar's order (<see cref="Shortcut"/>).</summary>
+    public IReadOnlyList<Shortcut> Shortcuts { get; private set; } = [];
+
     /// <summary>A technology by name; null when the game data has none.</summary>
     public TechnologyInfo? Technology(string name) => Technologies.FirstOrDefault(t => t.Name == name);
 
@@ -607,6 +610,7 @@ public sealed class Prototypes
         result.Settings = MachineSettings.Read(raw, ReadIcon);
         result.Signals = SignalCatalog.Read(raw, ReadIcon);
         result.Technologies = ReadTechnologies(raw);
+        result.Shortcuts = Shortcut.Read(raw);
         ReadInstruments(raw, result._instruments);
         result.Palette = ReadPalette(raw, entities, collisionLayers);
         return result;

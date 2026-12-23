@@ -83,15 +83,8 @@ public partial class MainWindow
     {
         var undo = _history?.NextUndo;
         var redo = _history?.NextRedo;
-        UndoButton.IsEnabled = undo is not null;
-        RedoButton.IsEnabled = redo is not null;
-        UndoButton.ToolTip = undo is null ? "Nothing to undo (Ctrl+Z)" : $"Undo: {undo.Description} (Ctrl+Z)";
-        RedoButton.ToolTip = redo is null ? "Nothing to redo (Ctrl+Y)" : $"Redo: {redo.Description} (Ctrl+Y)";
+        UpdateBar();
     }
-
-    private void Undo_Click(object sender, RoutedEventArgs e) => Undo();
-
-    private void Redo_Click(object sender, RoutedEventArgs e) => Redo();
 
     /// <summary>Starts editing what is now on the canvas, saving the last one's changes first.</summary>
     private void StartEditing(Format.Blueprint blueprint)

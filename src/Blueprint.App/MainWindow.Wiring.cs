@@ -19,12 +19,6 @@ public partial class MainWindow
 
     private bool WireInHand => _tool is Tool.RedWire or Tool.GreenWire or Tool.CopperWire;
 
-    private void RedWireButton_Click(object sender, RoutedEventArgs e) => ToggleWire(Tool.RedWire);
-
-    private void GreenWireButton_Click(object sender, RoutedEventArgs e) => ToggleWire(Tool.GreenWire);
-
-    private void CopperWireButton_Click(object sender, RoutedEventArgs e) => ToggleWire(Tool.CopperWire);
-
     private void ToggleWire(Tool wire)
     {
         if (_tool == wire)

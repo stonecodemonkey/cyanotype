@@ -4,6 +4,7 @@
 /// Command line:
 ///   Blueprint.App [blueprint.txt] [--install DIR] [--dump FILE]
 ///                 [--generate [N]] [--bench] [--bench-out FILE] [--exit] [--maximized] [--screenshot FILE.png] [--zoom PX_PER_TILE] [--center X,Y]
+/// --dev shows the development commands (Generate 20k, Benchmark) on the menu bar.
 /// --generate and --bench are for development: a random N-entity blueprint (default 20,000),
 /// and a timed pan at several zooms. --exit closes the app once the benchmark is done.
 /// --screenshot saves the canvas as a PNG once icons have loaded, then exits; --zoom sets its zoom
@@ -30,6 +31,7 @@ public sealed record StartupOptions
     public string? LibraryFolder { get; init; }
     public System.Windows.Point? Open { get; init; }
     public bool Panels { get; init; }
+    public bool Dev { get; init; }
 
     private static System.Windows.Point? Point(string? text) =>
         text?.Split(',') is [var x, var y] && double.TryParse(x, System.Globalization.CultureInfo.InvariantCulture, out double px)
@@ -53,6 +55,7 @@ public sealed record StartupOptions
                 case "--import": o = o with { Import = Next() }; break;
                 case "--open": o = o with { Open = Point(Next()) }; break;
                 case "--panels": o = o with { Panels = true }; break;
+                case "--dev": o = o with { Dev = true }; break;
                 case "--library": o = o with { LibraryFolder = Next() }; break;
                 case "--center":
                     var xy = Next()?.Split(',');

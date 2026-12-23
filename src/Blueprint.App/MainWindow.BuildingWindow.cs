@@ -404,7 +404,15 @@ public partial class MainWindow
 
     private void MoveCursorItem()
     {
-        if (_cursorItem is null && _copied is null) return;
+        if (_cursorItem is null && _copied is null && ToolItem is null) return;
+        if (CursorItem.Source is null && _cursorItem is null && _copied is null)
+        {
+            // The tool's icon was still loading: take it now if it has come. Never back through ShowToolCursor, which
+            // moves the cursor item: the two called each other until the stack ran out (a crash on the first Cut).
+            if (ToolIcon() is not { } icon) return;
+            CursorItem.Source = icon;
+            CursorItem.Visibility = Visibility.Visible;
+        }
         var at = Mouse.GetPosition(CursorLayer);
         System.Windows.Controls.Canvas.SetLeft(CursorItem, at.X + 6);
         System.Windows.Controls.Canvas.SetTop(CursorItem, at.Y + 6);

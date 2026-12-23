@@ -60,9 +60,8 @@ public partial class MainWindow
         _selectBox = null;
         _wireFrom = null;
         Canvas.SelectionTool = tool is Tool.Copy or Tool.Cut;
-        RedWireButton.IsChecked = tool == Tool.RedWire;
-        GreenWireButton.IsChecked = tool == Tool.GreenWire;
-        CopperWireButton.IsChecked = tool == Tool.CopperWire;
+        UpdateBar();
+        ShowToolCursor();
         UpdateGhost();
     }
 

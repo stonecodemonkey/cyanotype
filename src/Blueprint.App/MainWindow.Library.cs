@@ -611,13 +611,18 @@ public partial class MainWindow
     {
         if (IsAlt(e))
         {
-            // Alt on its own turns alt mode on and off when let go; Alt+Tab and Alt+F4 leave it be.
-            // Handled, so Alt doesn't move the focus to the toolbar.
-            if (!e.IsRepeat) _altAlone = true;
+            // The left Alt on its own turns alt mode on and off when let go, as the game's LALT; Alt+Tab and Alt+F4 leave
+            // it be. Handled (either Alt), so Alt doesn't move the focus to the menu bar.
+            if (!e.IsRepeat) _altAlone = e.SystemKey == Key.LeftAlt;
             e.Handled = true;
             return;
         }
         _altAlone = false;
+        if (BarKey(e))
+        {
+            e.Handled = true;
+            return;
+        }
         if (IsBuildModifier(e)) UpdateGhost(); // Shift and Ctrl+Shift change what a click would build
         if (EditorKey(e))
         {
@@ -642,21 +647,38 @@ public partial class MainWindow
 
     private bool _altAlone; // Alt is down and no other key has been pressed since
 
+    /// <summary>A mouse press while Alt is down: an Alt drag doesn't turn alt mode on or off when Alt is let go.</summary>
+    private void Window_PreviewMouseDown(object sender, MouseButtonEventArgs e) => _altAlone = false;
+
+    /// <summary>
+    /// The bar's Alt keys, the game's (toolbar-design §5): Alt+C, Alt+G and Alt+R take copper, green and red wire,
+    /// anywhere in the window but a text box; a building window stays open.
+    /// </summary>
+    private bool BarKey(KeyEventArgs e)
+    {
+        if (e.Key != Key.System || Keyboard.Modifiers != ModifierKeys.Alt || Keyboard.FocusedElement is TextBox) return false;
+        switch (e.SystemKey)
+        {
+            case Key.C: ToggleWire(Tool.CopperWire); return true;
+            case Key.G: ToggleWire(Tool.GreenWire); return true;
+            case Key.R: ToggleWire(Tool.RedWire); return true;
+            default: return false;
+        }
+    }
+
     private static bool IsAlt(KeyEventArgs e) => e.Key == Key.System && e.SystemKey is Key.LeftAlt or Key.RightAlt;
 
     /// <summary>Turns alt mode on or off, and remembers it, as the game does.</summary>
     private void SetAltMode(bool on)
     {
         Canvas.AltMode = on;
-        AltButton.IsChecked = on;
+        UpdateBar();
         if (_settings.AltMode != on)
         {
             _settings.AltMode = on;
             _settings.Save();
         }
     }
-
-    private void AltButton_Click(object sender, RoutedEventArgs e) => SetAltMode(AltButton.IsChecked == true);
 
     private static bool IsBuildModifier(KeyEventArgs e) =>
         (e.Key == Key.System ? e.SystemKey : e.Key) is Key.LeftShift or Key.RightShift or Key.LeftCtrl or Key.RightCtrl;

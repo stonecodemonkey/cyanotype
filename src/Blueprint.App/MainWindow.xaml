@@ -6,7 +6,7 @@
         Title="Blueprint Designer" Width="1400" Height="900"
         WindowStartupLocation="CenterScreen"
         Style="{StaticResource {x:Type Window}}"
-        PreviewKeyDown="Window_PreviewKeyDown" PreviewKeyUp="Window_PreviewKeyUp">
+        PreviewKeyDown="Window_PreviewKeyDown" PreviewKeyUp="Window_PreviewKeyUp" PreviewMouseDown="Window_PreviewMouseDown">
     <Window.CommandBindings>
         <CommandBinding Command="ApplicationCommands.Paste" Executed="Paste_Executed" />
         <CommandBinding Command="ApplicationCommands.Copy" Executed="Copy_Executed" CanExecute="HasBlueprint" />
@@ -15,35 +15,15 @@
         <KeyBinding Key="Home" Command="{x:Static local:MainWindow.FitCommand}" />
     </Window.InputBindings>
     <DockPanel>
-        <ToolBar DockPanel.Dock="Top" ToolBarTray.IsLocked="True">
-            <Button Command="ApplicationCommands.Paste" ToolTip="Save the clipboard's blueprint string into the selected folder (Ctrl+V)">Paste</Button>
-            <Button Command="ApplicationCommands.Copy" ToolTip="Copy the selected blueprint or book as a string for the game (Ctrl+C)">Copy</Button>
-            <Separator />
-            <Button x:Name="UndoButton" Click="Undo_Click" IsEnabled="False" ToolTipService.ShowOnDisabled="True" ToolTip="Nothing to undo (Ctrl+Z)">Undo</Button>
-            <Button x:Name="RedoButton" Click="Redo_Click" IsEnabled="False" ToolTipService.ShowOnDisabled="True" ToolTip="Nothing to redo (Ctrl+Y)">Redo</Button>
-            <Separator />
-            <Button Click="Fit_Click" ToolTip="Fit the blueprint in the window (Home)">Fit</Button>
-            <ToggleButton x:Name="PaletteButton" Click="PaletteButton_Click" ToolTip="Show or hide the palette (E, as the game's inventory)">Palette</ToggleButton>
-            <ToggleButton x:Name="AltButton" Click="AltButton_Click" ToolTip="Alt mode: show what each building is set to, its recipe, modules and filters (Alt, as in the game)">Alt mode</ToggleButton>
-            <ToggleButton x:Name="CopperWireButton" Click="CopperWireButton_Click" Foreground="#D08A50"
-                          ToolTip="Copper wire: click a pole or power switch, then another to join them; a click on two already joined takes the wire away; Shift+click a pole takes all its copper wires away (Esc or Q puts it away)">Copper wire</ToggleButton>
-            <ToggleButton x:Name="RedWireButton" Click="RedWireButton_Click" Foreground="#E05050"
-                          ToolTip="Red wire: click a building, then another to join them; a click on two already joined takes the wire away (Esc or Q puts it away)">Red wire</ToggleButton>
-            <ToggleButton x:Name="GreenWireButton" Click="GreenWireButton_Click" Foreground="#50C050"
-                          ToolTip="Green wire: click a building, then another to join them; a click on two already joined takes the wire away (Esc or Q puts it away)">Green wire</ToggleButton>
-            <Separator />
-            <TextBlock Text="Surface" VerticalAlignment="Center" Margin="6,0,4,0" />
-            <ComboBox x:Name="SurfaceBox" Width="130" IsEnabled="False" SelectionChanged="SurfaceBox_SelectionChanged"
-                      ToolTip="The surface this blueprint is for: buildings are checked against its rules, as the game checks them" />
-            <Separator />
-            <Button Click="ChooseLibrary_Click" ToolTip="Choose the folder your blueprint library lives in">Library folder…</Button>
-            <Button Click="AboutFactorio_Click" ToolTip="The Factorio, game data and library the designer is using">About your Factorio</Button>
-            <Separator />
-            <Button x:Name="GenerateButton" Click="Generate_Click" IsEnabled="False"
-                    ToolTip="Dev: a 20,000-entity blueprint of random entities">Generate 20k</Button>
-            <Button x:Name="BenchButton" Click="Bench_Click"
-                    ToolTip="Dev: pan at several zooms and time the frames">Benchmark</Button>
-        </ToolBar>
+        <!-- The app's commands (toolbar-design §4). No access keys: Alt and Alt+letter are the game's (alt mode, wires, planners). -->
+        <Menu DockPanel.Dock="Top" Focusable="False">
+            <MenuItem Header="Library folder…" Click="ChooseLibrary_Click" ToolTip="Choose the folder your blueprint library lives in" />
+            <MenuItem Header="About your Factorio" Click="AboutFactorio_Click" ToolTip="The Factorio, game data and library the designer is using" />
+            <MenuItem x:Name="GenerateButton" Header="Generate 20k" Click="Generate_Click" IsEnabled="False" Visibility="Collapsed"
+                      ToolTip="Dev: a 20,000-entity blueprint of random entities" />
+            <MenuItem x:Name="BenchButton" Header="Benchmark" Click="Bench_Click" Visibility="Collapsed"
+                      ToolTip="Dev: pan at several zooms and time the frames" />
+        </Menu>
         <StatusBar DockPanel.Dock="Bottom">
             <StatusBarItem><TextBlock x:Name="EntitiesText" Text="No blueprint" /></StatusBarItem>
             <Separator />
@@ -59,8 +39,12 @@
                 <ColumnDefinition Width="5" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
 
-            <Grid Grid.Column="0">
+            <Grid Grid.Column="0" Grid.RowSpan="2">
                 <!-- The library: books are folders, blueprints files. -->
                 <DockPanel>
                     <TextBlock x:Name="LibraryTitle" DockPanel.Dock="Top" FontWeight="SemiBold" Margin="8,6"
@@ -136,14 +120,32 @@
 
             </Grid>
 
-            <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch" ResizeBehavior="PreviousAndNext" />
+            <GridSplitter Grid.Column="1" Grid.RowSpan="2" Width="5" HorizontalAlignment="Stretch" ResizeBehavior="PreviousAndNext" />
 
-            <render:BlueprintCanvas x:Name="Canvas" Grid.Column="2" />
+            <!-- The blueprint's header (toolbar-design §4): its name and the surface it is for. -->
+            <Border x:Name="BlueprintHeader" Grid.Row="0" Grid.Column="2" Visibility="Collapsed" Padding="8,3"
+                    Background="{DynamicResource NormalBrush}" BorderBrush="{DynamicResource NormalBorderBrush}" BorderThickness="0,0,0,1">
+                <DockPanel>
+                    <ComboBox x:Name="SurfaceBox" DockPanel.Dock="Right" Width="150" IsEnabled="False" SelectionChanged="SurfaceBox_SelectionChanged"
+                              ToolTip="The surface this blueprint is for: buildings are checked against its rules, as the game checks them" />
+                    <TextBlock DockPanel.Dock="Right" Text="Surface" VerticalAlignment="Center" Margin="12,0,6,0" />
+                    <TextBlock x:Name="BlueprintNameText" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                </DockPanel>
+            </Border>
+
+            <render:BlueprintCanvas x:Name="Canvas" Grid.Row="1" Grid.Column="2" />
+
+            <!-- Fit, at the canvas's top right (the bar has the bottom right). -->
+            <Button Grid.Row="1" Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8" Padding="8,2"
+                    Focusable="False" Click="Fit_Click" ToolTip="Fit the blueprint in the window (Home)">Fit</Button>
+
+            <!-- The game's shortcut bar (toolbar-design §2), built in code; under the windows that float over the canvas. -->
+            <Border x:Name="ShortcutBarHost" Grid.Row="1" Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Bottom" />
 
             <!-- A building's window, over the canvas, as the game opens one on a click with an empty hand (m4-design §2).
                  It opens centred and drags by its title bar; its circuit and logistic panels stack beside its right edge.
                  The spacer on the left matches the panels' width, so opening them doesn't move the window. -->
-            <Grid x:Name="BuildingWindow" Grid.Column="2" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Grid x:Name="BuildingWindow" Grid.Row="1" Grid.Column="2" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center">
                 <Grid.RenderTransform>
                     <TranslateTransform x:Name="BuildingOffset" />
                 </Grid.RenderTransform>
@@ -198,7 +200,7 @@
             </Grid>
 
             <!-- A picker ("Select a signal", "Select a recipe", ...), over the building's window (m4-design §4.2, §4.3). -->
-            <Border x:Name="PickerPanel" Grid.Column="2" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"
+            <Border x:Name="PickerPanel" Grid.Row="1" Grid.Column="2" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"
                     Style="{StaticResource GameWindow}">
                 <Border.RenderTransform>
                     <TranslateTransform x:Name="PickerOffset" />
@@ -218,13 +220,13 @@
             </Border>
 
             <!-- What is in the cursor (a module from Ghost cursor selection), drawn over the windows by the mouse (§4.9). -->
-            <Canvas x:Name="CursorLayer" Grid.Column="2" IsHitTestVisible="False">
+            <Canvas x:Name="CursorLayer" Grid.Row="1" Grid.Column="2" IsHitTestVisible="False">
                 <Image x:Name="CursorItem" Width="32" Height="32" Visibility="Collapsed" RenderOptions.BitmapScalingMode="HighQuality" />
             </Canvas>
 
             <!-- The palette: the game's Set ghost cursor window, floating over the canvas (m4-design §3). It opens centred,
                  drags by its title bar, and closes once a building is taken (a double-click, or a slot selected and the check). -->
-            <Border x:Name="PalettePanel" Grid.Column="2" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"
+            <Border x:Name="PalettePanel" Grid.Row="1" Grid.Column="2" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"
                     Background="{DynamicResource NormalBrush}" BorderBrush="{DynamicResource NormalBorderBrush}" BorderThickness="1">
                 <Border.RenderTransform>
                     <TranslateTransform x:Name="PaletteOffset" />

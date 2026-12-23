@@ -40,7 +40,7 @@ public partial class MainWindow
         if (open && !_paletteOpen) ResetPalette();
         _paletteOpen = open;
         UpdatePaletteVisibility();
-        PaletteButton.IsChecked = open;
+        UpdateBar();
         if (_settings.ShowPalette != open)
         {
             _settings.ShowPalette = open;
@@ -64,8 +64,6 @@ public partial class MainWindow
         CloseSearch();
         ShowPalette();
     }
-
-    private void PaletteButton_Click(object sender, RoutedEventArgs e) => SetPaletteOpen(PaletteButton.IsChecked == true);
 
     private void PaletteClose_Click(object sender, RoutedEventArgs e) => SetPaletteOpen(false);
 

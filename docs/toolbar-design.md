@@ -2,7 +2,7 @@
 
 The designer's toolbar is rebuilt to look and work like the game's shortcut bar. Today's toolbar was made for the early milestones: a row of text buttons along the top, some for the blueprint being edited and some for the library and the app. This page specifies its replacement. Build it only once it is reviewed and approved.
 
-**Status:** draft 4 (2026-12-23), after two review rounds by agents (the dump, the API docs, `style.lua`, the user's `config.ini`, the app's code) and the user's answers to §7. **Approved by the user, 2026-12-23.** Built next (§6 step 1, the bar), before M4's 6d.
+**Status:** draft 4 (2026-12-23), after two review rounds by agents (the dump, the API docs, `style.lua`, the user's `config.ini`, the app's code) and the user's answers to §7. **Approved by the user, 2026-12-23.** §6 step 1, the bar, built 2026-12-23 (`ShortcutButton`, `GuiSprites`, `MainWindow.ShortcutBar.cs`, `Shortcut`, `GameLocale`; the menu bar, the blueprint's header, Fit at the top right; `--dev` shows Generate 20k and Benchmark), tested by the user (a crash on the first Cut, the cursor icon and its loader calling each other, fixed). The planners' buttons are shown faint until their steps.
 
 Sources:
 - the user's screenshot of the game's shortcut bar, `toolbar.png`;
@@ -76,7 +76,7 @@ The buttons are drawn the game's way, which is not the order of this table:
 
 ### 2.1 How the bar is built (review round 2)
 
-- **Drawn from the game's own files:** the buttons' backgrounds are the nine-slice pictures of §1, cut from the user's `gui-new.png` at run time (nothing shipped); hovered, clicked and faint as the game's style. Lit: the game's orange, sampled from `toolbar.png` (the engine draws it; no file holds it), to be compared side by side.
+- **Drawn from the game's own files:** the buttons' backgrounds are the nine-slice pictures of §1, cut from the user's `gui-new.png` at run time (nothing shipped); hovered, clicked and faint as the game's style. Lit: the style's `selected_graphical_set` ({363, 744}, the clicked picture), which is the game's orange (found while building: the orange is in `gui-new.png` after all); hovered while lit, the hovered picture, as `selected_hovered_graphical_set`. Faint: inverted and drawn at 45 %, matching the game's faint redo in `toolbar.png`.
 - **Sizes:** a slot is 40 DIP with a 36 DIP picture, drawn at the screen's DPI through `IconCache`, which already cuts the mipmaps: the x56 files are 84 × 56 (the 56 px picture and a 28 px one beside it). The frame's padding as §1.
 - **Order:** by `order`, and by prototype name where two tie (`give-copper-wire` before `give-green-wire`, both `d[wires]-a[...]`).
 - **Tooltips:** the `[shortcut]` locale name ("Upgrade planner", not the `[controls]` "Make new upgrade planner") and the key in `inline-keybind-format`; undo and redo keep their name when faint, as the game's ("Undo (Ctrl+Z)"), in place of today's "Nothing to undo".

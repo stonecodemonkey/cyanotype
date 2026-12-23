@@ -33,6 +33,8 @@ public partial class MainWindow : Window
         DarkTitleBar.Use(this);
         _options = StartupOptions.Parse(Environment.GetCommandLineArgs().Skip(1).ToArray());
         if (_options.Maximized) WindowState = WindowState.Maximized;
+        if (_options.Dev || _options.Bench || _options.Generate is not null)
+            GenerateButton.Visibility = BenchButton.Visibility = Visibility.Visible;
         CommandBindings.Add(new CommandBinding(FitCommand, (_, _) => Canvas.FitToView()));
         HookEditor();
         Canvas.ViewChanged += (_, _) => UpdateZoomText();
@@ -71,6 +73,7 @@ public partial class MainWindow : Window
             Message($"Factorio {GameCheck.Version(checkedAtStart.Install.InstallPath)}: {_prototypes.Placeable.Count:N0} buildings");
             GenerateButton.IsEnabled = true;
             BuildPalette();
+            BuildShortcutBar();
             FillSurfaceBox();
             ResolveIcons();
         }
@@ -85,6 +88,7 @@ public partial class MainWindow : Window
                         + (_install is null ? "; no install, so no icons" : ""));
                 GenerateButton.IsEnabled = true;
                 BuildPalette();
+                BuildShortcutBar();
                 FillSurfaceBox();
                 ResolveIcons();
             }
@@ -148,14 +152,18 @@ public partial class MainWindow : Window
             Canvas.CenterOn(_options.Center ?? new Point(scene.Bounds.X + scene.Bounds.Width / 2, scene.Bounds.Y + scene.Bounds.Height / 2), zoom);
         await Task.Delay(2500); // icons and sprites load in the background
         FrameworkElement shot = Canvas;
-        if (_options.Open is { } open && _history is not null && Canvas.Scene is { } openScene
-            && openScene.ItemAt(open) is var index and >= 0 && index < _history.Blueprint.Entities.Count)
+        if (_options.Open is { } open)
         {
-            OpenSettings(_history.Blueprint.Entities[index]);
-            if (_options.Panels)
+            // The whole window; with the window of the building there, if there is one (an empty spot shows the window as it is).
+            if (_history is not null && Canvas.Scene is { } openScene
+                && openScene.ItemAt(open) is var index and >= 0 && index < _history.Blueprint.Entities.Count)
             {
-                _circuitOpen = _logisticOpen = true;
-                ShowSettings();
+                OpenSettings(_history.Blueprint.Entities[index]);
+                if (_options.Panels)
+                {
+                    _circuitOpen = _logisticOpen = true;
+                    ShowSettings();
+                }
             }
             await Task.Delay(1500);
             ResolvePaletteIcons();
@@ -261,6 +269,9 @@ public partial class MainWindow : Window
     private void ShowBlueprint(Format.Blueprint blueprint)
     {
         _blueprint = blueprint;
+        BlueprintHeader.Visibility = Visibility.Visible;
+        BlueprintNameText.Text = blueprint.Label is { Length: > 0 } label ? label
+            : _shownPath is { } path ? Path.GetFileNameWithoutExtension(path) : "Blueprint";
         UseSurface(blueprint, _shownPath);
         var scene = Scene.Build(blueprint, _prototypes, platform: _surface?.Platform);
         Canvas.Scene = scene;
