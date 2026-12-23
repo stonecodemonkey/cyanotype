@@ -486,6 +486,8 @@ public partial class MainWindow
         }
         var add = new AddEntities(blueprint, new Fragment([entity.Json], []));
         var edits = new List<IEdit>();
+        // Replacing one of its own type keeps its route plan (a hub's schedules), under the new number.
+        if (old is not null && sameType) edits.Add(new RenumberSchedules(old.EntityNumber, new BlueprintEntity(add.Added[0]).EntityNumber));
         if (old is not null) edits.Add(new RemoveEntities([old]));
         var cleared = check.Clears?.Where(i => i < blueprint.Entities.Count).Select(i => blueprint.Entities[i]).ToList();
         if (cleared is { Count: > 0 }) edits.Add(new RemoveEntities(cleared));

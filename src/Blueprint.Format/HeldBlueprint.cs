@@ -12,12 +12,15 @@ public sealed class HeldBlueprint
 {
     private readonly List<BlueprintEntity> _entities;
     private readonly List<BlueprintWire> _wires;
+    private readonly List<JsonObject> _schedules;
     private List<BlueprintTile> _tiles;
 
-    public HeldBlueprint(IEnumerable<JsonObject> entities, IEnumerable<BlueprintWire> wires, IEnumerable<BlueprintTile> tiles, long version)
+    public HeldBlueprint(IEnumerable<JsonObject> entities, IEnumerable<BlueprintWire> wires, IEnumerable<BlueprintTile> tiles, long version,
+        IEnumerable<JsonObject>? schedules = null)
     {
         _entities = entities.Select(e => new BlueprintEntity((JsonObject)e.DeepClone())).ToList();
         _wires = wires.ToList();
+        _schedules = schedules?.Select(s => (JsonObject)s.DeepClone()).ToList() ?? [];
         _tiles = tiles.ToList();
         Version = version;
     }
@@ -25,6 +28,9 @@ public sealed class HeldBlueprint
     public IReadOnlyList<BlueprintEntity> Entities => _entities;
     public IReadOnlyList<BlueprintWire> Wires => _wires;
     public IReadOnlyList<BlueprintTile> Tiles => _tiles;
+
+    /// <summary>The route plans of the buildings in hand (a copied hub's), tied to them by their numbers.</summary>
+    public IReadOnlyList<JsonObject> Schedules => _schedules;
 
     /// <summary>The map version written with it (the blueprint it came from).</summary>
     public long Version { get; }
@@ -41,7 +47,7 @@ public sealed class HeldBlueprint
         var taken = from.Entities.Where(e => chosen.Contains(e.Json)).ToList();
         var numbers = taken.Select(e => e.EntityNumber).ToHashSet();
         var wires = from.Wires.Where(w => numbers.Contains(w.Entity1) && numbers.Contains(w.Entity2));
-        return new HeldBlueprint(taken.Select(e => e.Json), wires, tiles, VersionOf(from));
+        return new HeldBlueprint(taken.Select(e => e.Json), wires, tiles, VersionOf(from), Format.Schedules.Of(from.Json, numbers));
     }
 
     /// <summary>A whole blueprint in hand (a pasted string).</summary>
@@ -51,7 +57,7 @@ public sealed class HeldBlueprint
         blueprint.Json["version"] is JsonValue v && v.TryGetValue(out long version) ? version : Blueprint.DefaultVersion;
 
     /// <summary>The buildings and wires to add, as they stand now.</summary>
-    public Fragment Fragment => new(_entities.Select(e => e.Json).ToList(), _wires);
+    public Fragment Fragment => new(_entities.Select(e => e.Json).ToList(), _wires, _schedules);
 
     /// <summary>Moves everything by whole tiles.</summary>
     public void Move(int dx, int dy)
@@ -122,6 +128,10 @@ public sealed class HeldBlueprint
         }
         var blueprint = new JsonObject();
         if (entities.Count > 0) blueprint["entities"] = entities;
+        var schedules = new JsonArray();
+        foreach (var s in _schedules)
+            if (Format.Schedules.Renumbered(s, numbers) is { } plan) schedules.Add(plan);
+        if (schedules.Count > 0) blueprint["schedules"] = schedules;
         var wires = new JsonArray();
         foreach (var w in _wires)
             if (numbers.TryGetValue(w.Entity1, out int a) && numbers.TryGetValue(w.Entity2, out int b))

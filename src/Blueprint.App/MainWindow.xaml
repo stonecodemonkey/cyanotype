@@ -152,6 +152,11 @@
                                        MouseLeftButtonDown="BuildingTitle_MouseDown" MouseMove="BuildingTitle_MouseMove" MouseLeftButtonUp="BuildingTitle_MouseUp">
                                 <Button DockPanel.Dock="Right" Style="{StaticResource PaletteTitleButton}" Content="&#xE711;" Click="BuildingClose_Click"
                                         ToolTip="Close (E or Esc)" Cursor="Arrow" />
+                                <!-- The hub's two: the platform's electric network and the pin to the side list, both the game's state: greyed (m4-design-space §2). -->
+                                <Button x:Name="HubPinButton" DockPanel.Dock="Right" Style="{StaticResource PaletteTitleButton}" Content="&#xE718;" Margin="0,0,4,0"
+                                        IsEnabled="False" Visibility="Collapsed" ToolTip="Pin the platform (the game's, not in a blueprint)" ToolTipService.ShowOnDisabled="True" />
+                                <Button x:Name="HubPowerButton" DockPanel.Dock="Right" Style="{StaticResource PaletteTitleButton}" Content="&#xE945;" Margin="0,0,4,0"
+                                        IsEnabled="False" Visibility="Collapsed" ToolTip="Electric network (the game's, not in a blueprint)" ToolTipService.ShowOnDisabled="True" />
                                 <ToggleButton x:Name="LogisticButton" DockPanel.Dock="Right" Style="{StaticResource GameTitleToggle}" Margin="0,0,4,0"
                                               Click="LogisticButton_Click" ToolTip="Logistic connection" Cursor="Arrow">
                                     <Path Style="{StaticResource LogisticGlyph}" />

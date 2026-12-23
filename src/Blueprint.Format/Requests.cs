@@ -5,17 +5,27 @@ namespace Blueprint.Format;
 
 /// <summary>
 /// One request in a section (<c>BlueprintLogisticFilter</c>): an item, its quality and comparator (both null for
-/// any quality), a minimum and an optional maximum, and the planet it is imported from.
+/// any quality), a minimum and an optional maximum, and the planet it is imported from; on the hub also the custom
+/// minimum payload (<c>minimum_delivery_count</c>, null when absent) and where it comes from (<c>request_from</c>:
+/// null for the planet, the default, else "platforms" or "all").
 /// </summary>
-public sealed record RequestFilter(int Index, string Name, string? Quality, string? Comparator, int Count, int? MaxCount, string? ImportFrom)
+public sealed record RequestFilter(int Index, string Name, string? Quality, string? Comparator, int Count, int? MaxCount, string? ImportFrom,
+    int? MinimumDelivery = null, string? RequestFrom = null)
 {
     public static RequestFilter? Read(JsonNode? node)
     {
         if (node is not JsonObject o || o["name"] is not JsonValue n || !n.TryGetValue(out string? name)) return null;
         return new RequestFilter(Requests.Int(o["index"]) ?? 1, name, Requests.Str(o["quality"]), Requests.Str(o["comparator"]),
-            Requests.Int(o["count"]) ?? 0, Requests.Int(o["max_count"]), Requests.Str(o["import_from"]));
+            Requests.Int(o["count"]) ?? 0, Requests.Int(o["max_count"]), Requests.Str(o["import_from"]),
+            Requests.Int(o["minimum_delivery_count"]), Requests.Str(o["request_from"]));
     }
 }
+
+/// <summary>
+/// The hub's fields of a request, written by "Set orbital request" (m4-design-space §3): the custom minimum payload
+/// (null: not written), the planet it is imported from, and <c>request_from</c> (null or "planet": not written).
+/// </summary>
+public sealed record OrbitalFields(int? MinimumDelivery, string? ImportFrom, string? RequestFrom);
 
 /// <summary>A section as the window shows it: its place in the list, group, multiplier, whether active, and its requests by slot.</summary>
 public sealed record RequestSection(int Position, string? Group, double Multiplier, bool Active, IReadOnlyDictionary<int, RequestFilter> Filters);
@@ -74,21 +84,24 @@ public static class Requests
     /// the slot is edited in place, keeping its other keys; its <c>import_from</c> is kept while the item is the
     /// same (absent stays absent), else <paramref name="importFrom"/> (the new item's default; null for a constant
     /// combinator's signal, which has none). With no section yet (an older blueprint),
-    /// the first is made.
+    /// the first is made. <paramref name="orbital"/>, from the hub's editor, sets its import planet, minimum payload
+    /// and <c>request_from</c> as given.
     /// </summary>
     public static void SetFilter(JsonObject entity, int position, int slot, string name, string? quality, string? comparator,
-        int count, int? maxCount, string? importFrom)
+        int count, int? maxCount, string? importFrom, OrbitalFields? orbital = null)
     {
+        string? requestFrom = orbital?.RequestFrom is null or "planet" ? null : orbital.RequestFrom;
         var section = Section(entity, position, create: true)!;
         var filters = section["filters"] as JsonArray;
         var old = filters?.OfType<JsonObject>().FirstOrDefault(f => Int(f["index"]) == slot);
         if (old is not null && RequestFilter.Read(old) is { } was && was.Name == name && was.Quality == quality
-            && was.Comparator == comparator && was.Count == count && was.MaxCount == maxCount)
+            && was.Comparator == comparator && was.Count == count && was.MaxCount == maxCount
+            && (orbital is null || was.MinimumDelivery == orbital.MinimumDelivery && was.ImportFrom == orbital.ImportFrom && was.RequestFrom == requestFrom))
             return;
         bool sameItem = old is not null && Str(old["name"]) == name;
         var filter = old ?? new JsonObject();
         var kept = filter.Select(p => (p.Key, Node: p.Value?.DeepClone())).ToDictionary(p => p.Key, p => p.Node);
-        string? import = sameItem ? Str(filter["import_from"]) : importFrom;
+        string? import = orbital is not null ? orbital.ImportFrom : sameItem ? Str(filter["import_from"]) : importFrom;
         var values = new Dictionary<string, JsonNode?>(kept)
         {
             ["index"] = slot, ["name"] = name, ["count"] = count,
@@ -101,6 +114,13 @@ public static class Requests
         if (quality is not null) values["quality"] = quality;
         if (comparator is not null) values["comparator"] = comparator;
         if (maxCount is { } max) values["max_count"] = max;
+        if (orbital is not null)
+        {
+            values.Remove("minimum_delivery_count");
+            values.Remove("request_from");
+            if (orbital.MinimumDelivery is { } least) values["minimum_delivery_count"] = least;
+            if (requestFrom is not null) values["request_from"] = requestFrom;
+        }
         // The game's key order (the user's book): index, type, name, quality, comparator, count, max_count, the
         // pad's and hub's fields, import_from; keys the designer doesn't know follow, as they came.
         filter.Clear();

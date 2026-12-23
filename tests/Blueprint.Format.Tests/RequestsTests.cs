@@ -142,4 +142,34 @@ public sealed class RequestsTests
         Requests.SetFlag(e, "request_from_buffers", false);
         Assert.AreEqual(NewRequester, e.ToJsonString());
     }
+
+    private const string StarterHub = """{"entity_number":1,"name":"space-platform-hub","position":{"x":0,"y":0},"request_filters":{"sections":[{"index":1},{"index":2,"active":false}],"request_from_buffers":true},"request_missing_construction_materials":true,"providing_to_other_platforms":false}""";
+
+    [TestMethod]
+    public void AnOrbitalRequestWritesItsPayloadPlanetAndSourceAsTheGameDoes()
+    {
+        var e = Json(StarterHub);
+        // The planet, the default source, isn't written; a payload is written while ticked (m4-design-space §6 B2).
+        Requests.SetFilter(e, 0, 1, "iron-plate", "normal", "=", 400, 800, "nauvis", new OrbitalFields(100, "vulcanus", "planet"));
+        Assert.AreEqual("""{"index":1,"name":"iron-plate","quality":"normal","comparator":"=","count":400,"max_count":800,"minimum_delivery_count":100,"import_from":"vulcanus"}""",
+            Requests.FiltersOf(e, 0)![0]!.ToJsonString());
+        Requests.SetFilter(e, 0, 1, "iron-plate", "normal", "=", 400, 800, "nauvis", new OrbitalFields(null, "vulcanus", "platforms"));
+        Assert.AreEqual("""{"index":1,"name":"iron-plate","quality":"normal","comparator":"=","count":400,"max_count":800,"import_from":"vulcanus","request_from":"platforms"}""",
+            Requests.FiltersOf(e, 0)![0]!.ToJsonString());
+        var read = RequestFilter.Read(Requests.FiltersOf(e, 0)![0]);
+        Assert.AreEqual("platforms", read!.RequestFrom);
+        Assert.IsNull(read.MinimumDelivery);
+    }
+
+    [TestMethod]
+    public void TheSameOrbitalRequestAgainWritesNothing()
+    {
+        var e = Json(StarterHub);
+        Requests.SetFilter(e, 1, 3, "rocket-fuel", "rare", "=", 50, null, "nauvis", new OrbitalFields(10, "nauvis", "all"));
+        string before = e.ToJsonString();
+        Requests.SetFilter(e, 1, 3, "rocket-fuel", "rare", "=", 50, null, "nauvis", new OrbitalFields(10, "nauvis", "all"));
+        Assert.AreEqual(before, e.ToJsonString());
+        // The second section stays inactive, as the starter pack wrote it.
+        Assert.IsFalse(Requests.Read(e)[1].Active);
+    }
 }

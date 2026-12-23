@@ -39,6 +39,20 @@ public sealed class LogisticTests
 
     /// <summary>The user's exports (2026-12-23): each request's planet is its item's default import location, else nauvis.</summary>
     [TestMethod]
+    public void ThePadAndHubHaveRequestsAndTheBaysAddToTheirInventory()
+    {
+        var data = Load();
+        var pad = data.Find("cargo-landing-pad")!;
+        Assert.AreEqual("landing-pad", pad.Logistic!.Mode);
+        Assert.AreEqual(20, pad.Logistic.TrashSlots);
+        Assert.AreEqual(80, pad.InventorySize);
+        var hub = data.Find("space-platform-hub")!;
+        Assert.AreEqual("hub", hub.Logistic!.Mode);
+        Assert.IsTrue(hub.Logistic.Requests && pad.Logistic.Requests);
+        Assert.AreEqual(20, data.Find("cargo-bay")!.InventoryBonus);
+    }
+
+    [TestMethod]
     [DataRow("artificial-yumako-soil", "gleba")]
     [DataRow("ice-platform", "aquilo")]
     [DataRow("tesla-ammo", "fulgora")]

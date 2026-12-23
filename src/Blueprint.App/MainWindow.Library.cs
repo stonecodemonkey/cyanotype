@@ -351,7 +351,19 @@ public partial class MainWindow
         if (NameDialog.Ask(this, "New space platform", "Name of the platform:", "New platform") is not { } name) return;
         var file = Format.Blueprint.CreateFile(name);
         var blueprint = file.Blueprints[0].Blueprint;
-        var hub = new JsonObject { ["entity_number"] = 1, ["name"] = starter.Hub, ["position"] = new JsonObject { ["x"] = 0, ["y"] = 0 } };
+        // As the game's starter pack writes its hub (m4-design-space §6 B3): two sections, the second inactive;
+        // requests from buffers; missing construction materials requested; not providing to other platforms.
+        var hub = new JsonObject
+        {
+            ["entity_number"] = 1, ["name"] = starter.Hub, ["position"] = new JsonObject { ["x"] = 0, ["y"] = 0 },
+            ["request_filters"] = new JsonObject
+            {
+                ["sections"] = new JsonArray(new JsonObject { ["index"] = 1 }, new JsonObject { ["index"] = 2, ["active"] = false }),
+                ["request_from_buffers"] = true,
+            },
+            ["request_missing_construction_materials"] = true,
+            ["providing_to_other_platforms"] = false,
+        };
         new AddEntities(blueprint, new Fragment([hub], [])).Do(blueprint);
         new SetTiles(starter.Tiles.Select(t => new BlueprintTile(t.Tile, t.X, t.Y))).Do(blueprint);
         await SaveIntoLibraryAsync(file.Root, folder);

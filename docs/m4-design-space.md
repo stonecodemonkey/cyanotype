@@ -21,6 +21,7 @@ Four columns, left to right, as `landing-pad.png`:
    - the inventory with its limit (m4-design §4.8). It is large, so the column scrolls.
 3. **Requests column:**
    - **Trash unrequested** (`trash_not_requested`);
+   - **Controlled by circuit network**: a row of ten slots, still and empty (the game fills it from the signals), shown only while Set requests is ticked (`pad-controlled-by-circuit.png`, the user, 2026-12-23);
    - the sections (§3 here);
    - "Add section";
    - **Trash slots**, two rows, still.
@@ -28,6 +29,7 @@ Four columns, left to right, as `landing-pad.png`:
    - Input: Set requests.
    - Output: Read contents (ticked); Read empty slots, with its Output signal slot (E).
    - The pad has no Enable if and no logistic panel.
+   - **A warning the game doesn't give** (the user, 2026-12-23): with Set requests and Read contents both ticked, the pad requests everything it already holds, a feedback loop. While both are ticked the panel shows, under Set requests, in the warning colour: "Read contents is on too: the pad will request what it holds." Nothing is changed for the user; it only warns (the designer may go further than the game to make blueprinting easier).
 
 ## 2. Space platform hub
 
@@ -54,7 +56,7 @@ Four columns, left to right, as `space-platform-hub.png`:
 
 The hub is not in the palette; the designer makes one only through New space platform. That writes the hub as the game's starter pack does (§6 B3; today `MainWindow.Library.cs` writes only its number, name and position, and is changed to match). A hub with the game's two sections, the second inactive, draws both, the second with its active box unticked.
 
-**Title bar:** the hub has two more buttons than other buildings, between circuit and close. What they do is §6 C1.
+**Title bar:** the hub has two more buttons than other buildings, between circuit and close: the lightning bolt (the platform's electric network) and the thumbtack (pins the platform to the side list). Both show the game's state, so the designer draws them greyed (§6 C1, the user, 2026-12-23).
 
 ## 3. Request sections on the pad and the hub
 
@@ -91,13 +93,15 @@ In the game a group is shared across the save: editing it changes every section 
 - **One set of names:** request sections and the constant combinator's sections share the names, as the game's logistic groups do.
 - **Different contents under one name:** a blueprint can come in with two sections of the same name holding different filters (copied from different saves). The designer shows each as it is. The first edit to either one makes them the same.
 
-### The request editor ("Set orbital request")
+### The request editors
 
-Clicking a request slot on the hub opens the game's **Set orbital request** window (`orbital-request.png`). The pad opens the same window; which of its rows the pad shows is §6 C2, and until then it shows them all (every filter in the user's book carries `import_from`, so the fields are not hub-only). From top to bottom:
+**The landing pad opens "Set request"**, the requester chest's editor of m4-design §4.7 (`pad-set-request.png`, the user, 2026-12-23: no minimum payload and no import rows; its requests are written as the chests' are, `import_from` the item's default).
+
+**The hub opens "Set orbital request"** (`orbital-request.png`). From top to bottom:
 
 - **Title** "Set orbital request", with search only, as the game's; it closes with Esc or a click outside.
 - **Item tabs and grid**, as in the item picker (m4-design §4.3).
-- **The quality row**, with a **quality comparator dropdown** on its left. It shows a rainbow icon for any quality; its other entries are the comparators `=`, `>`, `<`, `≥`, `≤`, `≠`, applied to the chosen quality. They write `comparator` and `quality`; any quality writes neither. While the count is above 0 only "=" and any quality are offered: the API says a non-zero minimum allows no quality range (`LogisticFilter.min`). C4 confirms the entries.
+- **The quality row**, with a **quality comparator dropdown** on its left. It shows a rainbow icon for any quality; its entries, in the game's order (`quality-comparator.png`), are any quality, `>`, `<`, `=`, `≥`, `≤`, `≠`, applied to the chosen quality. They write `comparator` and `quality`; any quality writes neither. While the count is above 0 only "=" and any quality are offered: the API says a non-zero minimum allows no quality range (`LogisticFilter.min`).
 - **Count row:** a minimum box, one slider with two handles (minimum and maximum, `orbital-request.png`), then a maximum box. They write `count` and `max_count`. An empty maximum means none.
 - **Custom minimum payload:** a checkbox, with a slider and a box under it. They write `minimum_delivery_count`, and only when the box is ticked.
 - **Import from:** a planet slot (`import_from`) and the radios **Planet / Platforms / All** (`request_from`).
@@ -113,17 +117,17 @@ A blueprint stores the plan in its top-level `schedules`. Each entry has:
 - `schedule`, holding `records` (stations with `wait_conditions`) and `interrupts`.
 
 **Display**, as the game's third column:
-- the plan's name (`schedule.group`; with none, the game's empty-name text, which none of the user's schedules has: C3), with its pencil and red delete button (greyed);
+- the header: in the game, the **platform's** name with its rename pencil and the red button that deletes the platform (the user, 2026-12-23). The name is the game's, not in a blueprint, so the designer draws the header empty with the pencil and delete greyed. (`schedule.group` is a different field, which none of the user's plans has; it is kept as it came and not shown);
 - the **Automatic ◯ Paused thrust** switch, drawn at Automatic and greyed: it is the platform's state, not in `BlueprintSchedule` (which holds only `group`, `records`, `interrupts`);
 - then one block per station:
   - the play button, the planet's icon and name, its pencil, **Unload** with its checkbox (`allows_unloading`, ticked when absent, as the screenshot shows for records that do not carry it), and the row's × and drag handle (greyed);
-  - its wait conditions, one per row, each in the game's wording: "All requests satisfied", "60 s passed", "Inactivity 5 s", circuit and item-count conditions with their signals;
+  - its wait conditions, one per row, each in the game's wording (`wait-conditions.png`, every type the hub offers): "All requests satisfied" (`all_requests_satisfied`), "Any request not satisfied" (`any_request_not_satisfied`), "Any request zero" (`any_request_zero`), "Circuit condition" (`circuit`, with its condition), "Damage taken" (`damage_taken`, with its amount), "Inactivity" (`inactivity`, "5 s"), "Item count" (`item_count`, with its condition), "Passenger not present", "Passenger present", "Request not satisfied" and "Request satisfied" (each with its item), and "Time passed" (`time`, drawn "60 s passed" as the screenshot shows). A type not in this list is drawn by its name;
   - rows after the first, joined by AND or OR (`compare_type`);
 - "+ Add station";
 - **Interrupts**: one line per interrupt, with its name;
 - "+ Add interrupt".
 
-Everything is drawn greyed: no control changes the plan in M4. Wording for condition types not seen in the user's book is §6 C3.
+Everything is drawn greyed: no control changes the plan in M4.
 
 **Kept correct while editing.** Today the code handles none of these. They are part of this page's work:
 
@@ -170,12 +174,12 @@ Everything is drawn greyed: no control changes the plan in M4. Wording for condi
    New space platform writes the hub this way.
    - Sections a script added to the hub came out `active: false`. The cause is unknown: it may be how the starter pack sets the hub up, or how scripts add sections. The editor writes `active` as the user sets it, and this is checked again when the hub is built (C2).
 
-**C, asked of the user when this page is built** (one screenshot or a sentence each):
+**C, asked of the user when this page is built** (answered 2026-12-23, screenshots in `C:\My\factorio\game-reference\windows`):
 
-1. The hub's two extra title-bar buttons.
-2. The request editor on a landing pad, and on a requester chest: which rows of "Set orbital request" they have.
-3. Any wait condition or interrupt the user uses that is not in their book, and what a plan with no name shows.
-4. The quality comparator dropdown open, to confirm its entries.
+1. ~~The hub's two extra title-bar buttons~~: the electric network and the pin; both the game's state, drawn greyed (§2).
+2. ~~The request editor on a landing pad~~: Set request, the requester's (§3); the hub keeps Set orbital request.
+3. ~~Every wait condition~~: `wait-conditions.png` (§4). The header over the plan is the platform's name, not the plan's (the user, 2026-12-23): not in a blueprint, so drawn empty and greyed.
+4. ~~The quality comparator's entries~~: any quality, >, <, =, ≥, ≤, ≠ (`quality-comparator.png`).
 
 ## 7. Order
 
@@ -185,3 +189,9 @@ This page is built in m4-design §9 step 3 (logistic sections), after the reques
 2. the request editor;
 3. groups;
 4. the route plan shown still, with the delete, copy, paste and fast-replace rules and their tests.
+
+All four were built 2026-12-23 (`MainWindow.Platform.cs`, `OrbitalRows` in `MainWindow.Logistics.cs`, `Schedules` and `RenumberSchedules` in `Edits.cs`), tested by the user (2026-12-23). Choices made while building it:
+- the inventory counts every cargo bay in the blueprint (`inventory_size_bonus`, 20 each);
+- a new orbital request imports from the item's default planet, as every request in the user's book carries `import_from`;
+- the payload slider covers 0 to 10 stacks;
+- a wait time is shown in seconds ("120 s passed").

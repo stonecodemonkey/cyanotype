@@ -147,6 +147,20 @@ public sealed class Blueprint
         return array;
     }
 
+    /// <summary>
+    /// The route plans (<c>schedules</c>: <c>{ locomotives, schedule }</c>), made when missing where the game puts
+    /// them: after the entities, before the wires.
+    /// </summary>
+    internal JsonArray SchedulesArray()
+    {
+        if (Json["schedules"] is JsonArray existing) return existing;
+        var array = new JsonArray();
+        int index = Json.IndexOf("entities");
+        if (index >= 0) Json.Insert(index + 1, "schedules", array);
+        else Json["schedules"] = array;
+        return array;
+    }
+
     /// <summary>The wires array, made when missing.</summary>
     internal JsonArray WiresArray()
     {

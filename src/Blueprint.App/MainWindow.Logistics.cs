@@ -113,16 +113,22 @@ public partial class MainWindow
 
     // ---- §4.7 The section block ----
 
-    private FrameworkElement SectionsBlock(BlueprintEntity entity, bool robotsOnly)
+    /// <summary>
+    /// The sections in their frame, with "Add section" under them. <paramref name="lead"/> sits at the top of the
+    /// frame (the pad's "Controlled by circuit network", the hub's "Requests for construction"); <paramref name="orbital"/>
+    /// opens the hub's "Set orbital request" in place of Set request.
+    /// </summary>
+    private FrameworkElement SectionsBlock(BlueprintEntity entity, bool robotsOnly, FrameworkElement? lead = null, bool orbital = false)
     {
         var sections = Requests.Read(entity.Json);
         // A building that came with none (an older blueprint) shows one empty section, written once a slot is set.
         if (sections.Count == 0) sections = [new RequestSection(0, null, 1, true, new Dictionary<int, RequestFilter>())];
         var block = new StackPanel();
+        if (lead is not null) block.Children.Add(lead);
         foreach (var section in sections)
         {
             block.Children.Add(SectionHeader(entity, section));
-            block.Children.Add(SectionSlots(entity, section, robotsOnly));
+            block.Children.Add(SectionSlots(entity, section, robotsOnly, orbital));
         }
         var add = new Button { Content = "Add section", Margin = new Thickness(0, 4, 0, 0), Padding = new Thickness(6, 4, 6, 4), HorizontalAlignment = HorizontalAlignment.Stretch };
         add.Click += (_, _) => Change(entity, $"Added a section to {Pretty(entity.Name)}", e =>
@@ -169,7 +175,7 @@ public partial class MainWindow
     /// A section's slots, ten to a row: the rows its last request needs, one more when a request sits in a row's
     /// last slot, at least one. A click opens Set request; a right click clears the slot.
     /// </summary>
-    private FrameworkElement SectionSlots(BlueprintEntity entity, RequestSection section, bool robotsOnly)
+    private FrameworkElement SectionSlots(BlueprintEntity entity, RequestSection section, bool robotsOnly, bool orbital)
     {
         int last = section.Filters.Count == 0 ? 0 : section.Filters.Keys.Max();
         int rows = Math.Max(1, (last + PickerGrid.Columns - 1) / PickerGrid.Columns + (last > 0 && last % PickerGrid.Columns == 0 ? 1 : 0));
@@ -179,7 +185,7 @@ public partial class MainWindow
             int at = slot;
             var filter = section.Filters.GetValueOrDefault(slot);
             panel.Children.Add(Slot(filter is null ? null : RequestContent(filter), true,
-                _ => OpenRequestEditor(entity, section.Position, at, filter, robotsOnly),
+                _ => OpenRequestEditor(entity, section.Position, at, filter, robotsOnly, orbital),
                 () => { if (filter is not null) ChangeSection(entity, section.Position, $"Cleared a request of {Pretty(entity.Name)}", json => Requests.ClearFilter(json, section.Position, at)); },
                 filter is null ? null : RequestTip(filter)));
         }
@@ -240,7 +246,7 @@ public partial class MainWindow
     /// at the pressed quality, the quality comparator and quality row, then minimum, slider and maximum and the
     /// check. A click selects; the check writes the slot and closes (one step of undo; nothing when unchanged).
     /// </summary>
-    private void OpenRequestEditor(BlueprintEntity entity, int position, int slot, RequestFilter? current, bool robotsOnly)
+    private void OpenRequestEditor(BlueprintEntity entity, int position, int slot, RequestFilter? current, bool robotsOnly, bool orbital = false)
     {
         if (_prototypes is null) return;
         var settings = _prototypes.Settings;
@@ -249,6 +255,9 @@ public partial class MainWindow
         string? selected = current?.Name;
         bool anyQuality = current is not null && current.Comparator is null && current.Quality is null;
         string comparator = current?.Comparator ?? "=";
+        // The hub's rows (m4-design-space §3): custom minimum payload, import planet, request_from.
+        string? importFrom = current?.ImportFrom;
+        string requestFrom = current?.RequestFrom ?? "planet";
 
         _pickerIcons.Clear();
         var grid = new PickerGrid((icon, size) => PaletteIcon(icon, size, _pickerIcons), ResolvePaletteIcons, PickerGridRows, settings.Qualities, check: false)
@@ -272,7 +281,7 @@ public partial class MainWindow
             bool limited = (Parse(minBox.Text) ?? 0) > 0;
             comparators.Items.Clear();
             comparators.Items.Add("Any quality");
-            foreach (var c in limited ? ["="] : new[] { "=", ">", "<", "≥", "≤", "≠" }) comparators.Items.Add(c);
+            foreach (var c in limited ? ["="] : new[] { ">", "<", "=", "≥", "≤", "≠" }) comparators.Items.Add(c);
             if (!anyQuality && !comparators.Items.Contains(comparator)) comparator = "=";
             comparators.SelectedItem = anyQuality ? "Any quality" : comparator;
         }
@@ -310,6 +319,7 @@ public partial class MainWindow
             bool changed = selected != entry.Name;
             selected = entry.Name;
             grid.Current = ("item", entry.Name);
+            if (changed && (current is null || current.Name != entry.Name)) importFrom = ImportFrom(entry.Name);
             // A new request's minimum starts at a stack (the user, 2026-12-23).
             if (changed && current is null)
             {
@@ -319,6 +329,8 @@ public partial class MainWindow
             SyncSlider();
             Refresh();
         };
+        CheckBox? payload = null;
+        TextBox? payloadBox = null;
         void Commit()
         {
             if (selected is null) return;
@@ -326,8 +338,9 @@ public partial class MainWindow
             int? max = Parse(maxBox.Text);
             if (max is { } m && m < min) max = min;
             string item = selected;
+            var extras = orbital ? new OrbitalFields(payload?.IsChecked == true ? Parse(payloadBox!.Text) ?? 0 : null, importFrom ?? ImportFrom(item), requestFrom) : null;
             ChangeSection(entity, position, $"Requested {Pretty(item)} in {Pretty(entity.Name)}", json =>
-                Requests.SetFilter(json, position, slot, item, anyQuality ? null : grid.Quality, anyQuality ? null : comparator, min, max, ImportFrom(item)));
+                Requests.SetFilter(json, position, slot, item, anyQuality ? null : grid.Quality, anyQuality ? null : comparator, min, max, ImportFrom(item), extras));
             ClosePicker();
         }
         check.Click += (_, _) => Commit();
@@ -344,18 +357,26 @@ public partial class MainWindow
         DockPanel.SetDock(check, Dock.Right);
         DockPanel.SetDock(maxBox, Dock.Right);
         DockPanel.SetDock(minBox, Dock.Left);
-        counts.Children.Add(check);
+        if (!orbital) counts.Children.Add(check);
         counts.Children.Add(maxBox);
         counts.Children.Add(minBox);
         counts.Children.Add(slider);
-        DockPanel.SetDock(counts, Dock.Bottom);
         var body = new DockPanel();
+        if (orbital)
+        {
+            var extras = OrbitalRows(check, current, () => selected, Stack, () => importFrom, p => importFrom = p, () => requestFrom, r => requestFrom = r);
+            payload = extras.Payload;
+            payloadBox = extras.Box;
+            DockPanel.SetDock(extras.Panel, Dock.Bottom);
+            body.Children.Add(extras.Panel);
+        }
+        DockPanel.SetDock(counts, Dock.Bottom);
         body.Children.Add(counts);
         body.Children.Add(grid);
 
         _picker = grid;
         PickerHost.Content = body;
-        PickerTitle.Text = "Set request";
+        PickerTitle.Text = orbital ? "Set orbital request" : "Set request";
         PickerOffset.X = PickerOffset.Y = 0;
         PickerSearchButton.IsChecked = false;
         PickerSearch.Visibility = Visibility.Collapsed;
@@ -366,6 +387,102 @@ public partial class MainWindow
         SyncSlider();
         Refresh();
         Keyboard.Focus(this);
+    }
+
+    /// <summary>
+    /// Set orbital request's rows under the counts (orbital-request.png): Custom minimum payload with its slider and
+    /// box (<c>minimum_delivery_count</c>, written only while ticked), then Import from: the planet slot
+    /// (<c>import_from</c>) and Planet / Platforms / All (<c>request_from</c>), with the check at the right.
+    /// </summary>
+    private (FrameworkElement Panel, CheckBox Payload, TextBox Box) OrbitalRows(Button check, RequestFilter? current, Func<string?> selected, Func<int> stack,
+        Func<string?> getImport, Action<string?> setImport, Func<string> getFrom, Action<string> setFrom)
+    {
+        var panel = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
+        var payload = new CheckBox { Content = "Custom minimum payload", IsChecked = current?.MinimumDelivery is not null };
+        panel.Children.Add(payload);
+        var box = new TextBox { Width = 70, VerticalContentAlignment = VerticalAlignment.Center, Text = (current?.MinimumDelivery ?? 0).ToString(CultureInfo.InvariantCulture) };
+        var bar = new Slider { Minimum = 0, Maximum = RequestSteps, TickFrequency = 1, IsSnapToTickEnabled = true, TickPlacement = TickPlacement.BottomRight, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+        bool syncing = false;
+        void SyncBar()
+        {
+            syncing = true;
+            bar.Value = int.TryParse(box.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int v) ? Math.Min(RequestSteps, v / Math.Max(1, stack())) : 0;
+            syncing = false;
+        }
+        bar.ValueChanged += (_, _) => { if (!syncing) box.Text = ((int)bar.Value * stack()).ToString(CultureInfo.InvariantCulture); };
+        box.LostKeyboardFocus += (_, _) => SyncBar();
+        void Enable() => bar.IsEnabled = box.IsEnabled = payload.IsChecked == true;
+        payload.Click += (_, _) => Enable();
+        Enable();
+        SyncBar();
+        var payloadRow = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
+        DockPanel.SetDock(box, Dock.Right);
+        payloadRow.Children.Add(box);
+        payloadRow.Children.Add(bar);
+        panel.Children.Add(payloadRow);
+
+        var import = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
+        DockPanel.SetDock(check, Dock.Right);
+        check.VerticalAlignment = VerticalAlignment.Bottom;
+        import.Children.Add(check);
+        ToggleButton? planet = null;
+        UIElement? PlanetContent() => getImport() is { } p && _prototypes?.SignalIcon("space-location", p) is { } icon ? QualityIcon(icon, null) : null;
+        planet = Slot(PlanetContent(), true, _ => OpenPlanetList(planet!, p =>
+        {
+            setImport(p);
+            planet!.Content = PlanetContent();
+            planet.ToolTip = PlanetTip();
+            ResolvePaletteIcons();
+        }));
+        string PlanetTip() => getImport() is { } p ? "Import from " + (_prototypes?.FindSurface(p)?.Title ?? Pretty(p)) : "Import from";
+        planet.ToolTip = PlanetTip();
+        planet.VerticalAlignment = VerticalAlignment.Top;
+        DockPanel.SetDock(planet, Dock.Left);
+        import.Children.Add(planet);
+        var right = new StackPanel { Margin = new Thickness(8, 0, 0, 0) };
+        right.Children.Add(new TextBlock { Text = "Import from", Foreground = (Brush)FindResource("MutedForegroundBrush") });
+        var radios = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
+        string group = "request-from-" + Guid.NewGuid().ToString("N");
+        foreach (var (label, value) in new[] { ("Planet", "planet"), ("Platforms", "platforms"), ("All", "all") })
+        {
+            var radio = new RadioButton { Content = label, GroupName = group, IsChecked = getFrom() == value, Margin = new Thickness(0, 0, 12, 0) };
+            radio.Checked += (_, _) => setFrom(value);
+            radios.Children.Add(radio);
+        }
+        right.Children.Add(radios);
+        import.Children.Add(right);
+        panel.Children.Add(import);
+        return (panel, payload, box);
+    }
+
+    /// <summary>The planets, in the game's order, in a list beside the import slot; a click picks one.</summary>
+    private void OpenPlanetList(FrameworkElement anchor, Action<string> pick)
+    {
+        if (_prototypes is null) return;
+        var popup = new Popup { PlacementTarget = anchor, Placement = PlacementMode.Right, StaysOpen = false, AllowsTransparency = true, HorizontalOffset = 6 };
+        var list = new StackPanel { Width = 200 };
+        foreach (var surface in _prototypes.Surfaces.Where(s => !s.Platform))
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Background = Brushes.Transparent, Cursor = Cursors.Hand };
+            if (_prototypes.SignalIcon("space-location", surface.Name) is { } icon) row.Children.Add(Icon(icon, 24));
+            row.Children.Add(new TextBlock { Text = surface.Title, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+            string name = surface.Name;
+            row.MouseLeftButtonUp += (_, _) => { popup.IsOpen = false; pick(name); };
+            row.MouseEnter += (_, _) => row.Background = (Brush)FindResource("HoverBrush");
+            row.MouseLeave += (_, _) => row.Background = Brushes.Transparent;
+            list.Children.Add(new Border { Padding = new Thickness(6, 3, 6, 3), Child = row });
+        }
+        var frame = new Border
+        {
+            Background = (Brush)FindResource("NormalBrush"), BorderBrush = (Brush)FindResource("NormalBorderBrush"), BorderThickness = new Thickness(1),
+            Padding = new Thickness(0, 4, 0, 4), Child = list,
+        };
+        TextElement.SetFontFamily(frame, FontFamily);
+        TextElement.SetFontSize(frame, FontSize);
+        TextElement.SetForeground(frame, (Brush)FindResource("TextBrush"));
+        popup.Child = frame;
+        popup.IsOpen = true;
+        ResolvePaletteIcons();
     }
 
     // ---- Change logistic group ----

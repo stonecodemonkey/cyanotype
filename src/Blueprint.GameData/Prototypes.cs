@@ -66,7 +66,7 @@ public sealed record EntityInfo(string Name, string Type, Box CollisionBox, IRea
     IReadOnlyList<SpriteLayer>[]? FlippedCircuitConnector = null,
     IReadOnlyList<FluidPort>? Ports = null, bool PortsNeedFluidRecipe = false, PipeArt? Pipe = null, int UndergroundReach = 0,
     WallArt? Wall = null, GateArt? Gate = null, string? FastReplace = null, InserterArt? Inserter = null, AltIcons? Alt = null, MachineRules? Machine = null,
-    CircuitWiring? Circuit = null, int InventorySize = 0, int FilterCount = 0, LogisticInfo? Logistic = null)
+    CircuitWiring? Circuit = null, int InventorySize = 0, int FilterCount = 0, LogisticInfo? Logistic = null, int InventoryBonus = 0)
 {
     /// <summary>
     /// The grid a blueprint holding it moves by, in tiles: 2 for rails (their pieces sit on a
@@ -108,19 +108,25 @@ public sealed record StarterPlatform(string Hub, IReadOnlyList<(string Tile, int
 /// Set ghost cursor offers it (the user, 2026-12-22).</param>
 /// <summary>
 /// A building's logistic fields (m4-design §5.5, §5.6): a logistic chest's <c>logistic_mode</c> (requester, buffer,
-/// storage, active-provider, passive-provider), its trash slots (<c>trash_inventory_size</c>) and filter slots
+/// storage, active-provider, passive-provider; "landing-pad" and "hub" for those two), its trash slots (<c>trash_inventory_size</c>) and filter slots
 /// (<c>max_logistic_slots</c>, the storage chest's one); a roboport's robot and repair-pack slots.
 /// </summary>
 public sealed record LogisticInfo(string? Mode, int TrashSlots, int FilterSlots, int RobotSlots, int MaterialSlots)
 {
-    /// <summary>Whether its window has request sections: requester and buffer chests, and the roboport.</summary>
-    public bool Requests => Mode is "requester" or "buffer" || RobotSlots > 0;
+    /// <summary>Whether its window has request sections: requester and buffer chests, the roboport, the landing pad and hub.</summary>
+    public bool Requests => Mode is "requester" or "buffer" || RobotSlots > 0 || Mode is "landing-pad" or "hub";
 
     internal static LogisticInfo? Read(string type, JsonElement p)
     {
-        if (type is not ("logistic-container" or "roboport")) return null;
+        if (type is not ("logistic-container" or "roboport" or "cargo-landing-pad" or "space-platform-hub")) return null;
         static int Int(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt32() : 0;
-        string? mode = p.TryGetProperty("logistic_mode", out var m) && m.ValueKind == JsonValueKind.String ? m.GetString() : null;
+        // The landing pad and the hub have no logistic_mode: their own modes name them.
+        string? mode = type switch
+        {
+            "cargo-landing-pad" => "landing-pad",
+            "space-platform-hub" => "hub",
+            _ => p.TryGetProperty("logistic_mode", out var m) && m.ValueKind == JsonValueKind.String ? m.GetString() : null,
+        };
         return new LogisticInfo(mode, Int(p, "trash_inventory_size"), Int(p, "max_logistic_slots"), Int(p, "robot_slots_count"), Int(p, "material_slots_count"));
     }
 }
@@ -449,7 +455,8 @@ public sealed class Prototypes
                     placeable ? CircuitWiring.Read(type.Name, p, type.Name == "electric-pole" ? PoleOf(p) : null) : null,
                     p.TryGetProperty("inventory_size", out var inv) && inv.ValueKind == JsonValueKind.Number ? inv.GetInt32() : 0,
                     p.TryGetProperty("filter_count", out var fc) && fc.ValueKind == JsonValueKind.Number ? fc.GetInt32() : 0,
-                    LogisticInfo.Read(type.Name, p)));
+                    LogisticInfo.Read(type.Name, p),
+                    p.TryGetProperty("inventory_size_bonus", out var ib) && ib.ValueKind == JsonValueKind.Number ? ib.GetInt32() : 0));
             }
         }
         var tileColors = new Dictionary<string, (byte, byte, byte)>(StringComparer.Ordinal);

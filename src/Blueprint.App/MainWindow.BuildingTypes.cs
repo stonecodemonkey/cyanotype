@@ -446,6 +446,12 @@ public partial class MainWindow
             case WindowKind.Chest:
                 ChestOutput(panel, entity, info, wires, on);
                 break;
+            case WindowKind.LandingPad:
+                LandingPadCircuit(panel, entity, info, wires, on);
+                break;
+            case WindowKind.Hub:
+                HubCircuit(panel, entity, info, wires, on);
+                break;
             case WindowKind.Lamp:
                 Part(panel, "Input", "input_networks", entity, wires, on,
                     EnableIf(entity, "circuit_enabled", on),

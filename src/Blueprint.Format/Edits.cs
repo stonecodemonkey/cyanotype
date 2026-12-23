@@ -155,14 +155,75 @@ public sealed class EditHistory(Blueprint blueprint)
 /// Buildings to add: their JSON (positions relative to the place they're put at) and the wires
 /// among them, by their numbers in <see cref="Entities"/>. A copied selection, or one building in hand.
 /// </summary>
-public sealed record Fragment(IReadOnlyList<JsonObject> Entities, IReadOnlyList<BlueprintWire> Wires);
+public sealed record Fragment(IReadOnlyList<JsonObject> Entities, IReadOnlyList<BlueprintWire> Wires, IReadOnlyList<JsonObject>? Schedules = null);
+
+/// <summary>
+/// The route plans of a blueprint (<c>schedules</c>, m4-design-space §4): each tied to its hubs (or locomotives) by
+/// entity number in <c>locomotives</c>. They follow the buildings: copied with them, renumbered with them, and
+/// dropped with the last of them.
+/// </summary>
+public static class Schedules
+{
+    /// <summary>The plans with at least one of the given buildings, keeping only those buildings in each.</summary>
+    public static List<JsonObject> Of(JsonObject blueprint, IReadOnlySet<int> numbers)
+    {
+        var list = new List<JsonObject>();
+        if (blueprint["schedules"] is not JsonArray schedules) return list;
+        foreach (var s in schedules.OfType<JsonObject>())
+        {
+            if (s["locomotives"] is not JsonArray l) continue;
+            var kept = l.Where(n => numbers.Contains(Int(n))).Select(n => Int(n)).ToList();
+            if (kept.Count == 0) continue;
+            var copy = (JsonObject)s.DeepClone();
+            copy["locomotives"] = new JsonArray(kept.Select(n => (JsonNode)n).ToArray());
+            list.Add(copy);
+        }
+        return list;
+    }
+
+    /// <summary>A copy of a plan with its buildings renumbered; null when none of them is in <paramref name="numbers"/>.</summary>
+    public static JsonObject? Renumbered(JsonObject schedule, IReadOnlyDictionary<int, int> numbers)
+    {
+        if (schedule["locomotives"] is not JsonArray l) return null;
+        var mapped = l.Select(n => Int(n)).Where(numbers.ContainsKey).Select(n => numbers[n]).ToList();
+        if (mapped.Count == 0) return null;
+        var copy = (JsonObject)schedule.DeepClone();
+        copy["locomotives"] = new JsonArray(mapped.Select(n => (JsonNode)n).ToArray());
+        return copy;
+    }
+
+    internal static int Int(JsonNode? node) => node is JsonValue v && v.TryGetValue(out int n) ? n : 0;
+}
+
+/// <summary>
+/// Gives a building's route plans to another number (fast replace: the new building takes the plan), so removing
+/// the old one doesn't drop it. Undo gives them back.
+/// </summary>
+public sealed class RenumberSchedules(int from, int to) : IEdit
+{
+    public string Description => "Kept the route plan";
+
+    public void Do(Blueprint blueprint) => Swap(blueprint, from, to);
+
+    public void Undo(Blueprint blueprint) => Swap(blueprint, to, from);
+
+    private static void Swap(Blueprint blueprint, int a, int b)
+    {
+        if (blueprint.Json["schedules"] is not JsonArray schedules) return;
+        foreach (var s in schedules.OfType<JsonObject>())
+            if (s["locomotives"] is JsonArray l)
+                for (int i = 0; i < l.Count; i++)
+                    if (Schedules.Int(l[i]) == a) l[i] = b;
+    }
+}
 
 /// <summary>Adds buildings, with fresh entity numbers, and the wires among them.</summary>
 public sealed class AddEntities : IEdit
 {
     private readonly List<JsonObject> _added = [];
     private readonly List<JsonArray> _wires = [];
-    private bool _madeEntities, _madeWires;
+    private readonly List<JsonObject> _schedules = [];
+    private bool _madeEntities, _madeWires, _madeSchedules;
 
     /// <summary>Copies of <paramref name="fragment"/>'s buildings, moved by (dx, dy). The fragment isn't changed.</summary>
     public AddEntities(Blueprint blueprint, Fragment fragment, double dx = 0, double dy = 0)
@@ -183,6 +244,8 @@ public sealed class AddEntities : IEdit
         foreach (var w in fragment.Wires)
             if (numbers.TryGetValue(w.Entity1, out int a) && numbers.TryGetValue(w.Entity2, out int b))
                 _wires.Add(new JsonArray(a, w.Connector1, b, w.Connector2));
+        foreach (var s in fragment.Schedules ?? [])
+            if (Schedules.Renumbered(s, numbers) is { } plan) _schedules.Add(plan);
         Description = _added.Count == 1 ? $"Placed {Name(_added[0])}" : $"Placed {_added.Count} buildings";
     }
 
@@ -202,6 +265,12 @@ public sealed class AddEntities : IEdit
             var wires = blueprint.WiresArray();
             foreach (var w in _wires) wires.Add(w);
         }
+        if (_schedules.Count > 0)
+        {
+            _madeSchedules = blueprint.Json["schedules"] is not JsonArray;
+            var schedules = blueprint.SchedulesArray();
+            foreach (var s in _schedules) schedules.Add(s);
+        }
         blueprint.Sync();
     }
 
@@ -209,6 +278,9 @@ public sealed class AddEntities : IEdit
     {
         if (blueprint.Json["entities"] is JsonArray entities)
             foreach (var e in _added) entities.Remove(e);
+        if (_schedules.Count > 0 && blueprint.Json["schedules"] is JsonArray schedules)
+            foreach (var s in _schedules) schedules.Remove(s);
+        if (_madeSchedules) blueprint.Json.Remove("schedules");
         if (_wires.Count > 0 && blueprint.Json["wires"] is JsonArray wires)
             foreach (var w in _wires) wires.Remove(w);
         if (_madeEntities) blueprint.Json.Remove("entities");
@@ -225,6 +297,7 @@ public sealed class RemoveEntities : IEdit
     private readonly HashSet<JsonObject> _targets;
     private List<(int Index, JsonNode Node)> _entities = [];
     private List<(int Index, JsonNode Node)> _wires = [];
+    private (int Index, JsonNode Node)? _schedules; // the whole schedules before, when a removed building was in one
 
     public RemoveEntities(IEnumerable<BlueprintEntity> entities)
     {
@@ -259,6 +332,21 @@ public sealed class RemoveEntities : IEdit
                     _wires.Add((i, w));
             for (int k = _wires.Count - 1; k >= 0; k--) wires.RemoveAt(_wires[k].Index);
         }
+        // A removed hub leaves its route plans; a plan left with none of its buildings goes (m4-design-space §4).
+        _schedules = null;
+        if (blueprint.Json["schedules"] is JsonArray schedules
+            && schedules.OfType<JsonObject>().Any(s => s["locomotives"] is JsonArray l && l.Any(n => numbers.Contains(Int(n)))))
+        {
+            _schedules = (blueprint.Json.IndexOf("schedules"), schedules.DeepClone());
+            for (int i = schedules.Count - 1; i >= 0; i--)
+            {
+                if (schedules[i] is not JsonObject s || s["locomotives"] is not JsonArray l) continue;
+                for (int k = l.Count - 1; k >= 0; k--)
+                    if (numbers.Contains(Int(l[k]))) l.RemoveAt(k);
+                if (l.Count == 0) schedules.RemoveAt(i);
+            }
+            if (schedules.Count == 0) blueprint.Json.Remove("schedules");
+        }
         blueprint.Sync();
     }
 
@@ -274,6 +362,11 @@ public sealed class RemoveEntities : IEdit
         {
             var wires = blueprint.WiresArray();
             foreach (var (index, node) in _wires) wires.Insert(index, node);
+        }
+        if (_schedules is { } before)
+        {
+            blueprint.Json.Remove("schedules");
+            blueprint.Json.Insert(Math.Min(before.Index, blueprint.Json.Count), "schedules", before.Node.DeepClone());
         }
         blueprint.Sync();
     }

@@ -115,9 +115,10 @@ public partial class MainWindow
         BuildingColumns.Children.Clear();
         _settingsIcons.Clear();
         _windowGrid = null;
-        BuildingTitle.Text = Pretty(entity.Name);
-
         var row = WindowCoverage.For(info.Type, entity.Name);
+        BuildingTitle.Text = Pretty(entity.Name);
+        HubPowerButton.Visibility = HubPinButton.Visibility = row.Kind == WindowKind.Hub ? Visibility.Visible : Visibility.Collapsed;
+
         var column = new StackPanel();
         var circuit = CircuitPanelFor(row.Kind, entity, info);
         var logistic = LogisticPanelFor(row.Kind, entity, info);
@@ -151,6 +152,12 @@ public partial class MainWindow
             case WindowKind.Roboport when info.Logistic is { } robots:
                 column.Children.Add(Picture(entity, info));
                 RoboportSections(column, entity, robots);
+                break;
+            case WindowKind.LandingPad when info.Logistic is { } pad:
+                LandingPadColumns(entity, info, pad);
+                break;
+            case WindowKind.Hub:
+                HubColumns(entity, info);
                 break;
             case WindowKind.Lamp:
                 column.Children.Add(LampHeader(entity));
