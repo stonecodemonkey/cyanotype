@@ -129,6 +129,9 @@ public sealed class Scene
     public SceneItem[] Items { get; }
 
     /// <summary>The belt-like buildings by tile (belts, undergrounds, splitters), for working out belt shapes.</summary>
+    /// <summary>Poles' pictures by their copper wires, by entity number (<see cref="PoleFacing"/>).</summary>
+    public IReadOnlyDictionary<int, int> PoleFacings { get; private init; } = new Dictionary<int, int>();
+
     public IReadOnlyDictionary<(int X, int Y), Conveyor> Conveyors { get; private init; } = new Dictionary<(int X, int Y), Conveyor>();
 
     /// <summary>
@@ -260,17 +263,47 @@ public sealed class Scene
         }
         Func<int, int, EntityInfo?> pipeAt = (x, y) => pipes.TryGetValue((x, y), out var p) ? p.Info : null;
         Func<int, int, WallAt?> wallAt = (x, y) => walls.TryGetValue((x, y), out var w) ? w : null;
+        var facings = FacingsOf(blueprint, prototypes);
         for (int i = 0; i < items.Length; i++)
-            items[i] = Layout(entities[i], prototypes, onPlatform, circuitWired.Contains(entities[i].EntityNumber), at, ports.Contains, pipeAt, wallAt);
+            items[i] = Layout(entities[i], prototypes, onPlatform, circuitWired.Contains(entities[i].EntityNumber), at, ports.Contains, pipeAt, wallAt,
+                facings.TryGetValue(entities[i].EntityNumber, out int picture) ? picture : null);
         AddConnections(items, entities, prototypes, onPlatform);
         AddBeltReaders(items, entities, prototypes, circuitWired, at);
-        return new Scene(items, tiles ?? BuildTiles(blueprint, prototypes), BuildWires(blueprint, items, prototypes, at))
+        return new Scene(items, tiles ?? BuildTiles(blueprint, prototypes), BuildWires(blueprint, items, prototypes, at, facings))
         {
+            PoleFacings = facings,
             Conveyors = conveyors,
             Ports = ports,
             Pipes = pipes,
             Walls = walls,
         };
+    }
+
+    /// <summary>
+    /// Each pole's picture by its copper wires (<see cref="PoleFacing"/>), by entity number; poles without copper wires
+    /// keep their direction's.
+    /// </summary>
+    private static Dictionary<int, int> FacingsOf(Format.Blueprint blueprint, Prototypes? prototypes)
+    {
+        var result = new Dictionary<int, int>();
+        if (prototypes is null || blueprint.Wires.Count == 0) return result;
+        var poles = new Dictionary<int, Format.BlueprintEntity>();
+        foreach (var e in blueprint.Entities)
+            if (prototypes.Find(e.Name)?.Pole is not null) poles.TryAdd(e.EntityNumber, e);
+        var others = new Dictionary<int, List<(double X, double Y)>>();
+        var all = blueprint.Entities.GroupBy(e => e.EntityNumber).ToDictionary(g => g.Key, g => g.First());
+        foreach (var w in blueprint.Wires)
+        {
+            if (w.Connector1 is not (5 or 6) || w.Connector2 is not (5 or 6)) continue; // copper only (a switch's sides are 5 and 6)
+            if (!all.TryGetValue(w.Entity1, out var a) || !all.TryGetValue(w.Entity2, out var b)) continue;
+            if (w.Connector1 == PoleWiring.Copper && poles.ContainsKey(a.EntityNumber))
+                (others.TryGetValue(a.EntityNumber, out var la) ? la : others[a.EntityNumber] = []).Add((b.X, b.Y));
+            if (w.Connector2 == PoleWiring.Copper && poles.ContainsKey(b.EntityNumber))
+                (others.TryGetValue(b.EntityNumber, out var lb) ? lb : others[b.EntityNumber] = []).Add((a.X, a.Y));
+        }
+        foreach (var (number, list) in others)
+            result[number] = PoleFacing.Of(poles[number].X, poles[number].Y, list);
+        return result;
     }
 
     private static void AddWall(Dictionary<(int X, int Y), WallAt> into, int index, Format.BlueprintEntity e, Prototypes? prototypes)
@@ -608,9 +641,10 @@ public sealed class Scene
 
     private static SceneItem Layout(Format.BlueprintEntity e, Prototypes? prototypes, bool platform, bool wired,
         Func<int, int, Conveyor?>? conveyors = null, Func<(int X, int Y, int Way, string Category), bool>? joined = null,
-        Func<int, int, EntityInfo?>? pipes = null, Func<int, int, WallAt?>? walls = null)
+        Func<int, int, EntityInfo?>? pipes = null, Func<int, int, WallAt?>? walls = null, int? picture = null)
     {
         EntityInfo? info = prototypes?.Find(e.Name);
+        int dir4 = picture ?? SpriteReader.Direction4(e.Direction); // a pole's picture follows its wires
         var sprites = e.Mirror && info?.FlippedSprites is { } flipped ? flipped
             : platform && info?.PlatformSprites is { } onPlatform ? onPlatform : info?.Sprites;
         var circuitConnector = e.Mirror && info?.FlippedCircuitConnector is { } flippedConnector ? flippedConnector : info?.CircuitConnector;
@@ -637,8 +671,8 @@ public sealed class Scene
             IconSize = iconSize,
             Style = info is null ? Styles.UnknownStyle : Styles.For(info.Type),
             Icon = info?.Icon.Count > 0 ? info.Icon[0] : null,
-            Sprites = sprites?[SpriteReader.Direction4(e.Direction)] is { Count: > 0 } layers
-                ? wired && circuitConnector?[SpriteReader.Direction4(e.Direction)] is { Count: > 0 } connector
+            Sprites = sprites?[dir4] is { Count: > 0 } layers
+                ? wired && circuitConnector?[dir4] is { Count: > 0 } connector
                     ? [.. layers, .. connector]
                     : layers
                 : null,
@@ -734,27 +768,53 @@ public sealed class Scene
         return result;
     }
 
-    /// <summary>How far a wire sags at its middle, as a share of its length.</summary>
-    internal const double WireSag = 0.02;
-
-    /// <summary>
-    /// The blueprint's wires, from connector to connector (the entity's centre when the dump gives
-    /// no point), sagging a little as the game's do; shadows run straight between the shadow points.
-    /// </summary>
     /// <summary>Where a wire on this connector attaches (5 copper, 1 red, 2 green), else the building's centre; in world tiles.</summary>
     /// <param name="conveyors">The belts around it, which give a belt its shape and so its wire points.</param>
     public static Point WirePointOf(Format.BlueprintEntity e, int connector, Prototypes? prototypes,
         IReadOnlyDictionary<(int X, int Y), Conveyor>? conveyors = null)
     {
+        var p = WireEndOf(e, connector, prototypes, conveyors);
+        return new Point(p.X, p.Y);
+    }
+
+    /// <summary>A wire's end on this connector, with its shadow point, in world tiles; the building's centre, with no height, when it has none.</summary>
+    /// <param name="facings">Poles' pictures by entity number (<see cref="FacingsOf"/>), which move their wire points.</param>
+    public static WirePoint WireEndOf(Format.BlueprintEntity e, int connector, Prototypes? prototypes,
+        IReadOnlyDictionary<(int X, int Y), Conveyor>? conveyors = null, IReadOnlyDictionary<int, int>? facings = null)
+    {
         var info = prototypes?.Find(e.Name);
-        if (WirePointsOf(e, info, conveyors is null ? null : Lookup(conveyors)) is { } points && points.TryGetValue(connector, out var p))
-            return new Point(p.X + e.X, p.Y + e.Y);
-        return new Point(e.X, e.Y);
+        if (WirePointsOf(e, info, conveyors is null ? null : Lookup(conveyors), facings) is { } points && points.TryGetValue(connector, out var p))
+            return p with { X = p.X + e.X, Y = p.Y + e.Y, ShadowX = p.ShadowX + e.X, ShadowY = p.ShadowY + e.Y };
+        return new WirePoint(e.X, e.Y, e.X, e.Y);
+    }
+
+    /// <summary>
+    /// A wire hanging between two points as the game's do (<see cref="WireSag"/>): the wire a quadratic whose control
+    /// point lies twice the sag below the middle, so it hangs 4 * S * t * (1 - t) below the line; its shadow bowed
+    /// back towards the wire, when a shadow is wanted.
+    /// </summary>
+    public static void AddWire(StreamGeometryContext wire, StreamGeometryContext? shadow, WirePoint p, WirePoint q)
+    {
+        double sag = WireSag.Sag(p, q);
+        wire.BeginFigure(new Point(p.X, p.Y), isFilled: false, isClosed: false);
+        wire.QuadraticBezierTo(new Point((p.X + q.X) / 2, (p.Y + q.Y) / 2 + 2 * sag), new Point(q.X, q.Y), isStroked: true, isSmoothJoin: false);
+        if (shadow is null) return;
+        shadow.BeginFigure(new Point(p.ShadowX, p.ShadowY), isFilled: false, isClosed: false);
+        // The shadow's x is a cubic in t (WireSag.ShadowAt), so it is exactly one cubic Bezier: its control points lie a third
+        // of the way along the tangents at each end, x'(0) = dx - 4 S a and x'(1) = dx + 4 S b (a and b the ends' slants).
+        double dx = q.ShadowX - p.ShadowX, dy = q.ShadowY - p.ShadowY;
+        double a = WireSag.Slant(p), b = WireSag.Slant(q);
+        shadow.BezierTo(new Point(p.ShadowX + (dx - 4 * sag * a) / 3, p.ShadowY + dy / 3),
+            new Point(q.ShadowX - (dx + 4 * sag * b) / 3, q.ShadowY - dy / 3),
+            new Point(q.ShadowX, q.ShadowY), isStroked: true, isSmoothJoin: false);
     }
 
     /// <summary>A building's wire points as it stands: a belt's by its shape (<see cref="BeltReaders.FrameVariation"/>), else by direction.</summary>
-    private static IReadOnlyDictionary<int, WirePoint>? WirePointsOf(Format.BlueprintEntity e, EntityInfo? info, Func<int, int, Conveyor?>? at)
+    private static IReadOnlyDictionary<int, WirePoint>? WirePointsOf(Format.BlueprintEntity e, EntityInfo? info, Func<int, int, Conveyor?>? at,
+        IReadOnlyDictionary<int, int>? facings = null)
     {
+        if (info?.Pole is not null && facings is not null && facings.TryGetValue(e.EntityNumber, out int picture))
+            return info.WirePoints?[picture];
         if (info?.Belt?.WirePoints(BeltReaders.FrameVariation(at ?? ((_, _) => null), (int)Math.Floor(e.X), (int)Math.Floor(e.Y),
                 BeltShapes.Way(e.Direction))) is { } belt)
             return belt;
@@ -762,7 +822,7 @@ public sealed class Scene
     }
 
     private static IReadOnlyList<WireShape> BuildWires(Format.Blueprint blueprint, SceneItem[] items, Prototypes? prototypes,
-        Func<int, int, Conveyor?>? at = null)
+        Func<int, int, Conveyor?>? at = null, IReadOnlyDictionary<int, int>? facings = null)
     {
         var wires = blueprint.Wires;
         if (wires.Count == 0) return [];
@@ -773,7 +833,7 @@ public sealed class Scene
         WirePoint PointOf(int i, int connector)
         {
             var e = entities[i];
-            var points = WirePointsOf(e, prototypes?.Find(e.Name), at);
+            var points = WirePointsOf(e, prototypes?.Find(e.Name), at, facings);
             if (points is not null && (points.TryGetValue(connector, out var p)
                 || (connector is 3 or 4 && points.TryGetValue(connector - 2, out p))
                 || (connector == 6 && points.TryGetValue(5, out p))))
@@ -794,14 +854,7 @@ public sealed class Scene
                 foreach (var w in group)
                 {
                     if (!byNumber.TryGetValue(w.Entity1, out int a) || !byNumber.TryGetValue(w.Entity2, out int b)) continue;
-                    var p = PointOf(a, w.Connector1);
-                    var q = PointOf(b, w.Connector2);
-                    double length = Math.Sqrt((q.X - p.X) * (q.X - p.X) + (q.Y - p.Y) * (q.Y - p.Y));
-                    var mid = new Point((p.X + q.X) / 2, (p.Y + q.Y) / 2 + 2 * WireSag * length); // a quadratic's control point: twice the sag
-                    ctx.BeginFigure(new Point(p.X, p.Y), isFilled: false, isClosed: false);
-                    ctx.QuadraticBezierTo(mid, new Point(q.X, q.Y), isStroked: true, isSmoothJoin: false);
-                    sctx.BeginFigure(new Point(p.ShadowX, p.ShadowY), isFilled: false, isClosed: false);
-                    sctx.LineTo(new Point(q.ShadowX, q.ShadowY), isStroked: true, isSmoothJoin: false);
+                    AddWire(ctx, sctx, PointOf(a, w.Connector1), PointOf(b, w.Connector2));
                 }
             }
             lines.Freeze();

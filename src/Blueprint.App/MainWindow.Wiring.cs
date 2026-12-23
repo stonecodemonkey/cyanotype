@@ -184,7 +184,10 @@ public partial class MainWindow
     {
         if (_wireFrom is not { } from || _mouseWorld is not { } at || _history is null) return null;
         if (_history.Blueprint.Entities.FirstOrDefault(e => e.EntityNumber == from.Entity) is not { } start) return null;
-        var p = Scene.WirePointOf(start, from.Connector, _prototypes, Canvas.Scene?.Conveyors);
-        return new Ghost([], false, Wires: [(p, at, _tool switch { Tool.RedWire => WireColor.Red, Tool.GreenWire => WireColor.Green, _ => WireColor.Copper })], Places: false); // shown, not placed: clicks go on
+        var p = Scene.WireEndOf(start, from.Connector, _prototypes, Canvas.Scene?.Conveyors, Canvas.Scene?.PoleFacings);
+        // The cursor's end hangs at the start's height, so the wire in hand sags as it will once joined.
+        double h = WireSag.Height(p);
+        var end = new WirePoint(at.X, at.Y, at.X + WireSag.Slant(p) * h, at.Y + h);
+        return new Ghost([], false, Wires: [(p, end, _tool switch { Tool.RedWire => WireColor.Red, Tool.GreenWire => WireColor.Green, _ => WireColor.Copper })], Places: false); // shown, not placed: clicks go on
     }
 }

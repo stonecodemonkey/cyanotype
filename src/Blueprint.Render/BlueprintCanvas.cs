@@ -781,14 +781,8 @@ public sealed class BlueprintCanvas : FrameworkElement
         // The wires a pole in hand would take, see-through, sagging as placed ones do.
         foreach (var (from, to, color) in ghost.Wires ?? [])
         {
-            double length = (to - from).Length;
-            var mid = new Point((from.X + to.X) / 2, (from.Y + to.Y) / 2 + 2 * Scene.WireSag * length);
             var g = new StreamGeometry();
-            using (var ctx = g.Open())
-            {
-                ctx.BeginFigure(from, isFilled: false, isClosed: false);
-                ctx.QuadraticBezierTo(mid, to, isStroked: true, isSmoothJoin: false);
-            }
+            using (var ctx = g.Open()) Scene.AddWire(ctx, null, from, to);
             g.Freeze();
             dc.DrawGeometry(null, GhostWirePens[(int)color], g);
         }

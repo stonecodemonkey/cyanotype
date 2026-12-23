@@ -1,6 +1,6 @@
 # M4 design, step 6: paste settings, copper wire, sagging wires, the Ratio window
 
-**Status:** approved by the user, 2026-12-23 (draft 5, after review rounds 1 to 3 and run 2). Part 1 (6a), copy and paste settings, built 2026-12-23 (`SettingsPaste` in GameData with its tests from both runs; `MainWindow.SettingsPaste.cs`; the canvas's Shift paths), tested by the user, committed `c2213ef`. Part 2 (6b), copper wire by hand, built 2026-12-23 (`CopperWiring` in GameData with its tests; the power switch's `left_wire_connection_point` and `right_wire_connection_point` read as connectors 5 and 6; the Copper wire button; Shift+click on a pole), tested by the user, committed `8e8308c`. It completes [m4-design.md](m4-design.md) §9 step 6 (M4 plan steps 8 to 11).
+**Status:** approved by the user, 2026-12-23 (draft 5, after review rounds 1 to 3 and run 2). Part 1 (6a), copy and paste settings, built 2026-12-23 (`SettingsPaste` in GameData with its tests from both runs; `MainWindow.SettingsPaste.cs`; the canvas's Shift paths), tested by the user, committed `c2213ef`. Part 2 (6b), copper wire by hand, built 2026-12-23 (`CopperWiring` in GameData with its tests; the power switch's `left_wire_connection_point` and `right_wire_connection_point` read as connectors 5 and 6; the Copper wire button; Shift+click on a pole), tested by the user, committed `8e8308c`. Part 3 (6c), sagging wires, built 2026-12-23 (`WireSag`, `PoleFacing`, `Scene.AddWire`: the wire a quadratic, its shadow one exact cubic); the designer matches the game's shots 3, 4 and 5 at 64 px a tile; tested by the user (sag right); the star and cross poles' facing still to check in game. It completes [m4-design.md](m4-design.md) §9 step 6 (M4 plan steps 8 to 11).
 
 **Facts come from:**
 - the game's docs;
@@ -159,7 +159,7 @@ The game draws every wire as hanging in 3D and projects it onto the screen:
 - **The wire** runs from one `wire` connection point to the other. It hangs below the straight line by `4 × S × t × (1 − t)` (t from 0 to 1 along it), drawn as a drop on screen.
   - A wire running down the screen hangs straight, since the drop is along it (shot 4).
   - A wire running across bows down (shot 3).
-- **The shadow** runs between the two `shadow` points. Mid-span it is offset sideways, away from the light, by the sag times the shadow's slant: on the small pole the shadow point sits 3.08 tiles right of a 2.58-tile height, a slant of about 1.2.
+- **The shadow** runs between the two `shadow` points. Mid-span it is offset sideways, back towards the wire (to the left: a lower point casts a shorter shadow; shot 4 bows left), by the sag times the shadow's slant: on the small pole the shadow point sits 3.08 tiles right of a 2.58-tile height, a slant of about 1.2.
   - A shadow across stays straight (shot 3).
   - A shadow down the screen bows (shot 4: about 0.85 of a tile, against the predicted 0.67 × 1.2 = 0.80).
 
@@ -183,6 +183,8 @@ A point's height is its `shadow` y less its `wire` y in the dump, for that wire'
 - The third is the cap on low ends: 0.82 × 0.34 = 0.28 (chest, red), 0.82 × 0.36 = 0.30 (combinator, red), 0.82 × 0.125 = 0.10 (chest, green; measured 0.09).
 
 Shots too short to measure (1, 2 and 3 tiles at chests and poles) are checked by eye. If any shot is off by more than the pass mark, the rule is refitted and this section amended. It replaces `Scene.WireSag = 0.02` (`Scene.cs`).
+
+**Poles' facing** (found in 6c's side-by-side, approved by the user 2026-12-23): a pole has four pictures (`direction_count: 4`), each with its own `connection_points`, and the game turns its crossbar square to its copper wires; a blueprint doesn't keep it. From run 1's single-wire shots: wires down the screen show picture 0, up-right 1, across 2, down-right 3 (`PoleFacing`). With wires several ways the designer takes their mean direction as a line's (a row of poles faces along it); a pole with no copper wire, or whose wires cancel out (a cross), shows picture 0. Both rules for several wires are to check in game. The picture moves the pole's wire points and shadows; the pole in hand shows picture 0.
 
 **Done when,** side by side at 64 px a tile, every shot's wire and shadow is within 3 px of the game's at a quarter, a half and three quarters of the span. Thickness, colours and the shadow's darkness stay as today (m1-results). The hand's ghost wires sag the same way.
 

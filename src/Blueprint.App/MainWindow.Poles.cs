@@ -79,15 +79,15 @@ public partial class MainWindow
             .ToList();
 
     /// <summary>The wires a pole in hand would take where it stands, from its wire points to each pole's; none out of reach.</summary>
-    private List<(Point From, Point To, WireColor Color)>? GhostWires(BlueprintEntity inHand, IReadOnlyList<int>? clears = null)
+    private List<(WirePoint From, WirePoint To, WireColor Color)>? GhostWires(BlueprintEntity inHand, IReadOnlyList<int>? clears = null)
     {
         var gone = _history is null || clears is null ? null
             : clears.Where(i => i < _history.Blueprint.Entities.Count).Select(i => _history.Blueprint.Entities[i].EntityNumber).ToHashSet();
         if (_history is null || PoleWiresAt(inHand, int.MinValue, gone) is not { Count: > 0 } wires) return null;
         var byNumber = _history.Blueprint.Entities.GroupBy(e => e.EntityNumber).ToDictionary(g => g.Key, g => g.First());
         return wires.Where(w => byNumber.ContainsKey(w.Entity2)).Select(w => (
-            Scene.WirePointOf(inHand, w.Connector1, _prototypes, Canvas.Scene?.Conveyors),
-            Scene.WirePointOf(byNumber[w.Entity2], w.Connector2, _prototypes, Canvas.Scene?.Conveyors),
+            Scene.WireEndOf(inHand, w.Connector1, _prototypes, Canvas.Scene?.Conveyors),
+            Scene.WireEndOf(byNumber[w.Entity2], w.Connector2, _prototypes, Canvas.Scene?.Conveyors, Canvas.Scene?.PoleFacings),
             w.Connector1 switch { 1 => WireColor.Red, 2 => WireColor.Green, _ => WireColor.Copper })).ToList();
     }
 
