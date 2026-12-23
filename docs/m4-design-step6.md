@@ -1,4 +1,6 @@
-# M4 design, step 6: paste settings, copper wire, sagging wires, the Ratio window
+# M4 design, step 6: paste settings, copper wire, sagging wires
+
+**Amended mod-support.md §8 step 0, approved 2026-12-23:** the Ratio window (§5) and the Ratio paste rules (§2.4) are struck; the designer does nothing by hand for one mod. A prototype with `allow_copy_paste: false` neither gives nor takes settings (mod-support §7). The done check (§6) is vanilla. Mentions of Ratio in the sources below are kept as the record of what was run.
 
 **Status:** approved by the user, 2026-12-23 (draft 5, after review rounds 1 to 3 and run 2). Part 1 (6a), copy and paste settings, built 2026-12-23 (`SettingsPaste` in GameData with its tests from both runs; `MainWindow.SettingsPaste.cs`; the canvas's Shift paths), tested by the user, committed `c2213ef`. Part 2 (6b), copper wire by hand, built 2026-12-23 (`CopperWiring` in GameData with its tests; the power switch's `left_wire_connection_point` and `right_wire_connection_point` read as connectors 5 and 6; the Copper wire button; Shift+click on a pole), tested by the user, committed `8e8308c`. Part 3 (6c), sagging wires, built 2026-12-23 (`WireSag`, `PoleFacing`, `Scene.AddWire`: the wire a quadratic, its shadow one exact cubic); the designer matches the game's shots 3, 4 and 5 at 64 px a tile; tested by the user (sag right); the star and cross poles' facing still to check in game. It completes [m4-design.md](m4-design.md) §9 step 6 (M4 plan steps 8 to 11).
 
@@ -26,7 +28,7 @@ The principles of m4-design §1 hold throughout: the game is the bar, and every 
 2. **6a, copy and paste settings** (§2).
 3. **6b, copper wire by hand** (§3).
 4. **6c, sagging wires and their shadows** (§4).
-5. **6d, the Ratio window** (§5), for the Ratio combinator and the three Ratio billboards.
+5. ~~**6d, the Ratio window**~~: struck; see [mod-support.md](mod-support.md).
 6. **6e, the done check** (§6).
 
 The user tests each part before the next. 6a to 6c are vanilla. 6d, and §2.4, are the only parts that know a mod.
@@ -110,7 +112,7 @@ Accumulators are untested: run 2's source and target held the same setting. The 
 
 **Infinity chests** also took pastes in run 1: from crafting machines, the silo, labs (science packs) and turrets (ammunition). The infinity chest is an editor-only building, not in the palette, so these are left out.
 
-**Other mods' buildings** follow their prototype type's row. A pair allowed only by a mod's `additional_pastable_entities` pastes nothing: the mod's script does that work, and the designer can't run it. The only exception is Ratio (§2.4).
+**Other mods' buildings** follow their prototype type's row. A pair allowed only by a mod's `additional_pastable_entities` pastes nothing: the mod's script does that work, and the designer can't run it. A prototype with `allow_copy_paste: false` in the game data neither gives nor takes settings, as in the game (mod-support §7).
 
 ### 2.3 The requester count
 
@@ -130,14 +132,9 @@ And run 2:
 
 Beacons don't count, since a blueprint holds no beacon effects for a paste.
 
-### 2.4 Ratio buildings (the mod's code, confirmed by run 2 with `by_player`)
+### 2.4 Ratio buildings
 
-The engine's paste is only half of a Ratio paste; the mod's `on_entity_settings_pasted` handler finishes it. Run 2 saw both halves. The designer gives the **built** result, which is what a pasted blueprint becomes in game:
-- **Ratio combinator or billboard onto a Ratio combinator or billboard:** only the tags; the type rows of §2.2 (arithmetic combinator, lamp) don't apply between Ratio buildings, since the mod owns their settings. `tags.ratio_source` is copied. `tags.ratio_game_alerts` is copied when true and removed when false. A source with no program writes `ratio_source: ""` (the mod's `source_of` returns an empty string). Run 2's ghosts took both tags. A built Ratio keeps its tags in the mod's storage, so a script's export can't show them.
-- **A vanilla arithmetic combinator onto a Ratio combinator:** nothing. Built: the conditions went back to the placed default. Ghost: the conditions stayed. That's the mod bug, and the designer doesn't copy it.
-- **A lamp onto a billboard:** `color`, `always_on` (run 1) and the condition, with the enable flag off. Built: `circuit_enabled` left out, so false. Ghost: it stayed true, the same ghost-path gap.
-- **Any other building with a condition onto a billboard:** the condition, with the enable flag off (run 2: a belt).
-- **The wagon reader** takes and gives nothing (`allow_copy_paste` is false on its parts; its window is the mod's own and read-only).
+Struck (mod-support.md §8 step 0, approved 2026-12-23). Ratio's buildings paste as their types (§2.2), and no `tags` are pasted; the wagon reader, which sets `allow_copy_paste: false`, neither gives nor takes. The run 2 results on Ratio pairs are kept in `tools/m4-probe-6b` as the record.
 
 ## 3. Copper wire by hand
 
@@ -188,53 +185,23 @@ Shots too short to measure (1, 2 and 3 tiles at chests and poles) are checked by
 
 **Done when,** side by side at 64 px a tile, every shot's wire and shadow is within 3 px of the game's at a quarter, a half and three quarters of the span. Thickness, colours and the shadow's darkness stay as today (m1-results). The hand's ghost wires sag the same way.
 
-## 5. The Ratio window (m4-design §5, Mods' buildings)
+## 5. The Ratio window
 
-It is shown for `ratio-combinator` and the three billboards, which open the same editor in the game. It follows the mod's window as its ghost shows it (`ratio-ghost.png`), with what needs the running game left out. Every field is in the entity's `tags`, and all wording comes from the mod's own locale files (`locale/<language>/*.cfg`), read at run time as the game's are.
-
-- **Title:** `ratio-gui.title` ("Ratio combinator #N") or, for billboards, `ratio-gui.board-title`. N is the blueprint's `entity_number`; the blueprint has no unit number.
-- **Left frame:**
-  - **Toolbar:** Apply, Revert, the signal button, "Load script…" (`ratio-gui.examples`), Reference, ☐ Game alerts. Each has the mod's tooltip.
-  - **The program box:** 560 × 440, no word wrap, the game's proportional font.
-  - **Under it:** `ratio-gui.ghost-note` ("This is a ghost. Apply saves the program to it, and it starts running once the combinator is built."), which is true of everything in a blueprint.
-  - **Apply** writes the box's text to `tags.ratio_source`, with LF line ends only, as the mod strips `\r`. It is written always, even empty, as the mod writes it. One step of undo.
-  - **Revert** puts back the last applied text.
-  - **Closing the window with unapplied text** asks Apply or Discard. The mod keeps a draft per player instead; the designer has one user and nowhere to keep it.
-  - **The signal button** opens the signal picker (m4-design §4.2).
-    - The picked signal's Ratio literal is inserted **at the caret**. That is a deliberate difference: the mod appends at the end only because the game's text box can't report its caret (`ratio-gui.pick-tooltip` says so).
-    - The literal follows the mod's rule (`gui.lua` `literal`, `resolver.lua`):
-      - `#name`, with `@quality` when not normal;
-      - for a letter signal, `#A` when `A` resolves back to `signal-A`;
-      - otherwise `#kind:name`, where a name is looked up in the order item, fluid, virtual, recipe, entity, space location, asteroid chunk, and the kind words are `item`, `fluid`, `virtual`, `recipe`, `entity`, `location`, `asteroid`, `quality`.
-  - **Load script…** lists the mod's library: the 13 entries of `ratio/library.lua`, read from the mod's folder or zip, each with its `title` and `source = [==[...]==]`.
-    - Picking one replaces the box's text, not yet applied. The mod notes this with `ratio-gui.example-loaded`.
-    - If the file doesn't read that way, the dropdown is left out.
-  - **Game alerts** takes effect at once: `tags.ratio_game_alerts: true`, removed when cleared. One step of undo.
-- **Right frame:**
-  - **Values view:** the title `ratio-gui.values` ("Live values") and the line `ratio-gui.no-values`, as the ghost shows.
-  - **Reference** switches the frame to `ratio-gui.reference`, built from `ratio/builtins.lua`:
-    - `M.GROUPS` gives the groups' order;
-    - each single-line `add(G, kind, name, sig, m, desc, example)` is an entry, its group the last `G = "..."` above it (73 entries);
-    - an entry with `m > M.CURRENT` is shown greyed, as `ratio-gui.ref-later`;
-    - `ratio-gui.ref-example` is each entry's tooltip.
-  - The "this script" part of the mod's reference (its functions, from the compiler) is left out. If the file doesn't read that way, Reference is greyed.
-- **Footer:** `ratio-status.ghost` ("Ghost: not built yet"), as the ghost shows.
-- **Not offered:** compile errors (the compiler is the mod's Lua), live values, stuck trains.
-- **The wagon reader** keeps the fallback window (m4-design §5.12).
-
-The library, reference and wording are the mod's own files, read from the user's install as the game's locale is. Nothing of the mod is copied into the designer or the repo.
+Struck (mod-support.md §8 step 0, approved 2026-12-23): it was built and then reverted (`1c3ca50`), because it worked only from the mod's source. A Ratio building opens on Fields only ([mod-support.md](mod-support.md) §6.1).
 
 ## 6. The done check (M4 plan step 11)
 
-The proposal's goal is "a wired Ratio setup made in the app works in game". It is the README's builder, made in the designer from an empty blueprint:
-- a supply chest, an inserter, an assembler 2 making Ratio combinators, an inserter and an output chest;
+Made vanilla (mod-support.md §8 step 0, approved 2026-12-23); the Ratio build moved to mod-support §8 step 6. A wired circuit setup made in the designer from an empty blueprint works in game:
+- a supply chest, an inserter, an assembler 2 making iron gear wheels, an inserter and an output chest;
 - poles wired by hand with copper wire;
-- a Ratio combinator with the README's builder script, typed or pasted in (it isn't in the library);
-- a red wire from the **output chest** to the combinator's input (`input chest = red_in`);
-- a red wire from the combinator's output to the **assembler**, whose enable condition is `ratio-combinator > 0`, as the README has it ("It starts the assembler below 10 and stops it at 50"). Setting the assembler's condition needs it wired first: it then has a `control_behavior` (§2.2);
+- a decider combinator that keeps 10 to 50 gears in the output chest:
+  - a red wire from the **output chest** to its input;
+  - its conditions: `iron-gear-wheel < 10`, OR `iron-gear-wheel < 50` AND `S > 0`; its output `S = 1`;
+  - a green wire from its output back to its own input, so S holds between 10 and 50;
+- a red wire from its output to the **assembler**, whose enable condition is `S > 0`. Setting the condition needs the wire first: the assembler then has a `control_behavior` (§2.2);
 - at least one Shift paste, for example the input inserter's settings onto the output inserter.
 
-The user exports it and opens a fresh save with the Ratio mod enabled. The Ratio combinator recipe must be researched (in the save, or `/c game.player.force.technologies["ratio-combinator"].researched = true`). They paste and build it, then fill the supply chest. It works as the README shows: the combinator's alt-mode lines read "In chest" and "Building", the assembler runs below 10, and it stops at about 50. What is in the inserter's hand or the assembler's output slot can carry it a little over. The step 6 tests (paste rules, copper wire, wire shots side by side) come first.
+The user exports it, pastes it into a fresh save and builds it, then fills the supply chest with iron plates. The assembler runs while the output chest holds fewer than 10 gears and stops at about 50; what is in the inserter's hand or the assembler's output slot can carry it a little over.
 
 ## 7. For the user to check in game
 
@@ -258,7 +225,6 @@ These can't be scripted:
 - **Modules the new recipe can't use** come out (§2.2).
 - **Quality counts** in the requester count (§2.3).
 - **Copper between two power switches** works (§3).
-- **The Ratio pairs** (§2.4).
 - **Sag on low ends** (§4).
 
 Not tried, and left to the general rule:

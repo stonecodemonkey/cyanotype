@@ -76,6 +76,7 @@ public partial class MainWindow : Window
             BuildShortcutBar();
             FillSurfaceBox();
             ResolveIcons();
+            await LoadModsAsync();
         }
         else if (dump is not null)
         {
@@ -91,6 +92,7 @@ public partial class MainWindow : Window
                 BuildShortcutBar();
                 FillSurfaceBox();
                 ResolveIcons();
+                await LoadModsAsync();
             }
             catch (Exception e) when (e is IOException or System.Text.Json.JsonException or UnauthorizedAccessException)
             {
@@ -152,7 +154,14 @@ public partial class MainWindow : Window
             Canvas.CenterOn(_options.Center ?? new Point(scene.Bounds.X + scene.Bounds.Width / 2, scene.Bounds.Y + scene.Bounds.Height / 2), zoom);
         await Task.Delay(2500); // icons and sprites load in the background
         FrameworkElement shot = Canvas;
-        if (_options.Open is { } open)
+        if (_options.ModBuilding is { } modBuilding)
+        {
+            OpenModView(modBuilding, _modCatalog?.Find(modBuilding)); // a mod's name shows the mod, else the building
+            await Task.Delay(1500);
+            ResolvePaletteIcons();
+            shot = (FrameworkElement)Content;
+        }
+        else if (_options.Open is { } open)
         {
             // The whole window; with the window of the building there, if there is one (an empty spot shows the window as it is).
             if (_history is not null && Canvas.Scene is { } openScene

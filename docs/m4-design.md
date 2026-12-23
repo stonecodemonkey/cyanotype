@@ -264,9 +264,7 @@ Each entry gives three things:
 
 Every inventory the game shows (fuel, source, result, science packs, ammunition, robots, trash) is drawn as empty slots in its place, even where an entry doesn't name it. Field names are the blueprint's (checklist). "Game screenshot" names the research crop the entry is checked against.
 
-**Mods' buildings** take the entry for their prototype type, unless the mod replaces that type's window. **A mod building whose window the mod replaces** (its `on_gui_opened` opens its own window, ghost included) never gets its type's window, since that window would offer settings the game never shows for it. The Ratio mod replaces every one of its buildings' windows (its `control.lua`, `on_gui_opened`; checked 2026-12-22):
-- `ratio-combinator` (an `arithmetic-combinator`) and the billboards `ratio-billboard-medium`, `-large` and `-xl` (lamps) open the mod's Ratio window: their program (`tags.ratio_source`) as text, and the Game alerts box. That window gets its own page, written and agreed before M4 plan step 10. Until then they take the fallback window (§5.12).
-- `ratio-wagon-reader` (a `constant-combinator`) opens the mod's read-only window, so signals can never be set on it. It takes the fallback window.
+**Mods' buildings** take the entry for their prototype type, as the game data says they are, but open on Fields only, their JSON as a tree, not on this window ([mod-support.md](mod-support.md) §6.1, amended by the user 2026-12-23). The rule that a building whose window the mod replaces never gets its type's window, and its Ratio bullets, are struck (mod-support.md §8 step 0, approved 2026-12-23): without a mod's code the designer can't know its window, and mod support is generic or not at all.
 
 All of them keep their fields as they are. The user's other mods (Railnet Health, Factory Stats) replace no building's window.
 
@@ -522,10 +520,10 @@ The **game window** column pairs a type with the API name that matches it, by na
 | `artillery-turret` | §5.9 | `turret_gui` ? | `artillery_auto_targeting`, `control_behavior` |
 | `land-mine` | §5.9 | `generic_on_off_entity_gui` ? | `control_behavior` |
 | `radar` | §5.9 | `radar_gui` | `control_behavior` |
-| `lamp` | §5.9; by name, the Ratio billboards (`ratio-billboard-medium`, `-large`, `-xl`) take the Ratio page (step 10), the fallback until then (§5, Mods' buildings) | `lamp_gui` | `always_on`, `color`, `control_behavior` |
+| `lamp` | §5.9 | `lamp_gui` | `always_on`, `color`, `control_behavior` |
 | `wall` | §5.9 beside a gate; §5.11 otherwise | `wall_gui` | `control_behavior` |
-| `constant-combinator` | §5.10; by name, `ratio-wagon-reader` takes the fallback (§5, Mods' buildings) | `constant_combinator_gui` | `player_description`, `control_behavior` |
-| `arithmetic-combinator` | §5.10; by name, `ratio-combinator` takes the Ratio page (step 10), the fallback until then (§5, Mods' buildings) | `arithmetic_combinator_gui` | `player_description`, `control_behavior` |
+| `constant-combinator` | §5.10 | `constant_combinator_gui` | `player_description`, `control_behavior` |
+| `arithmetic-combinator` | §5.10 | `arithmetic_combinator_gui` | `player_description`, `control_behavior` |
 | `decider-combinator` | §5.10 | `decider_combinator_gui` | `player_description`, `control_behavior` |
 | `selector-combinator` | §5.10 | `selector_combinator_gui` | `player_description`, `control_behavior` |
 | `programmable-speaker` | §5.10 | `programmable_speaker_gui` | `parameters`, `alert_parameters`, `control_behavior` |
@@ -559,7 +557,7 @@ None of the fields in its row are touched, so they round-trip. A type later gets
 
 **Kept honest by a test:** the designer holds this table as code, one row per type. A test reads the game data and checks two directions:
 - every placeable type has a row. "Placeable" uses the palette's own rule (`ReadPalette`): a non-hidden item whose `place_result` is an entity. Tile items are skipped, as they have their own row. Types whose only items are hidden (e.g. the hub, `burner-generator`, valves, loaders and the editor's types) need no row: they take the fallback unless they have one, as the hub does;
-- rows can name a prototype as well as a type, for the exceptions of §5's Mods' buildings (`ratio-combinator`, the three Ratio billboards, `ratio-wagon-reader`);
+- rows are by type only: the exceptions by prototype name were struck (mod-support.md §8 step 0, approved 2026-12-23);
 - every type in the API's `BlueprintEntity` variant groups has a row or is in the fallback list above, so a new API version can't add a type silently. The same test runs on a mod's data through the user's dump. This is §9 step 2's first piece of work.
 
 ## 6. Wiring
@@ -664,4 +662,4 @@ Each step names the M4 plan steps it covers. Once this spec is approved, the pla
    - **selector:** `operation` and the mode's own keys only; select's `select_max` and `index_constant` always, `index_comparator` when not "="; the mode list in the API's order *(the game's dropdown order to confirm)*; Quality transfer's fixed quality written as `quality_source_static: {name}` *(the run's string form was dropped by the game: to confirm)*.
    - **speaker:** the whole window greyed until wired, as the game's; with Signal value is pitch the condition is only its signal; Universe is `playback_mode: "global"`; instruments and notes from the prototype, by index.
    - **display panel:** `always_show`, `show_in_chart`, `icon`, `text` at the top level; wired, `control_behavior.parameters`, each `{condition, icon, text}`.
-6. **Copy and paste settings; the Ratio window's page and window (the Ratio combinator and billboards); the done check.** (Plan steps 8, 10 and 11.) Copper wire by hand and sagging wires (plan step 9) fit before the done check.
+6. **Copy and paste settings; the done check.** (Plan steps 8 and 11. Plan step 10, the Ratio window, moved to [mod-support.md](mod-support.md) (mod-support.md §8 step 0, approved 2026-12-23).) Copper wire by hand and sagging wires (plan step 9) fit before the done check.

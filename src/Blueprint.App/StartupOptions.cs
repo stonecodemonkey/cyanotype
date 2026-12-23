@@ -13,6 +13,7 @@
 /// lines) into the library folder DIR, books as folders, reports what it made, and exits.
 /// --open X,Y (with --screenshot) opens the window of the building at world tile X,Y and saves the whole app
 /// view instead of the canvas; --panels opens its circuit and logistic panels too.
+/// --mod-building NAME (with --screenshot) opens the Mods folder's window of a building and saves the whole app view.
 /// </summary>
 public sealed record StartupOptions
 {
@@ -31,6 +32,7 @@ public sealed record StartupOptions
     public string? LibraryFolder { get; init; }
     public System.Windows.Point? Open { get; init; }
     public bool Panels { get; init; }
+    public string? ModBuilding { get; init; }
     public bool Dev { get; init; }
 
     private static System.Windows.Point? Point(string? text) =>
@@ -55,6 +57,7 @@ public sealed record StartupOptions
                 case "--import": o = o with { Import = Next() }; break;
                 case "--open": o = o with { Open = Point(Next()) }; break;
                 case "--panels": o = o with { Panels = true }; break;
+                case "--mod-building": o = o with { ModBuilding = Next() }; break;
                 case "--dev": o = o with { Dev = true }; break;
                 case "--library": o = o with { LibraryFolder = Next() }; break;
                 case "--center":

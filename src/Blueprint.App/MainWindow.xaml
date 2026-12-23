@@ -94,6 +94,9 @@
                         </TreeView.ItemTemplate>
                         <TreeView.ContextMenu>
                             <ContextMenu Opened="LibraryMenu_Opened">
+                                <!-- On a mod in the Mods folder (mod-support §4): what the designer knows of it. -->
+                                <MenuItem x:Name="AboutModItem" Header="About this mod" InputGestureText="Enter" Click="AboutMod_Click" FontWeight="SemiBold" />
+                                <Separator x:Name="AboutModSeparator" />
                                 <MenuItem Header="Copy string" InputGestureText="Ctrl+C" Command="ApplicationCommands.Copy" />
                                 <MenuItem Header="Paste here" InputGestureText="Ctrl+V" Command="ApplicationCommands.Paste" />
                                 <MenuItem Header="Reveal in File Explorer" Click="ShowInExplorer_Click"
@@ -170,6 +173,12 @@
                                               Click="CircuitButton_Click" ToolTip="Circuit connection" Cursor="Arrow">
                                     <Path Style="{StaticResource CircuitGlyph}" />
                                 </ToggleButton>
+                                <!-- Fill screen (mod-support §6.1, draft 9): Fields over the whole canvas, for long settings. -->
+                                <ToggleButton x:Name="FillButton" DockPanel.Dock="Right" Style="{StaticResource PaletteTitleToggle}" Content="&#xE740;" Margin="0,0,4,0"
+                                              Click="FillButton_Click" ToolTip="Fill screen" Cursor="Arrow" Visibility="Collapsed" />
+                                <!-- Fields (mod-support §6.1): the building's JSON as a tree, in this same window. -->
+                                <ToggleButton x:Name="FieldsButton" DockPanel.Dock="Right" Style="{StaticResource PaletteTitleToggle}" Content="&#xE943;" Margin="0,0,4,0"
+                                              Click="FieldsButton_Click" ToolTip="Fields: everything this building holds, as a tree" Cursor="Arrow" />
                                 <ToggleButton x:Name="BuildingSearchButton" DockPanel.Dock="Right" Style="{StaticResource PaletteTitleToggle}" Content="&#xE721;"
                                               Margin="0,0,4,0" Click="BuildingSearch_Click" ToolTip="Search" Cursor="Arrow" />
                                 <TextBlock x:Name="BuildingTitle" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />

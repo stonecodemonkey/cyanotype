@@ -135,10 +135,33 @@ public static class EntityGraphics
             }
             ReadAlwaysDrawn(prototype, dir, layers);
             ReadHatches(prototype, layers);
+            layers.InsertRange(0, ReadIntegrationPatch(prototype, dir));
             result[dir] = layers;
             any |= layers.Count > 0;
         }
         return any ? result : null;
+    }
+
+    /// <summary>
+    /// The building's <c>integration_patch</c> (a Sprite4Way, on the prototype or in its <c>graphics_set</c>): the
+    /// ground under it, drawn in <c>integration_patch_render_layer</c>, "lower-object" unless it says otherwise.
+    /// A layer below the floor ("decals") draws with the floor. For some buildings it is all there is to see: a mod's
+    /// wagon reader draws the game's empty sprite and puts its art here.
+    /// </summary>
+    internal static List<SpriteLayer> ReadIntegrationPatch(JsonElement prototype, int dir)
+    {
+        var found = new List<SpriteLayer>();
+        foreach (var owner in new[] { prototype, prototype.TryGetProperty("graphics_set", out var set) ? set : default })
+        {
+            if (owner.ValueKind != JsonValueKind.Object || !owner.TryGetProperty("integration_patch", out var patch)) continue;
+            string layerName = owner.TryGetProperty("integration_patch_render_layer", out var named) && named.ValueKind == JsonValueKind.String
+                ? named.GetString()! : "lower-object";
+            int layer = RenderLayers.Of(layerName);
+            if (layer == RenderLayers.Object && layerName != "object") layer = 0; // a ground layer the list doesn't have
+            SpriteReader.Read(patch, dir, found, layer);
+            break;
+        }
+        return found;
     }
 
     /// <summary>

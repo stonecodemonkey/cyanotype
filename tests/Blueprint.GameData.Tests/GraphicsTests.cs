@@ -78,8 +78,10 @@ public sealed class GraphicsTests
         Assert.AreNotEqual(combinator[0][0].X, combinator[1][0].X, "east is its own picture");
 
         var drill = Protos.Find("electric-mining-drill")!.Sprites!;
-        StringAssert.EndsWith(drill[0][0].File, "-N.png");
-        StringAssert.EndsWith(drill[3][0].File, "-W.png");
+        // Its integration patch comes first, under the body, and turns with it too.
+        StringAssert.EndsWith(drill[0][0].File, "-N-integration.png");
+        StringAssert.EndsWith(drill[0].First(l => !l.File.Contains("integration")).File, "-N.png");
+        StringAssert.EndsWith(drill[3].First(l => !l.File.Contains("integration")).File, "-W.png");
 
         var engine = Protos.Find("steam-engine")!.Sprites!;
         Assert.AreEqual(engine[0][0].File, engine[2][0].File, "a steam engine has north and east only");
@@ -343,5 +345,33 @@ public sealed class GraphicsTests
         Span<byte> header = stackalloc byte[24];
         s.ReadExactly(header);
         return (BinaryPrimitives.ReadInt32BigEndian(header[16..]), BinaryPrimitives.ReadInt32BigEndian(header[20..]));
+    }
+
+    [TestMethod]
+    public void AnIntegrationPatchIsDrawnUnderTheBuilding()
+    {
+        // As a mod's wagon reader has it: the game's empty sprite, its art in the patch.
+        using var doc = JsonDocument.Parse("""
+            {"sprites":{"filename":"__core__/graphics/empty.png","width":1,"height":1},
+             "integration_patch":{"filename":"__mod__/graphics/reader.png","width":128,"height":128,"scale":0.5},
+             "integration_patch_render_layer":"floor-mechanics"}
+            """);
+        var layers = EntityGraphics.Read("constant-combinator", doc.RootElement)!;
+        var patch = layers[0][0];
+        Assert.AreEqual("__mod__/graphics/reader.png", patch.File, "first, under the rest");
+        Assert.AreEqual(RenderLayers.Of("floor-mechanics"), patch.Layer);
+
+        using var decals = JsonDocument.Parse("""
+            {"picture":{"filename":"__mod__/a.png","width":32,"height":32},
+             "integration_patch":{"filename":"__mod__/p.png","width":32,"height":32},"integration_patch_render_layer":"decals"}
+            """);
+        Assert.AreEqual(0, EntityGraphics.Read("container", decals.RootElement)![0][0].Layer, "a layer below the floor draws with the floor");
+    }
+
+    [TestMethod]
+    public void TheRadarsPatchIsReadFromTheDump()
+    {
+        if (_prototypes?.Find("radar")?.Sprites is not { } radar) { Assert.Inconclusive("no dump"); return; }
+        Assert.IsTrue(radar[0].Any(l => l.Layer == RenderLayers.Of("lower-object")), "its patch, in lower-object");
     }
 }

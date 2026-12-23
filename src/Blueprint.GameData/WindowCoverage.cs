@@ -14,8 +14,6 @@ public enum WindowKind
     /// <summary>§5.9 beside a gate, §5.11 otherwise: the window looks at the wall's neighbours.</summary>
     Wall,
     ConstantCombinator, ArithmeticCombinator, DeciderCombinator, SelectorCombinator, Speaker, DisplayPanel,
-    /// <summary>The Ratio mod's own window (plan step 10); the fallback until it is built.</summary>
-    Ratio,
 }
 
 /// <param name="Entry">The spec's entry, e.g. "§5.1".</param>
@@ -24,24 +22,14 @@ public enum WindowKind
 public sealed record WindowRow(string Entry, WindowKind Kind, string? GameWindow);
 
 /// <summary>
-/// The coverage table of docs/m4-design.md §5.12 as code: a row for every type the palette can place, every
-/// other type a blueprint holds settings for, and, by prototype name, the exceptions of §5's Mods' buildings.
-/// Every other type, a mod's included, takes the fallback window. Kept honest by WindowCoverageTests.
+/// The coverage table of docs/m4-design.md §5.12 as code: a row for every type the palette can place, and every
+/// other type a blueprint holds settings for. A mod's building takes its type's row, as the game data says it is
+/// (mod-support §6.1); every other type takes the fallback window. Kept honest by WindowCoverageTests.
 /// </summary>
 public static class WindowCoverage
 {
     /// <summary>Rows by type.</summary>
     public static readonly IReadOnlyDictionary<string, WindowRow> Types = Build();
-
-    /// <summary>Rows by prototype name, which win over the type's row (§5, Mods' buildings).</summary>
-    public static readonly IReadOnlyDictionary<string, WindowRow> Names = new Dictionary<string, WindowRow>(StringComparer.Ordinal)
-    {
-        ["ratio-combinator"] = new("§5, Mods' buildings", WindowKind.Ratio, null),
-        ["ratio-billboard-medium"] = new("§5, Mods' buildings", WindowKind.Ratio, null),
-        ["ratio-billboard-large"] = new("§5, Mods' buildings", WindowKind.Ratio, null),
-        ["ratio-billboard-xl"] = new("§5, Mods' buildings", WindowKind.Ratio, null),
-        ["ratio-wagon-reader"] = new("§5, Mods' buildings", WindowKind.Fallback, null),
-    };
 
     /// <summary>
     /// Types a blueprint can hold that take the fallback on purpose (§5.12, "The fallback"): the editor's own
@@ -54,11 +42,9 @@ public static class WindowCoverage
         "loader", "loader-1x1", "valve",
     };
 
-    /// <summary>The row for a building: by its name first, then its type, else the fallback.</summary>
+    /// <summary>The row for a building: its type's, else the fallback. Its name doesn't count: a mod's building is its type.</summary>
     public static WindowRow For(string type, string name) =>
-        Names.TryGetValue(name, out var byName) ? byName
-        : Types.TryGetValue(type, out var byType) ? byType
-        : new WindowRow("§5.12, the fallback", WindowKind.Fallback, null);
+        Types.TryGetValue(type, out var byType) ? byType : new WindowRow("§5.12, the fallback", WindowKind.Fallback, null);
 
     private static Dictionary<string, WindowRow> Build()
     {

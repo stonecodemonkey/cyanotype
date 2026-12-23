@@ -32,7 +32,7 @@ public partial class MainWindow
 
     // The toolbar asks whether Copy is available while the window is still being built, before the tree exists.
     /// <summary>The selected file or folder; null when nothing is, or an empty slot is.</summary>
-    private LibraryNode? SelectedNode => LibraryTree?.SelectedItem is LibraryNode { IsEmptySlot: false } node ? node : null;
+    private LibraryNode? SelectedNode => LibraryTree?.SelectedItem is LibraryNode { IsEmptySlot: false, IsVirtual: false } node ? node : null;
 
     /// <summary>The selected row, an empty slot included.</summary>
     private LibraryNode? SelectedRow => LibraryTree?.SelectedItem as LibraryNode;
@@ -70,6 +70,7 @@ public partial class MainWindow
     private void LibraryMenu_Opened(object sender, RoutedEventArgs e)
     {
         ShowEmptySlotsItem.IsChecked = _settings.ShowEmptySlots;
+        AboutModItem.Visibility = AboutModSeparator.Visibility = SelectedRow is { Mod: ModRow.Mod } ? Visibility.Visible : Visibility.Collapsed;
         SetActiveItem.IsEnabled = SelectedNode is { Slot: not null, IsActive: false };
         NewPlatformItem.Visibility = _prototypes?.Starter is not null ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -163,8 +164,12 @@ public partial class MainWindow
         var expanded = AllNodes.Where(n => n.IsExpanded).Select(n => n.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
         string? selected = select ?? SelectedRow?.Path;
         bool emptySlots = _settings.ShowEmptySlots;
-        var nodes = await Task.Run(() => LibraryNode.Load(root, emptySlots));
+        var load = Task.Run(() => LibraryNode.Load(root, emptySlots));
+        var learn = RefreshLearnedAsync(root); // mod-support §5.1: the whole library, read again only where it changed
+        var nodes = await load;
+        await learn;
         if (!string.Equals(root, _libraryFolder, StringComparison.OrdinalIgnoreCase)) return; // the folder changed meanwhile
+        if (ModsFolder() is { } mods) nodes.Insert(0, mods); // mod-support §4: first, above Planners and the folders
 
         _restoring = !show;
         try
@@ -187,7 +192,8 @@ public partial class MainWindow
             _restoring = false;
         }
         ResolveIcons();
-        if (show && SelectedRow is { } now) await ShowNodeAsync(now);
+        ShowModThumbnails(nodes.SelectMany(n => n.SelfAndDescendants()));
+        if (show && SelectedRow is { IsVirtual: false } now) await ShowNodeAsync(now);
     }
 
     /// <summary>
@@ -236,6 +242,7 @@ public partial class MainWindow
     private async void LibraryTree_SelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
     {
         if (_restoring || e.NewValue is not LibraryNode node) return;
+        if (node.IsVirtual) return; // a Mods row: the canvas stays as it is (mod-support §4)
         // A refresh (after an auto-save, say) selects the same item again once the tree is built,
         // later than _restoring covers: showing it again would read the file afresh and lose the undo.
         if (string.Equals(node.Path, _shownNode, StringComparison.OrdinalIgnoreCase)) return;
@@ -401,6 +408,10 @@ public partial class MainWindow
         if (Keyboard.Modifiers != ModifierKeys.None) return;
         switch (e.Key)
         {
+            case Key.Enter when SelectedRow is { Mod: ModRow.Mod or ModRow.Building or ModRow.Missing } building:
+                OpenModRow(building);
+                e.Handled = true;
+                break;
             case Key.F2:
                 Rename_Click(sender, e);
                 e.Handled = true;
@@ -507,6 +518,7 @@ public partial class MainWindow
 
     private void ShowInExplorer_Click(object sender, RoutedEventArgs e)
     {
+        if (RevealMod(SelectedRow)) return;
         string? path = SelectedNode?.Path ?? SelectedRow?.Book ?? _libraryFolder;
         // An empty slot or anything else without a file of its own: the nearest folder that exists, selected in its parent.
         while (path is not null && !File.Exists(path) && !Directory.Exists(path)) path = Path.GetDirectoryName(path);
@@ -524,10 +536,34 @@ public partial class MainWindow
         }
     }
 
+    /// <summary>Whether a click landed on a row's expander arrow (the arrow's own drawing included).</summary>
+    private static bool OnExpander(object source) =>
+        source is DependencyObject d && FindParent<System.Windows.Controls.Primitives.ToggleButton>(d) is not null;
+
+    /// <summary>About this mod, on a mod's right-click menu: its window (mod-support §4).</summary>
+    private void AboutMod_Click(object sender, RoutedEventArgs e) => OpenModRow(SelectedRow);
+
     private void LibraryTree_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         _dragStart = e.GetPosition(LibraryTree);
-        _dragNode = ItemAt(e.OriginalSource)?.DataContext is LibraryNode { IsEmptySlot: false } node ? node : null;
+        var row = ItemAt(e.OriginalSource)?.DataContext as LibraryNode;
+        // A click on a mod opens and closes it, as on a folder (its window: Enter, or About this mod on its right-click menu).
+        if (row is { Mod: ModRow.Mod or ModRow.Folder or ModRow.Other or ModRow.NotInstalled } group && !OnExpander(e.OriginalSource))
+        {
+            group.IsExpanded = !group.IsExpanded;
+            if (ItemAt(e.OriginalSource) is { } groupItem) groupItem.IsSelected = true;
+            e.Handled = true;
+            _dragNode = null;
+            return;
+        }
+        // A click on a Mods building opens its window, and leaves the tree's selection where it was (mod-support §4).
+        if (row is { Mod: ModRow.Building or ModRow.Missing } && !OnExpander(e.OriginalSource) && OpenModRow(row))
+        {
+            e.Handled = true;
+            _dragNode = null;
+            return;
+        }
+        _dragNode = row is { IsEmptySlot: false, IsVirtual: false } node ? node : null;
     }
 
     private void LibraryTree_PreviewMouseMove(object sender, MouseEventArgs e)
@@ -552,6 +588,7 @@ public partial class MainWindow
         slot = null;
         if (source is null) return null;
         var on = ItemAt(e.OriginalSource)?.DataContext as LibraryNode;
+        if (on is { IsVirtual: true }) return null; // nothing can be dropped into the Mods folder
         string? target = on?.TargetFolder ?? _libraryFolder;
         if (on is { IsDirectory: false, Slot: { } s }) slot = s;
         if (target is null) return null;

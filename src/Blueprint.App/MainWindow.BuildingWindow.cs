@@ -49,7 +49,7 @@ public partial class MainWindow
         var entity = _history.Blueprint.Entities[index];
         if (_prototypes?.Find(entity.Name) is not { } info)
         {
-            Message($"{entity.Name} isn't in the game data: its settings can be changed in the JSON view.");
+            OpenSettings(entity); // Fields alone: no picture, no type's window (mod-support §6.1)
             return;
         }
         // A module in the cursor (from the palette): Ctrl+click puts it in every module slot of the machine, replacing what's there;
@@ -67,6 +67,10 @@ public partial class MainWindow
     private void OpenSettings(BlueprintEntity entity)
     {
         _settingsOf = entity.Json;
+        _fieldsView = FieldsOnly(entity);
+        _fieldsClosed.Clear();
+        _fieldsOpened.Clear();
+        _fieldsScroll = 0;
         _circuitOpen = _logisticOpen = _colorOpen = _descriptionOpen = false;
         _constantSlot = null;
         _ghostQuality = "normal";
@@ -82,6 +86,8 @@ public partial class MainWindow
     {
         if (PickerOpen) ClosePicker();
         _settingsOf = null;
+        _modView = null;
+        _modViewMod = null;
         // A module stays in the cursor, as it stays in the game's hand; anything else Ghost cursor selection gave
         // is already the hand (a building) or goes nowhere yet.
         if (_cursorItem is { } c && !IsModule(c.Item)) SetCursorItem(null);
@@ -104,6 +110,7 @@ public partial class MainWindow
     private void RefreshSettings()
     {
         if (!SettingsOpen) return;
+        if (_modView is not null) return; // a Mods building's window: no building on the canvas behind it
         if (SettingsEntity is null) CloseSettings();
         else if (!_keepWindow) ShowSettings();
     }
@@ -111,7 +118,21 @@ public partial class MainWindow
     /// <summary>Builds the window for the building: its title, columns and side panels.</summary>
     private void ShowSettings()
     {
-        if (SettingsEntity is not { } entity || _prototypes?.Find(entity.Name) is not { } info) return;
+        if (_modView is not null)
+        {
+            ShowModView();
+            return;
+        }
+        if (SettingsEntity is not { } entity) return;
+        var info = _prototypes?.Find(entity.Name);
+        if (_fieldsView || info is null)
+        {
+            ShowFields(entity, info);
+            return;
+        }
+        FieldsButton.Visibility = Visibility.Visible;
+        FieldsButton.IsChecked = false;
+        FillButton.Visibility = Visibility.Collapsed;
         string search = BuildingSearchBox.Text;
         BuildingColumns.Children.Clear();
         _settingsIcons.Clear();

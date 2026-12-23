@@ -24,7 +24,8 @@ public static class SettingsPaste
     public static Result Paste(JsonObject source, EntityInfo from, JsonObject target, EntityInfo to, MachineSettings settings, string planet)
     {
         if (ReferenceEquals(source, target)) return default;
-        if (IsRatio(from.Name) || IsRatio(to.Name)) return new(Ratio(source, from, target, to), false);
+        // A prototype the game won't paste to or from (allow_copy_paste: false, mod-support §7) neither gives nor takes.
+        if (!from.AllowCopyPaste || !to.AllowCopyPaste) return default;
 
         bool takes = false, recipeChanged = false;
         string a = from.Type, b = to.Type;
@@ -244,46 +245,6 @@ public static class SettingsPaste
     }
 
     private static JsonObject EmptySections() => new() { ["sections"] = new JsonArray(new JsonObject { ["index"] = 1 }) };
-
-    // ---- The Ratio mod (§2.4) ----
-
-    private static bool IsRatio(string name) => name is "ratio-combinator" or "ratio-wagon-reader" || name.StartsWith("ratio-billboard-", StringComparison.Ordinal);
-
-    /// <summary>
-    /// What the Ratio mod's paste handler leaves on a built Ratio building: its program and Game alerts between Ratio
-    /// combinators and billboards; onto a billboard from another building, a lamp's colour and any circuit condition,
-    /// turned off. The wagon reader takes and gives nothing.
-    /// </summary>
-    private static bool Ratio(JsonObject source, EntityInfo from, JsonObject target, EntityInfo to)
-    {
-        bool programs(string n) => n == "ratio-combinator" || n.StartsWith("ratio-billboard-", StringComparison.Ordinal);
-        if (!programs(to.Name)) return false;
-        if (programs(from.Name))
-        {
-            var tags = target["tags"] as JsonObject ?? new JsonObject();
-            tags["ratio_source"] = source["tags"]?["ratio_source"]?.DeepClone() ?? "";
-            if (source["tags"]?["ratio_game_alerts"] is JsonValue alerts && alerts.TryGetValue(out bool on) && on) tags["ratio_game_alerts"] = true;
-            else tags.Remove("ratio_game_alerts");
-            target["tags"] = tags;
-            return true;
-        }
-        if (to.Name == "ratio-combinator") return false; // a vanilla combinator's settings: the mod clears them on the built host
-        bool took = false;
-        if (from.Type == "lamp")
-        {
-            Copy(source, target, "color");
-            Copy(source, target, "always_on");
-            took = true;
-        }
-        if (source["control_behavior"]?["circuit_condition"] is JsonObject condition)
-        {
-            if (target["control_behavior"] is not JsonObject behavior) target["control_behavior"] = behavior = new JsonObject();
-            behavior["circuit_condition"] = condition.DeepClone();
-            behavior.Remove("circuit_enabled"); // the mod keeps a billboard's lamp on
-            took = true;
-        }
-        return took;
-    }
 
     // ---- JSON ----
 

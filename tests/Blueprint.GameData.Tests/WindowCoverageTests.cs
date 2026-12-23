@@ -27,7 +27,7 @@ public sealed class WindowCoverageTests
             .SelectMany(g => g.Rows).SelectMany(r => r)
             .Where(i => i.Tile is null && !i.Module)
             .Select(i => p.Find(i.Entity)!)
-            .Where(e => !WindowCoverage.Types.ContainsKey(e.Type) && !WindowCoverage.Names.ContainsKey(e.Name))
+            .Where(e => !WindowCoverage.Types.ContainsKey(e.Type))
             .Select(e => $"{e.Type} ({e.Name})")
             .Distinct().Order().ToList();
         Assert.AreEqual(0, missing.Count, "no row: " + string.Join(", ", missing));
@@ -53,12 +53,13 @@ public sealed class WindowCoverageTests
     }
 
     [TestMethod]
-    public void NamesWinOverTypes()
+    public void ModsBuildingsTakeTheirTypesWindow()
     {
-        Assert.AreEqual(WindowKind.Ratio, WindowCoverage.For("arithmetic-combinator", "ratio-combinator").Kind);
+        // mod-support §8 step 0: nothing by name; the Ratio mod's buildings are their types.
+        Assert.AreEqual(WindowKind.ArithmeticCombinator, WindowCoverage.For("arithmetic-combinator", "ratio-combinator").Kind);
         Assert.AreEqual(WindowKind.ArithmeticCombinator, WindowCoverage.For("arithmetic-combinator", "arithmetic-combinator").Kind);
-        Assert.AreEqual(WindowKind.Ratio, WindowCoverage.For("lamp", "ratio-billboard-xl").Kind);
-        Assert.AreEqual(WindowKind.Fallback, WindowCoverage.For("constant-combinator", "ratio-wagon-reader").Kind);
+        Assert.AreEqual(WindowKind.Lamp, WindowCoverage.For("lamp", "ratio-billboard-xl").Kind);
+        Assert.AreEqual(WindowKind.ConstantCombinator, WindowCoverage.For("constant-combinator", "ratio-wagon-reader").Kind);
         Assert.AreEqual(WindowKind.Fallback, WindowCoverage.For("some-mod-type", "some-mod-building").Kind);
     }
 }

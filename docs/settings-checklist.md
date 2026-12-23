@@ -183,10 +183,10 @@ Status words: **Done**; **Drawn** (shown in alt mode, not yet editable); **To do
 
 ### Circuit network
 
-**Constant combinator** (the user's mod's ratio-wagon-reader is one, but opens the mod's read-only window: the fallback, m4-design §5)
+**Constant combinator** (the user's mod's ratio-wagon-reader is one, but opens on Fields only; it neither gives nor takes pasted settings, `allow_copy_paste: false`; mod-support.md)
 - Output off/on switch `is_on` (default on); sections `sections` (as logistic sections, with signals of any type; "Add section"); description `player_description` ("Add description"). **To do.**
 
-**Arithmetic combinator** (ratio-combinator is one, but opens the mod's Ratio window, m4-design §5)
+**Arithmetic combinator** (ratio-combinator is one, but opens on Fields only; mod-support.md)
 - Window: input (first signal or constant, its red/green checkboxes; operation; second signal or constant, its red/green checkboxes), output signal, the live input and output signals, description. First input (signal or constant, with its networks), operation (`*` by default; `+ - * / % ^ << >> AND OR XOR`), second input (signal or constant, with its networks), output signal; description. **To do.**
 
 **Decider combinator**
@@ -201,7 +201,7 @@ Status words: **Done**; **Drawn** (shown in alt mode, not yet editable); **To do
 **Display panel**
 - Window: always show in alt mode `always_show`; show tag in chart `show_in_chart`. Unwired: one icon `icon` and text `text`. Wired: "Connected to" at the top and a list of messages ("Add new message"), each an icon, a label and a condition (`control_behavior.parameters`). The only window that changes when a wire is attached. **To do.**
 
-**Lamp** (small lamp; the Ratio billboards are lamps but open the mod's Ratio window, m4-design §5)
+**Lamp** (small lamp; the Ratio billboards are lamps, but open on Fields only; mod-support.md)
 - Window: colour `color` (a swatch and an eyedropper in the title row); always on `always_on`. Circuit, input only: enable if; use colors `use_colors` with mode `color_mode`: color mapping, color components (red, green and blue signals) or packed RGB (one RGB signal); the game writes the four signals once wired. Logistic condition. **To do.**
 
 ### Defence

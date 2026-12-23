@@ -66,7 +66,8 @@ public sealed record EntityInfo(string Name, string Type, Box CollisionBox, IRea
     IReadOnlyList<SpriteLayer>[]? FlippedCircuitConnector = null,
     IReadOnlyList<FluidPort>? Ports = null, bool PortsNeedFluidRecipe = false, PipeArt? Pipe = null, int UndergroundReach = 0,
     WallArt? Wall = null, GateArt? Gate = null, string? FastReplace = null, InserterArt? Inserter = null, AltIcons? Alt = null, MachineRules? Machine = null,
-    CircuitWiring? Circuit = null, int InventorySize = 0, int FilterCount = 0, LogisticInfo? Logistic = null, int InventoryBonus = 0, SlotCounts? Slots = null, double SwitchReach = 0)
+    CircuitWiring? Circuit = null, int InventorySize = 0, int FilterCount = 0, LogisticInfo? Logistic = null, int InventoryBonus = 0, SlotCounts? Slots = null, double SwitchReach = 0,
+    bool AllowCopyPaste = true)
 {
     /// <summary>
     /// The grid a blueprint holding it moves by, in tiles: 2 for rails (their pieces sit on a
@@ -226,6 +227,13 @@ public sealed class Prototypes
 
     /// <summary>The items that place buildings, by item group and subgroup, as the game's crafting menu orders them.</summary>
     public IReadOnlyList<PaletteGroup> Palette { get; private set; } = [];
+
+    /// <summary>
+    /// Every building a blueprint can hold (mod-support §3.3), with the item that places it: an item names it as its
+    /// <c>place_result</c>, a rail planner lists it in <c>rails</c>, or its <c>placeable_by</c> names the item; the item
+    /// isn't hidden; the entity isn't hidden, has <c>player-creation</c> and lacks <c>not-blueprintable</c>.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> Blueprintable { get; private set; } = new Dictionary<string, string>();
 
     public int EntityCount => _entities.Count;
 
@@ -569,7 +577,9 @@ public sealed class Prototypes
                     LogisticInfo.Read(type.Name, p),
                     p.TryGetProperty("inventory_size_bonus", out var ib) && ib.ValueKind == JsonValueKind.Number ? ib.GetInt32() : 0,
                     SlotCounts.Read(raw, p),
-                    type.Name == "power-switch" && p.TryGetProperty("wire_max_distance", out var wmd) && wmd.ValueKind == JsonValueKind.Number ? wmd.GetDouble() : 0));
+                    type.Name == "power-switch" && p.TryGetProperty("wire_max_distance", out var wmd) && wmd.ValueKind == JsonValueKind.Number ? wmd.GetDouble() : 0,
+                    // The game's own paste refuses a prototype that sets this false (mod-support §7).
+                    !(p.TryGetProperty("allow_copy_paste", out var acp) && acp.ValueKind == JsonValueKind.False)));
             }
         }
         var tileColors = new Dictionary<string, (byte, byte, byte)>(StringComparer.Ordinal);
@@ -613,6 +623,58 @@ public sealed class Prototypes
         result.Shortcuts = Shortcut.Read(raw);
         ReadInstruments(raw, result._instruments);
         result.Palette = ReadPalette(raw, entities, collisionLayers);
+        result.Blueprintable = ReadBlueprintable(raw);
+        return result;
+    }
+
+    /// <summary>The buildings a blueprint can hold, each with the item that places it (see <see cref="Blueprintable"/>).</summary>
+    internal static Dictionary<string, string> ReadBlueprintable(JsonElement raw)
+    {
+        static bool Flag(JsonElement e, string flag) =>
+            e.TryGetProperty("flags", out var f) && f.ValueKind == JsonValueKind.Array
+            && f.EnumerateArray().Any(x => x.ValueKind == JsonValueKind.String && x.GetString() == flag);
+        static bool Hidden(JsonElement e) => e.TryGetProperty("hidden", out var h) && h.ValueKind == JsonValueKind.True || Flag(e, "hidden");
+
+        // Items (any prototype with a stack size or a place_result), hidden or not, and what each places.
+        var items = new Dictionary<string, bool>(StringComparer.Ordinal); // name -> hidden
+        var placedBy = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var type in raw.EnumerateObject())
+        {
+            if (type.Value.ValueKind != JsonValueKind.Object) continue;
+            foreach (var proto in type.Value.EnumerateObject())
+            {
+                var p = proto.Value;
+                if (p.ValueKind != JsonValueKind.Object || !p.TryGetProperty("stack_size", out _)) continue;
+                bool hidden = Hidden(p);
+                items.TryAdd(proto.Name, hidden);
+                if (hidden) continue;
+                if (p.TryGetProperty("place_result", out var placed) && placed.ValueKind == JsonValueKind.String)
+                    placedBy.TryAdd(placed.GetString()!, proto.Name);
+                if (p.TryGetProperty("rails", out var rails) && rails.ValueKind == JsonValueKind.Array)
+                    foreach (var rail in rails.EnumerateArray())
+                        if (rail.ValueKind == JsonValueKind.String) placedBy.TryAdd(rail.GetString()!, proto.Name);
+            }
+        }
+
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var type in raw.EnumerateObject())
+        {
+            if (type.Value.ValueKind != JsonValueKind.Object) continue;
+            foreach (var proto in type.Value.EnumerateObject())
+            {
+                var p = proto.Value;
+                if (p.ValueKind != JsonValueKind.Object || !p.TryGetProperty("collision_box", out _)) continue;
+                if (Hidden(p) || !Flag(p, "player-creation") || Flag(p, "not-blueprintable")) continue;
+                string? item = placedBy.GetValueOrDefault(proto.Name);
+                if (item is null && p.TryGetProperty("placeable_by", out var by))
+                {
+                    var choices = by.ValueKind == JsonValueKind.Array ? by.EnumerateArray().ToList() : [by];
+                    item = choices.Select(c => c.ValueKind == JsonValueKind.Object && c.TryGetProperty("item", out var i) && i.ValueKind == JsonValueKind.String ? i.GetString() : null)
+                        .FirstOrDefault(i => i is not null && items.TryGetValue(i, out bool hidden) && !hidden);
+                }
+                if (item is not null) result.TryAdd(proto.Name, item);
+            }
+        }
         return result;
     }
 

@@ -1,11 +1,15 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
+using Blueprint.GameData;
 using Blueprint.Library;
 
 namespace Blueprint.App;
 
-/// <summary>A file or folder in the library tree.</summary>
+/// <summary>What a row of the Mods folder is (docs/mod-support.md §4); None for files and folders.</summary>
+public enum ModRow { None, Folder, Mod, Other, Building, NotInstalled, Missing }
+
+/// <summary>A file or folder in the library tree, or a row of the virtual Mods folder.</summary>
 public sealed class LibraryNode : INotifyPropertyChanged
 {
     private bool _isExpanded;
@@ -31,6 +35,75 @@ public sealed class LibraryNode : INotifyPropertyChanged
         Slot = slot;
         Book = book;
         Signals = [];
+    }
+
+    /// <summary>A row of the Mods folder: nothing on disk. Its path starts with '&lt;', which no file name can.</summary>
+    private LibraryNode(ModRow row, string path, string label, LibraryNode? parent, IReadOnlyList<(string? Type, string Name)> signals)
+    {
+        Path = path;
+        Kind = ItemKind.Folder;
+        Parent = parent;
+        Mod = row;
+        _label = label;
+        Signals = signals;
+    }
+
+    private readonly string? _label;
+
+    /// <summary>Which Mods row it is; None for a file, folder or empty slot.</summary>
+    public ModRow Mod { get; }
+
+    /// <summary>A row of the Mods folder, which nothing on disk backs.</summary>
+    public bool IsVirtual => Mod != ModRow.None;
+
+    /// <summary>A Mods building row's entity.</summary>
+    public string? Entity { get; private init; }
+
+    /// <summary>Whether a Mods building can be taken: the palette offers it (rails through a planner wait for M5).</summary>
+    public bool Takeable { get; private init; }
+
+    /// <summary>A Mods mod row's mod.</summary>
+    public ModInfo? ModInfo { get; private init; }
+
+    public const string ModsPath = "<mods>";
+
+    /// <summary>
+    /// The Mods folder (mod-support §4): each enabled mod with buildings, in load order, holding its buildings; then
+    /// Other mods. <paramref name="names"/> gives a building's name; <paramref name="takeable"/> whether the palette has it.
+    /// </summary>
+    public static LibraryNode ModsFolder(ModCatalog catalog, IReadOnlyDictionary<string, string> items,
+        Func<string, string> names, Func<string, bool> takeable, IReadOnlyList<(string Name, int Buildings, int Files)> notInstalled)
+    {
+        var folder = new LibraryNode(ModRow.Folder, ModsPath, "Mods", null, []);
+        void AddBuildings(LibraryNode parent, IEnumerable<string> buildings)
+        {
+            foreach (var b in buildings.OrderBy(names, StringComparer.CurrentCultureIgnoreCase))
+                parent.Children.Add(new LibraryNode(ModRow.Building, parent.Path + "/" + b, names(b), parent,
+                    items.TryGetValue(b, out var item) ? [(null, item)] : [])
+                { Entity = b, Takeable = takeable(b) });
+        }
+        foreach (var mod in catalog.Mods)
+        {
+            var node = new LibraryNode(ModRow.Mod, ModsPath + "/" + mod.Name, $"{mod.Title} {mod.Version}", folder, []) { ModInfo = mod };
+            AddBuildings(node, mod.Buildings);
+            folder.Children.Add(node);
+        }
+        if (catalog.OtherBuildings.Count > 0)
+        {
+            var other = new LibraryNode(ModRow.Other, ModsPath + "/<other>", "Other mods", folder, []);
+            AddBuildings(other, catalog.OtherBuildings);
+            folder.Children.Add(other);
+        }
+        // Names the library uses that the game data lacks (§4): what a tester without a mod sees. Nothing here can be taken.
+        if (notInstalled.Count > 0)
+        {
+            var missing = new LibraryNode(ModRow.NotInstalled, ModsPath + "/<missing>", "Not installed", folder, []);
+            foreach (var (name, buildings, files) in notInstalled.OrderBy(n => n.Name, StringComparer.Ordinal))
+                missing.Children.Add(new LibraryNode(ModRow.Missing, missing.Path + "/" + name,
+                    $"{name}  ·  {buildings} in {files} {(files == 1 ? "blueprint" : "blueprints")}", missing, []) { Entity = name });
+            folder.Children.Add(missing);
+        }
+        return folder;
     }
 
     /// <summary>
@@ -76,10 +149,18 @@ public sealed class LibraryNode : INotifyPropertyChanged
     public ObservableCollection<LibraryNode> Children { get; } = [];
 
     /// <summary>The name shown: a folder's name, or a file's without ".txt".</summary>
-    public string Name => IsEmptySlot ? "Empty slot" : IsDirectory ? System.IO.Path.GetFileName(Path) : System.IO.Path.GetFileNameWithoutExtension(Path);
+    public string Name => _label ?? (IsEmptySlot ? "Empty slot" : IsDirectory ? System.IO.Path.GetFileName(Path) : System.IO.Path.GetFileNameWithoutExtension(Path));
 
     /// <summary>A Segoe Fluent Icons / MDL2 glyph for the kind.</summary>
-    public string Glyph => IsEmptySlot ? "\uE739" : Kind switch // an empty square
+    public string Glyph => Mod switch
+    {
+        ModRow.Folder or ModRow.Mod or ModRow.Other => "\uEA86", // puzzle piece
+        ModRow.Building => "\uE713",                          // gear
+        ModRow.NotInstalled or ModRow.Missing => "\uE7BA",   // warning
+        _ => IsEmptySlot ? "\uE739" : KindGlyph,               // an empty square
+    };
+
+    private string KindGlyph => Kind switch
     {
         ItemKind.Folder => "\uE8B7",                // folder
         ItemKind.Book => "\uE82D",                  // book
@@ -89,7 +170,18 @@ public sealed class LibraryNode : INotifyPropertyChanged
         _ => "\uE783",                              // error
     };
 
-    public string ToolTip => IsEmptySlot ? $"Slot {Slot + 1}: drag or paste a blueprint here" : Kind switch
+    public string ToolTip => Mod switch
+    {
+        ModRow.Folder => "Your enabled mods' buildings, from the game data (nothing on disk here)",
+        ModRow.Mod => $"{ModInfo?.Name} {ModInfo?.Version}\n{ModInfo?.Location}\nClick or Enter: what the designer knows of it",
+        ModRow.Other => "Buildings no mod's locale or art claims",
+        ModRow.Building => Takeable ? $"{Entity}\nClick or Enter: the fields its mod writes for it" : $"{Entity}\nPlaced with the rail planner (M5)",
+        ModRow.NotInstalled => "Buildings your blueprints use that the game data doesn't have:\ntheir mods aren't installed or enabled. They can't be drawn or placed,\nand come back as they are on export.",
+        ModRow.Missing => $"{Entity}\nNot in the game data: its mod isn't installed or enabled",
+        _ => FileToolTip,
+    };
+
+    private string FileToolTip => IsEmptySlot ? $"Slot {Slot + 1}: drag or paste a blueprint here" : Kind switch
     {
         ItemKind.Unreadable => "Not a blueprint string: " + Path,
         _ => IsActive ? Path + "\nActive blueprint of its book" : Path,
@@ -120,7 +212,7 @@ public sealed class LibraryNode : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
 
     /// <summary>The folder a paste or drop onto this node goes into: itself if a folder, else its folder.</summary>
-    public string TargetFolder => Book ?? (IsDirectory ? Path : System.IO.Path.GetDirectoryName(Path)!);
+    public string? TargetFolder => IsVirtual ? null : Book ?? (IsDirectory ? Path : System.IO.Path.GetDirectoryName(Path)!);
 
     /// <summary>
     /// The tree under a folder: its children in the library's order (books by slot), and theirs.

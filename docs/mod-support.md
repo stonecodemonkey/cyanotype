@@ -1,6 +1,6 @@
 # Mod support: spec
 
-**Status:** draft 5, 2026-12-23. It takes in review rounds 1 (18 issues, 4 major), 2 (5, 3 major), 3 (5, 1 major) and 4 (2, 1 major). Round 5 found no major issues; its one wording fix is in. **Approved by the user, 2026-12-23.** Not approved. Build nothing from it until an agent's review finds no issues and the user approves it.
+**Status:** draft 9, 2026-12-23. Draft 5 took in review rounds 1 (18 issues, 4 major), 2 (5, 3 major), 3 (5, 1 major) and 4 (2, 1 major); round 5 found no major issues, and its one wording fix is in. **Approved by the user, 2026-12-23.** Drafts 6 to 8 are the user's amendments of the same day: a mod's building opens on Fields, and has no other view; its type's window, which the mod may not use, isn't offered (§6.1). A configured building comes from the game; the Mods folder is information only (§4); a mod's building opens an editor for every field learned for it, in one scroll, with a text editor big enough for a program and Fill screen (§6.1, §6.3). Draft 8's setups and Take are struck.
 
 ## 1. Decided with the user (2026-12-23)
 
@@ -11,7 +11,8 @@
 - **Learning from the library is sound:** the whole library, not only the folder being edited (§5).
 - **No helpers in the game for mod support:** nothing of mod support runs in Factorio. (Library import, [library-import.md](library-import.md), launches its own export scenario. It is a separate feature, and the user asked for it.)
 - **No declaration file:** a file the mod's author has to write limits users to the mods whose authors write one.
-- **The adaptive editor:** any building's JSON as a tree of fields, each with a control chosen by its kind (§6). It is not a raw JSON editor. Fields the designer knows are read-only in it.
+- **The adaptive editor:** any building's JSON as a tree of fields, each with a control chosen by its kind (§6). It is not a raw JSON editor. Fields the designer knows are read-only in it. A click on a mod's building opens it (§6.1).
+- **Configured in the game** (the user, 2026-12-23): Fields edits the values a building has; it doesn't add or remove fields. A mod's fields are set up in the game, brought back as a blueprint (pasted into the library, or by [library-import.md](library-import.md)) and learned (§5); then every building of that name gets an editor for them (§6.3).
 - **No about page** for a mod: no settings values, no changelog.
 
 ## 2. What an installed mod gives the designer
@@ -96,22 +97,20 @@ A mod's hidden helpers stay out, as they stay out of blueprints in the game. A m
 
   Each mod entry holds:
   - **its buildings:** each with its icon and name from the game data;
-  - **under each building, its learned setups (§5.3).**
+  - **a click on a building opens its window (below), with what the library shows of it.**
 - **Not installed:** an entry for the names the library uses that the game data lacks.
-  - Each name shows how many buildings and how many blueprints use it, and its learned setups.
+  - Each name shows how many buildings and how many blueprints use it.
   - Nothing there can be taken: the designer can't draw or place a building it has no data for.
-  - Its setups show their fields, read-only, on a click.
+  - A click opens its window, as for a building.
 
   This is what a beta tester without a mod sees, rather than only grey boxes.
-- **Using them:**
-  - **A click** on a building or a setup takes it; **Enter** does the same on the selected one. Moving the selection with the arrow keys takes nothing.
-  - **A building** goes into the hand, as from the palette. A building the palette doesn't offer, such as a mod's curved or elevated rail (placed through a rail planner), is listed greyed, with "placed with the rail planner (M5)", and can't be taken until M5.
-  - **A setup** goes into the hand as a one-building blueprint, as Ctrl+C makes one (§5.3). It places, turns and flips as a pasted blueprint does.
-  - Taking doesn't change what the canvas shows. The blueprint being edited stays open, and the tree's selection goes back to it.
-  - With no blueprint open, nothing is taken, and the status line says so.
-- **Its right-click menu:**
-  - on a setup, **Show where used** lists the blueprints that use it; a click opens one;
-  - on a mod, **Reveal in File Explorer** opens the mod's folder at its path in `mods\` (a link as the link), or selects its zip.
+- **Using them** (draft 9, the user: "it should just show you what is available"): the Mods folder is information. It tells users that the designer found their mods installed and what it knows of them; nothing is taken from it. Buildings are placed from the palette, as the game's are.
+  - **A click** on a mod (or on Mods, Other mods, Not installed) opens and closes it, as on a folder. **A click** on a building or a Not installed name, **Enter** on any of them, or **About this mod** on a mod's right-click menu, opens its window in the building window's frame (m4-design §2: centred, dragged by its title, closed by Esc, E or ×; clicks on the canvas do nothing while it's open). Moving the selection with the arrow keys opens nothing.
+  - **A mod's window:** installed and enabled, its name and version, where it is (Reveal in File Explorer), what it needs, and its buildings, each with how many the library holds and how many fields are learned for it.
+  - **A building's window:** its mod, how many the library holds and in how many blueprints, and **Fields in your blueprints**: each field learned under `tags` (§5.2), with its kinds in words and "seen in N of M", the values seen in its tooltip. These are the fields the mod writes into blueprint strings for this building, as far as the library shows them. When nothing is learned, how to teach the designer: "Set one up in the game, copy it into a blueprint, and paste the string into the library (Ctrl+V)", or import the game's library ([library-import.md](library-import.md)).
+  - A Not installed name opens the same building window.
+  - (Draft 8 had setups with Take, and Take without settings, here: struck.)
+- **Its right-click menu:** on a mod, **Reveal in File Explorer** opens the mod's folder at its path in `mods\` (a link as the link), or selects its zip.
 
 ## 5. Learning from the library
 
@@ -145,36 +144,24 @@ A field is a path under `tags`, such as `tags.ratio_source`, or `tags.a.b` in a 
 - **Values:**
   - for numbers, the smallest and largest;
   - for text and numbers, up to five distinct values, the most common first, each cut to 200 characters for the hint;
-  - the most common value in full, for Add field (§6.3).
+  - the most common value in full.
 
 ### 5.3 Setups
 
-A setup is a distinct `tags` object seen on buildings of one name, compared as JSON, ignoring key order. Each setup keeps:
-- its tags;
-- how many buildings use it;
-- the blueprints they're in.
-
-**Its name in the tree** is the building's name and a short tag:
-- the first line with text in its first text field, cut to 40 characters (a Ratio program's first comment line);
-- otherwise its first field as `key = value`.
-
-Setups are listed by use, the most used first. A setup used by one building only is still listed.
-
-Setups hold only `tags`, because the rest of a building is the game's: a recipe or a circuit condition is set in the type's window. **A setup in hand** is the building as the designer places it from the palette, with the fields the game writes on placing (`PlacedDefaults`, for example `operation` and `second_constant` for an arithmetic combinator), at normal quality and facing north, with these tags added.
+Struck in draft 9 (the user: the Mods folder only shows what is available). A building gets its settings in its editor (§6.3), from the fields learned.
 
 ## 6. The Fields view
 
 ### 6.1 Where it shows
 
-- **In a building's window.** For a mod's building (§3), and any building with `tags`, the window gets a **Fields** section at the bottom of its last column. The type's window is shown as it is today, built from the game data: the Ratio combinator opens the arithmetic combinator's window with Fields under it.
-  - A window that is a picker for the moment (Select a recipe) shows Fields once the picker is done.
-  - The fallback window (m4-design §5.12) shows Fields in place of the line "Its settings are kept as they are".
-- **As a window of its own.** A **Fields** button in every building window's title bar opens Fields as its own window, over the building's window. It shows all of the entity's JSON, read-only outside `tags`; it is the way to see everything a building holds.
-  - It has its own hook on every edit (the edit history's `Changed`), apart from the building's window and `SettingsOpen`. It is refreshed after every edit, and closes when its building is gone (undone, mined).
-  - It closes with the building's window it was opened from.
-  - There is one Fields window at a time.
-- **For a building the game data lacks.** A click on it opens the Fields window alone, read-only outside `tags`. It has no picture and no type's window, because there is no data for them. Today the click only shows a message.
-  - It counts as an open building window: clicks on the canvas do nothing while it is open (m4-design §2), and Esc or E close it.
+Fields is a view of the building's window (m4-design §2): the same frame, title bar, place and closing, showing all of the entity's JSON as a tree, read-only outside `tags` (§6.2). The window shows either its type's view or Fields, never both at once, so no value is ever shown twice to be kept in step. (Draft 5 had a Fields section under the type's window and a separate Fields window; the user amended it, 2026-12-23.)
+
+- **A mod's building** (§3: a mod's, or under Other mods) **has only Fields.** Nothing on disk says whether a mod uses its type's window or replaces it with its own, and the type ("arithmetic combinator") means nothing to someone using the mod, so its type's window isn't offered (the user, 2026-12-23). The Ratio combinator opens on its fields; its `tags` are edited there, and the game's fields (its `control_behavior`, set by the mod's script) are shown read-only.
+- **The game's buildings** open on their type's view, as today. A **`{ }`** toggle in the title bar switches the window to Fields and back: it is the way to see everything a building holds.
+- **A building the game data lacks** opens on Fields, with no picture, because there is no data for one. Before, the click only showed a message.
+- **Fields shows**, from the top: the building's picture, when the game data has it; for a mod's building, the line of §6.5; the tree. A building without `tags` says so under the tree.
+- **It is the building's window in every respect:** clicks on the canvas do nothing while it is open; Esc or E close it; undo and redo, or an edit from elsewhere, rebuild it (§6.3); it closes when the building is gone (undone, mined). The circuit and logistic panels belong to the type's view and are hidden in Fields.
+- Switching keeps the window where it is. A window reopened opens on its building's view (above), not the one last shown.
 
 ### 6.2 What is read-only
 
@@ -215,17 +202,19 @@ Each field is a row: its label (§6.4), then a control for its kind. Objects and
 - Each commit is one step of undo, as the building windows' edits are.
 
 **Commits don't rebuild the view:**
-- A Fields commit is an edit whose control already shows it: the view that made it isn't rebuilt, so the box just clicked keeps the focus. Only that view is spared. The window's `_keepWindow` is set only when the commit came from the section in the building's window. The other view, if open, is rebuilt by path (below), so it never holds a value older than the blueprint's.
+- A Fields commit is an edit whose control already shows it: the view isn't rebuilt (the window's `_keepWindow`), so the box just clicked keeps the focus.
 - When the view must be rebuilt, after undo, redo or an edit from elsewhere, it keeps by each field's path:
   - which branches are open;
   - its scroll position;
   - which field had the focus.
 - A box holding an edit not yet committed when another edit changes that field loses the uncommitted text and shows the new value.
 
-**Add and remove:**
-- **Remove:** a × at the end of a row removes that field, or that list item, as one step of undo. Removing the last field removes `tags`.
-- **Add field:** at the foot of `tags` and of each object branch. It lists the fields learned at that path for this building's name that it lacks, with how often each is seen. Picking one adds it with its most common value in full, or empty text, `false` or `0` when no value is known.
-- **Add item:** at the foot of each list. It adds an item of the kind the list's items have, and is offered only when that kind is known.
+**The editor** (draft 9, the user, 2026-12-23): a click on a mod's building in a blueprint opens "a designer that shows the learned fields and has an editor for each".
+- **Settings** lists every field learned for this building's name (§5.2) at each level of `tags`, in the order first seen, then any other field this building has. Each has its editor, set or not: a field this building lacks shows "not set", and its first edit sets it, making `tags` and the objects on the way (`FieldEdits.SetCreating`). A field is never added or removed otherwise: the fields come from the game (§1).
+- **One scroll** holds the whole view: the picture, the mod's line, Settings, and the game's fields, read-only, in a section at the bottom, closed to start with on a mod's building ("Fields the game keeps").
+- **Text that needs a text editor** (learned or seen with line breaks: a program) gets one the column's full width, 260 pixels tall, in a fixed font, without wrapping, its label above.
+- **Fill screen**, a toggle in the title bar, spreads the window over the canvas and makes the text editor taller; it is remembered while the app runs.
+- A building with no field learned and no `tags` shows how to teach the designer (§4).
 
 **Nothing else changes:**
 - An edit never changes a field's kind.
@@ -246,11 +235,11 @@ Otherwise, the key is made readable, the way `Pretty` shows names: `ratio_source
 
 ### 6.5 Saying what the designer can't know
 
-A muted line heads Fields on a mod's building: "*Mod title* keeps its own settings for this building. The designer shows and edits them as stored and can't check them. In the game, the mod may show its own window, and may ignore or clear settings this window offers."
+A muted line heads Fields on a mod's building: "*Mod title* keeps its own settings for this building. The designer shows and edits them as stored and can't check them. In the game, the mod may show its own window, and may ignore or clear settings this window offers." Under Other mods, "A mod" stands for the title.
 
 ## 7. What stays as it is
 
-- **Settings paste** (m4-design-step6 §2) follows the game's engine and copies no `tags`. It also honours `allow_copy_paste: false` from the game data, for every prototype: such a building neither gives nor takes settings, as in the game. Apart from the crash site's wrecks, the user's data has one such building a blueprint can hold: Ratio's wagon reader. (Ratio's `ratio-output-red` and `-green` have it too, but are hidden helpers, left out by §3.3.) In the game, a mod copies its tags in its own script, which the designer can't know. Reuse goes through setups (§5.3), and through copying and pasting buildings, which keeps `tags` as the game's blueprints do.
+- **Settings paste** (m4-design-step6 §2) follows the game's engine and copies no `tags`. It also honours `allow_copy_paste: false` from the game data, for every prototype: such a building neither gives nor takes settings, as in the game. Apart from the crash site's wrecks, the user's data has one such building a blueprint can hold: Ratio's wagon reader. (Ratio's `ratio-output-red` and `-green` have it too, but are hidden helpers, left out by §3.3.) In the game, a mod copies its tags in its own script, which the designer can't know. Reuse goes through copying and pasting buildings, which keeps `tags` as the game's blueprints do.
 - **Round trips** are unchanged: a blueprint opened and exported without edits comes back with the same JSON.
 - **Drawing:** a mod's buildings are drawn by their sprites, as today. What a mod draws while the game runs isn't drawn.
 
@@ -259,12 +248,12 @@ A muted line heads Fields on a mod's building: "*Mod title* keeps its own settin
 **0. Remove what was written by hand for Ratio, and amend the specs.**
 - Code:
   - `WindowKind.Ratio`, and `WindowCoverage.Names` with its rows. It held only Ratio's exceptions, so it is removed, with the words in `WindowCoverage`'s summary that cite them. The Ratio combinator and billboards take their type's window, the arithmetic combinator's and the lamp's.
-  - The wagon reader moves from the fallback window to the constant combinator's. The mod's own window for it is read-only (m4-design §5), so the designer offers signals the mod never sets. That is the price of "generic or not at all", and §6.5's line says so on the window. The user sees it named here, and approves it with this spec.
+  - The wagon reader moves from the fallback window to the constant combinator's. The mod's own window for it is read-only (m4-design §5), so the designer offers signals the mod never sets. That is the price of "generic or not at all", and §6.5's line says so on the window. The user sees it named here, and approves it with this spec. (Superseded by draft 7: like every mod's building, it now opens on Fields only, §6.1, so no signals the mod never sets are offered.)
   - the Ratio rules in `SettingsPaste` (`IsRatio`, `Ratio`, m4-design-step6 §2.4), replaced by the generic `allow_copy_paste: false` rule (§7), read into the game data. Without it the wagon reader, which `IsRatio` kept out, would start taking pastes;
   - their tests in `WindowCoverageTests` and `SettingsPasteTests`.
 - Specs:
   - **m4-design:**
-    - §5, "Mods' buildings": the rule "a mod building whose window the mod replaces never gets its type's window" is struck, with its two Ratio bullets, the combinator and billboards, and the wagon reader "taking the fallback window". A mod's building takes its type's window, with Fields (this spec, §6).
+    - §5, "Mods' buildings": the rule "a mod building whose window the mod replaces never gets its type's window" is struck, with its two Ratio bullets, the combinator and billboards, and the wagon reader "taking the fallback window". A mod's building opens on Fields only (this spec, §6.1).
     - The §5.12 rows that name Ratio buildings, and its test bullet "rows can name a prototype as well as a type".
     - §9 step 6 ("the Ratio window's page and window").
   - **m4-design-step6:**
@@ -273,7 +262,7 @@ A muted line heads Fields on a mod's building: "*Mod title* keeps its own settin
     - §6, the done check: M4's check becomes a vanilla circuit build, as the user agreed (2026-12-23). The Ratio build moves to this spec's §8 step 6.
   - **m4-plan:** its goal line ("Done when a wired Ratio setup…") and step 11, the done check, become the vanilla check; step 10 points here.
   - **proposal.md:** the feature row "Ratio scripts" becomes generic mod support, pointing here; the M4 row's "A wired Ratio setup made in the app works in game" becomes the vanilla check, and the Ratio setup moves to mod support.
-  - **settings-checklist.md:** the Ratio rows (the combinator, the billboards, the wagon reader) take their type's window, with Fields.
+  - **settings-checklist.md:** the Ratio rows (the combinator, the billboards, the wagon reader) open on Fields only.
   - **m4-design-step6:** its title, its sources and §8's "The Ratio pairs (§2.4)" stop pointing at the struck sections.
   - **And every other mention of the Ratio window** in the docs, found by a search for "ratio" that ignores case (the wagon reader is often named only `ratio-wagon-reader`) before step 0 is closed.
   - **toolbar-design §3:** Planners is first after Mods.
@@ -293,14 +282,13 @@ A muted line heads Fields on a mod's building: "*Mod title* keeps its own settin
 - the user's install gives Ratio five buildings, from its unversioned, linked folder;
 - a mod's rails placed through a rail planner or `placeable_by` are listed.
 
-**2. The library index** (§5): the background scan, `learned.json` with its format number, kinds, setups. Tests:
+**2. The library index** (§5): the background scan, `learned.json` with its format number, kinds; Not installed in the Mods folder (left from step 1); the hints (§6.3). Built 2026-12-23. Tests:
 - kinds, with whole numbers needing 3 values;
-- setups compared without key order;
 - a changed file read again;
 - a deleted file and a moved file;
 - a changed format number.
 
-**3. Fields, read-only** (§6.1, §6.2): the section, the Fields window and its refresh, a building the game data lacks. Test: open on every building in `samples\`, and nothing changes.
+**3. Fields, read-only** (§6.1, §6.2): the view, the `{ }` toggle for the game's buildings, which view a click opens on, its refresh, a building the game data lacks. Tests: Fields on every building in `samples\`, and nothing changes; a Ratio building opens on Fields only, a game building on its type's view. Built 2026-12-23, before step 2, with step 4's editing of values.
 
 **4. Fields, editing `tags`** (§6.3 to §6.5). Tests:
 - each kind's control and commit;
@@ -309,22 +297,22 @@ A muted line heads Fields on a mod's building: "*Mod title* keeps its own settin
 - add and remove, nested and in lists;
 - undo;
 - focus kept across a commit, and open branches across a rebuild;
-- an edit in the section shows in the Fields window, and the other way round;
-- the Fields window alone, for a building the game data lacks, refreshes on undo and closes when the building is gone;
+- on a game building with `tags`, an edit in Fields shows in the type's view after switching, and the other way round;
+- Fields, for a building the game data lacks, refreshes on undo and closes when the building is gone;
 - labels matched, and refused for parameters and rich text.
 
-**5. Setups in the tree:** in hand, Show where used.
+**5. Setups:** struck in draft 9. The editor (§6.3) and the Mods folder's information windows (§4) built 2026-12-23.
 
 **6. The check:**
-- **The user's own Ratio blueprints:** a new Ratio combinator gets its program through a setup and through Fields, is exported, and runs in the game.
+- **The user's own Ratio blueprints:** a new Ratio combinator gets its program in its editor, is exported, and runs in the game.
 - **The tester's case:** the designer run against a dump without the Ratio mod. Ratio buildings are listed under Not installed, open in the Fields window, and come back unchanged on export.
 
 ## 9. To confirm
 
 1. Whether a mod's `thumbnail.png` can be any size. The game shows it at 144 × 144; the tree draws it at the icon size.
-2. How large `learned.json` grows on a big library, and whether reading it at start-up costs noticeable time. Measure on the user's library.
+2. ~~How large `learned.json` grows~~ Measured on the user's library (2026-12-23): 237 files read in full, app start included, in under 3 s; `learned.json` is 60 KB.
 3. **The limit of learning, measured on the user's library (2026-12-23):**
    - The library has 237 blueprint files and 57,886 entities. `tags` appears on 4 Ratio combinators and 1 billboard, all `ratio_source`. One of them, in `Step 6 tests`, was written by the reverted Ratio window.
-   - `ratio_game_alerts` is never seen, so Add field can't offer it. A field the user has never used can't be learned.
-   - Whether to offer "New field…" (a name and a kind, typed by the user) for that case is for the user to decide.
+   - `ratio_game_alerts` is never seen, so it can't be learned until a building that has it comes back from the game.
+   - Decided by the user, 2026-12-23: that is the way, not fields typed in the designer (§1, "Configured in the game").
    - Library import ([library-import.md](library-import.md)) brings in the game's library, which may hold more.

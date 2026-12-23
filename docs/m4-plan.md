@@ -1,6 +1,6 @@
 # M4: settings
 
-Goal (from the proposal): recipes, modules, quality, circuit wires, Ratio scripts, with copy and paste of settings (Shift+right click, Shift+left click) and alt mode (Alt: recipe and setting icons on buildings). **Done when** a wired Ratio setup made in the app works in game.
+Goal (from the proposal): recipes, modules, quality, circuit wires, with copy and paste of settings (Shift+right click, Shift+left click) and alt mode (Alt: recipe and setting icons on buildings). **Done when** a wired Ratio setup made in the app works in game.
 
 As in M3, each piece is worked out from the game first: what it shows, what a blueprint holds for it (the game's own export of a build set up by script), and what the game allows, before the designer copies it.
 
@@ -17,8 +17,8 @@ The first draft went straight from the settings window to copy and paste. The us
 7. **Combinators:** arithmetic, decider, selector, constant (these have no side panel; their whole window is circuit settings).
 8. **Copy and paste settings.** Shift+right click copies, Shift+left click pastes, with the game's rules for what goes onto what.
 9. **Wires by hand.** Red and green wire in the palette, within reach of both ends; the game's rule for taking a wire away. Attaching a wire adds the fields the game adds (the checklist's "Defaults" section), so a building wired in the designer exports as one wired in the game. Wires drawn as the game draws them: sagging, with long shadows. (Red and green by hand are built, `8b5fe1b`; adding the game's fields on wire moves into each type's panel; copper by hand and sagging wires stay here.)
-10. **Ratio scripts.** The Ratio window, which the mod opens for the Ratio combinator and the three Ratio billboards (m4-design §5): its program (`tags.ratio_source`) as text and its **Game alerts** box, kept in the blueprint as the mod keeps them.
-11. **Done check.** A wired Ratio setup made in the app (a chest, an assembler with a recipe, a Ratio combinator running the README's builder script, wired red and green) pasted in game, where it works.
+10. ~~**Ratio scripts.**~~ Moved to [mod-support.md](mod-support.md) (mod-support.md §8 step 0, approved 2026-12-23): a mod's settings are edited generically, with no window written by hand for one mod.
+11. **Done check.** A wired circuit setup made in the app (chests, inserters, an assembler with a recipe, a decider combinator keeping 10 to 50 gears, wired red and green, with copper by hand) pasted in game, where it works (m4-design-step6 §6). The Ratio setup moved to mod-support §8 step 6.
 
 Rolling stock, train schedules and the rail planner go with M5.
 

@@ -146,16 +146,31 @@ public sealed class SettingsPasteTests
     }
 
     [TestMethod]
-    public void RatioBuildingsShareTheirProgramAndRefuseAVanillaCombinators()
+    public void AModsBuildingPastesAsItsTypeAndKeepsItsTags()
     {
+        // mod-support §7 and §8 step 0: nothing by name. A Ratio combinator is an arithmetic combinator to the game,
+        // so it pastes as one; tags are the mod's own and are never pasted.
         if (Load().Find("ratio-combinator") is null) Assert.Inconclusive("The Ratio mod isn't in this dump.");
-        var (_, board) = Paste("""{"name":"ratio-combinator","tags":{"ratio_source":"out #A = 1\n","ratio_game_alerts":true}}""", """{"name":"ratio-billboard-medium","tags":{"ratio_game_alerts":true}}""");
-        AssertJson("""{"name":"ratio-billboard-medium","tags":{"ratio_game_alerts":true,"ratio_source":"out #A = 1\n"}}""", board);
+        var (result, target) = Paste(
+            """{"name":"ratio-combinator","tags":{"ratio_source":"a"},"control_behavior":{"arithmetic_conditions":{"second_constant":5,"operation":"+"}}}""",
+            """{"name":"ratio-combinator","tags":{"ratio_source":"b"}}""");
+        Assert.IsTrue(result.Takes);
+        AssertJson("""{"name":"ratio-combinator","tags":{"ratio_source":"b"},"control_behavior":{"arithmetic_conditions":{"second_constant":5,"operation":"+"}}}""", target);
+    }
 
-        var (_, quiet) = Paste("""{"name":"ratio-combinator"}""", """{"name":"ratio-combinator","tags":{"ratio_source":"x","ratio_game_alerts":true}}""");
-        AssertJson("""{"name":"ratio-combinator","tags":{"ratio_source":""}}""", quiet);
-
-        var (vanilla, _) = Paste("""{"name":"arithmetic-combinator","control_behavior":{"arithmetic_conditions":{"second_constant":5,"operation":"+"}}}""", """{"name":"ratio-combinator"}""");
-        Assert.IsFalse(vanilla.Takes);
+    [TestMethod]
+    public void APrototypeThatRefusesCopyPasteNeitherGivesNorTakes()
+    {
+        // allow_copy_paste: false in the game data (the Ratio mod's wagon reader, in the user's install).
+        if (Load().Find("ratio-wagon-reader") is not { } reader) { Assert.Inconclusive("The Ratio mod isn't in this dump."); return; }
+        Assert.IsFalse(reader.AllowCopyPaste);
+        Assert.IsTrue(Load().Find("constant-combinator")!.AllowCopyPaste);
+        const string Constant = """{"name":"constant-combinator","control_behavior":{"sections":{"sections":[{"index":1,"filters":[{"index":1,"name":"iron-plate","quality":"normal","comparator":"=","count":5}]}]}}}""";
+        var (onto, reader1) = Paste(Constant, """{"name":"ratio-wagon-reader"}""");
+        Assert.IsFalse(onto.Takes);
+        AssertJson("""{"name":"ratio-wagon-reader"}""", reader1);
+        var (from, constant) = Paste("""{"name":"ratio-wagon-reader","control_behavior":{"sections":{"sections":[{"index":1}]}}}""", Constant);
+        Assert.IsFalse(from.Takes);
+        AssertJson(Constant, constant);
     }
 }

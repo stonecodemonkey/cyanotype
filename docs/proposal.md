@@ -38,7 +38,7 @@ A string is decoded with built-in .NET (base64, zlib, JSON) into a model that ho
 | Undo and redo | Every edit is one command on a stack |
 | Properties panel | Recipe (only those the machine can make), modules (slots and allowed effects from the data), quality |
 | Circuit wires | Drag red or green between connectors |
-| Ratio scripts | Edit a Ratio combinator's `ratio_source` as text |
+| Mods' settings | A mod building's own settings (`tags`) shown and edited in the Fields view, learned from the user's library, for every mod ([mod-support.md](mod-support.md)) |
 | Export | Copy string; also save to file |
 
 **Controls match the game's defaults,** so hands already know them (checked against the game's Controls settings when M2 starts):
@@ -102,7 +102,7 @@ The format and game-data projects have no UI, so most of the app can be tested w
 | **M1 viewer** | Generic sprite renderer; blueprint books; quality badges | Your own blueprints look right, except connected types |
 | **M2 editor** | Palette, place, rotate, mirror, move, delete, undo; export; belts drawn with their bends, in hand too (brought forward from M3) | Every sample round-trips; an edited blueprint pastes in game |
 | **M3 connections** | Pipes and pipes to ground, heat pipes, walls and gates, inserters (belts, undergrounds and splitters were brought forward into M2) | A smelter column and an overgrowth row look as they do in game |
-| **M4 settings** | Recipes, modules, quality, circuit wires, Ratio scripts | A wired Ratio setup made in the app works in game |
+| **M4 settings** | Recipes, modules, quality, circuit wires | A wired circuit setup made in the app works in game (the Ratio setup moved to mod support, 2026-12-23) |
 | **M5 rails** | All 2.0 rail types, signals, stops, elevated rails; a rail planner that lays track with curves as the game's does | A rail blueprint looks right and pastes; track laid with the planner, curves included, builds in game as drawn |
 
 M0 is small and answers the biggest unknown: whether WPF draws fast enough.
