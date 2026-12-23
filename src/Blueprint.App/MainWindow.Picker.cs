@@ -1,0 +1,229 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using Blueprint.Format;
+using Blueprint.GameData;
+
+namespace Blueprint.App;
+
+/// <summary>
+/// A picker window over the building's window (m4-design §4.2, §4.3): "Select a signal", "Select a recipe",
+/// an item picker. A click writes the choice at the pressed quality and closes; the check confirms the quality
+/// of the current choice; a click on the current choice at its own quality closes unchanged (the recipe picker
+/// clears the recipe). Esc, E, close or a click outside close it unchanged. It opens centred, at normal quality,
+/// and drags by its title bar.
+/// </summary>
+public partial class MainWindow
+{
+    private const int PickerGridRows = 12;
+
+    private PickerGrid? _picker;
+    private readonly List<(Image Image, IconLayer Layer, double Size)> _pickerIcons = [];
+    private Point? _pickerDrag;
+
+    /// <summary>What a slot was given: a signal, or none and a constant.</summary>
+    private readonly record struct Picked(SignalId? Signal, int Constant);
+
+    private bool PickerOpen => PickerPanel.Visibility == Visibility.Visible;
+
+    /// <summary>
+    /// Opens a picker. <paramref name="current"/> is the slot's choice, shown highlighted; <paramref name="pick"/>
+    /// writes a choice at a quality; <paramref name="clickedCurrent"/> runs on a click on the current choice at its
+    /// own quality (null: close unchanged). A <paramref name="constant"/> adds the "Or set a constant" panel.
+    /// </summary>
+    private void OpenPicker(string title, IReadOnlyList<PickerGroup> groups, (string Type, string Name, string Quality)? current,
+        string? qualityLabel, Action<PickerEntry, string> pick, Action? clickedCurrent = null, int? constant = null, Action<int>? setConstant = null,
+        bool selectFirst = false)
+    {
+        _pickerIcons.Clear();
+        var grid = new PickerGrid((icon, size) => PaletteIcon(icon, size, _pickerIcons), ResolvePaletteIcons, PickerGridRows,
+            _prototypes?.Settings.Qualities ?? [], check: true, qualityLabel)
+        {
+            Current = current is { } c ? (c.Type, c.Name) : null,
+        };
+        // Takes an entry at a quality: the current one at its own quality runs clickedCurrent (or closes unchanged).
+        void Take(string type, string name, string quality)
+        {
+            if (current is { } c && c.Type == type && c.Name == name && c.Quality == quality) clickedCurrent?.Invoke();
+            else pick(new PickerEntry(type, name, [], Pretty(name)), quality);
+            ClosePicker();
+        }
+        if (selectFirst)
+        {
+            // The recipe picker selects on a click and takes on a double-click (on the slot or a quality) or the
+            // check, as the palette does (the user, 2026-12-22).
+            grid.CheckEnabled = () => grid.Current is { } s && !(current is { } c && c.Type == s.Type && c.Name == s.Name && c.Quality == grid.Quality);
+            grid.Clicked += entry => grid.Current = (entry.Type, entry.Name);
+            grid.DoubleClicked += entry => Take(entry.Type, entry.Name, grid.Quality);
+            grid.QualityDoubleClicked += q =>
+            {
+                if (grid.Current is { } s) Take(s.Type, s.Name, q);
+            };
+            grid.CheckClicked += () =>
+            {
+                if (grid.Current is { } s) Take(s.Type, s.Name, grid.Quality);
+            };
+        }
+        else
+        {
+            grid.CheckEnabled = () => current is { } c && c.Quality != grid.Quality;
+            grid.Clicked += entry => Take(entry.Type, entry.Name, grid.Quality);
+            grid.CheckClicked += () =>
+            {
+                if (current is { } c) Take(c.Type, c.Name, grid.Quality);
+            };
+        }
+        _picker = grid;
+
+        var body = new DockPanel();
+        if (constant is { } value && setConstant is not null)
+        {
+            var panel = ConstantPanel(value, v =>
+            {
+                setConstant(v);
+                ClosePicker();
+            });
+            DockPanel.SetDock(panel, Dock.Bottom);
+            body.Children.Add(panel);
+        }
+        body.Children.Add(grid);
+        PickerHost.Content = body;
+        PickerTitle.Text = title;
+        PickerOffset.X = PickerOffset.Y = 0;
+        PickerSearchButton.IsChecked = false;
+        PickerSearch.Visibility = Visibility.Collapsed;
+        PickerSearch.Text = "";
+        PickerPanel.Visibility = Visibility.Visible;
+        grid.SetGroups(groups);
+        Keyboard.Focus(this);
+    }
+
+    /// <summary>"Or set a constant" (§4.4): a slider, a number box and a green Set constant button; Enter sets it too.</summary>
+    private FrameworkElement ConstantPanel(int value, Action<int> set)
+    {
+        var panel = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
+        panel.Children.Add(new TextBlock { Text = "Or set a constant", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 4) });
+        var row = new DockPanel();
+        var button = new Button { Content = "Set constant", Style = (Style)FindResource("ConfirmButton"), Margin = new Thickness(6, 0, 0, 0) };
+        var box = new TextBox { Width = 90, Text = value.ToString(), VerticalContentAlignment = VerticalAlignment.Center };
+        var slider = new Slider { Minimum = -100, Maximum = 100, Value = Math.Clamp(value, -100, 100), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0), IsSnapToTickEnabled = true, TickFrequency = 1 };
+        slider.ValueChanged += (_, _) => box.Text = ((int)slider.Value).ToString();
+        void Commit()
+        {
+            if (int.TryParse(box.Text.Trim(), out int v)) set(v);
+        }
+        button.Click += (_, _) => Commit();
+        box.KeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Enter) return;
+            e.Handled = true;
+            Commit();
+        };
+        DockPanel.SetDock(button, Dock.Right);
+        DockPanel.SetDock(box, Dock.Right);
+        row.Children.Add(button);
+        row.Children.Add(box);
+        row.Children.Add(slider);
+        panel.Children.Add(row);
+        return panel;
+    }
+
+    /// <summary>"Select a signal", with the wildcards the use allows; a slot that takes a constant adds its panel.</summary>
+    private void OpenSignalPicker(SignalId? current, IReadOnlySet<string> wildcards, int? constant, Action<Picked> pick)
+    {
+        if (_prototypes is null) return;
+        OpenPicker("Select a signal", PickerGrid.From(_prototypes.Signals.GroupsFor(wildcards)),
+            current is null ? null : (current.Type, current.Name, current.Quality), null,
+            (entry, quality) => pick(new Picked(new SignalId(entry.Type, entry.Name, quality), 0)),
+            constant: constant, setConstant: constant is null ? null : v => pick(new Picked(null, v)));
+    }
+
+    /// <summary>An item picker (§4.3): items only, with their quality.</summary>
+    private void OpenItemPicker(string title, string? current, string currentQuality, Action<string, string> pick)
+    {
+        if (_prototypes is null) return;
+        OpenPicker(title, PickerGrid.From(_prototypes.Signals.Groups, s => s.Type == "item"),
+            current is null ? null : ("item", current, currentQuality), null, (entry, quality) => pick(entry.Name, quality));
+    }
+
+    private void ClosePicker()
+    {
+        PickerPanel.Visibility = Visibility.Collapsed;
+        PickerHost.Content = null;
+        _picker = null;
+        _pickerIcons.Clear();
+    }
+
+    private void PickerClose_Click(object sender, RoutedEventArgs e) => ClosePicker();
+
+    private void PickerSearch_Click(object sender, RoutedEventArgs e)
+    {
+        bool open = PickerSearchButton.IsChecked == true;
+        PickerSearch.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        if (open) PickerSearch.Focus();
+        else
+        {
+            PickerSearch.Text = "";
+            Keyboard.Focus(this);
+        }
+    }
+
+    private void PickerSearch_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_picker is not null) _picker.Search = PickerSearch.Text;
+    }
+
+    /// <summary>Esc in the picker's search box closes the search first (as the palette's, §3).</summary>
+    private bool ClosePickerSearch()
+    {
+        if (PickerSearch.Visibility != Visibility.Visible || Keyboard.FocusedElement != PickerSearch) return false;
+        PickerSearchButton.IsChecked = false;
+        PickerSearch.Visibility = Visibility.Collapsed;
+        PickerSearch.Text = "";
+        Keyboard.Focus(this);
+        return true;
+    }
+
+    /// <summary>A click outside the picker closes it unchanged, and goes no further.</summary>
+    private void PickerClickOutside(object sender, MouseButtonEventArgs e)
+    {
+        if (!PickerOpen || PickerPanel.IsMouseOver) return;
+        ClosePicker();
+        e.Handled = true;
+    }
+
+    private void PickerTitle_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is DependencyObject d && FindParent<ButtonBase>(d) is not null) return;
+        _pickerDrag = e.GetPosition(Canvas);
+        PickerTitleBar.CaptureMouse();
+        e.Handled = true;
+    }
+
+    private void PickerTitle_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (_pickerDrag is not { } from) return;
+        var at = e.GetPosition(Canvas);
+        PickerOffset.X += at.X - from.X;
+        PickerOffset.Y += at.Y - from.Y;
+        _pickerDrag = at;
+        KeepInside(PickerPanel, PickerOffset);
+    }
+
+    private void PickerTitle_MouseUp(object sender, MouseButtonEventArgs e)
+    {
+        _pickerDrag = null;
+        PickerTitleBar.ReleaseMouseCapture();
+    }
+
+    /// <summary>Keeps a centred window inside the canvas area: its offset moves it from the centre.</summary>
+    private void KeepInside(FrameworkElement panel, TranslateTransform offset)
+    {
+        double roomX = Math.Max(0, (Canvas.ActualWidth - panel.ActualWidth) / 2);
+        double roomY = Math.Max(0, (Canvas.ActualHeight - panel.ActualHeight) / 2);
+        offset.X = Math.Clamp(offset.X, -roomX, roomX);
+        offset.Y = Math.Clamp(offset.Y, -roomY, roomY);
+    }
+}

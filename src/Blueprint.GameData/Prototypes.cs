@@ -66,7 +66,7 @@ public sealed record EntityInfo(string Name, string Type, Box CollisionBox, IRea
     IReadOnlyList<SpriteLayer>[]? FlippedCircuitConnector = null,
     IReadOnlyList<FluidPort>? Ports = null, bool PortsNeedFluidRecipe = false, PipeArt? Pipe = null, int UndergroundReach = 0,
     WallArt? Wall = null, GateArt? Gate = null, string? FastReplace = null, InserterArt? Inserter = null, AltIcons? Alt = null, MachineRules? Machine = null,
-    CircuitWiring? Circuit = null)
+    CircuitWiring? Circuit = null, int InventorySize = 0, int FilterCount = 0)
 {
     /// <summary>
     /// The grid a blueprint holding it moves by, in tiles: 2 for rails (their pieces sit on a
@@ -104,7 +104,9 @@ public enum PlacedTurn
 public sealed record StarterPlatform(string Hub, IReadOnlyList<(string Tile, int X, int Y)> Tiles);
 
 /// <summary>An item in the palette: it places the building <paramref name="Entity"/>, or with <paramref name="Tile"/> a tile (Entity empty).</summary>
-public sealed record PaletteItem(string Item, string Entity, IReadOnlyList<IconLayer> Icon, TilePlacement? Tile = null);
+/// <param name="Module">A module: it places nothing, but goes in hand to fill machines' module slots, as the game's
+/// Set ghost cursor offers it (the user, 2026-12-22).</param>
+public sealed record PaletteItem(string Item, string Entity, IReadOnlyList<IconLayer> Icon, TilePlacement? Tile = null, bool Module = false);
 
 /// <summary>A tab of the palette (an item group), its subgroups as rows, in the game's order.</summary>
 public sealed record PaletteGroup(string Name, IReadOnlyList<IconLayer> Icon, IReadOnlyList<IReadOnlyList<PaletteItem>> Rows);
@@ -423,7 +425,9 @@ public sealed class Prototypes
                     placeable && type.Name == "inserter" ? InserterArt.Read(p) : null,
                     placeable ? AltIcons.Read(type.Name, p) : null,
                     placeable ? MachineRules.Read(type.Name, p) : null,
-                    placeable ? CircuitWiring.Read(type.Name, p, type.Name == "electric-pole" ? PoleOf(p) : null) : null));
+                    placeable ? CircuitWiring.Read(type.Name, p, type.Name == "electric-pole" ? PoleOf(p) : null) : null,
+                    p.TryGetProperty("inventory_size", out var inv) && inv.ValueKind == JsonValueKind.Number ? inv.GetInt32() : 0,
+                    p.TryGetProperty("filter_count", out var fc) && fc.ValueKind == JsonValueKind.Number ? fc.GetInt32() : 0));
             }
         }
         var tileColors = new Dictionary<string, (byte, byte, byte)>(StringComparer.Ordinal);
@@ -650,7 +654,7 @@ public sealed class Prototypes
 
     /// <summary>
     /// The palette: items whose place_result is a placeable building (not robots, vehicles that
-    /// blueprints don't hold, or hidden items), by item group and subgroup, each sorted by its
+    /// come in M5, or hidden items), by item group and subgroup, each sorted by its
     /// order string and then its name, as the game sorts them.
     /// </summary>
     private static IReadOnlyList<PaletteGroup> ReadPalette(JsonElement raw, Dictionary<string, EntityInfo> entities, CollisionLayers layers)
@@ -687,6 +691,11 @@ public sealed class Prototypes
                     if (seen.Add(proto.Name)) items.Add((group, subgroup, Str(p, "order"), new PaletteItem(proto.Name, "", icon, tile)));
                     continue;
                 }
+                if (type.Name == "module")
+                {
+                    if (seen.Add(proto.Name)) items.Add((group, subgroup, Str(p, "order"), new PaletteItem(proto.Name, "", icon, Module: true)));
+                    continue;
+                }
                 string placed = Str(p, "place_result");
                 if (placed.Length == 0 || !entities.TryGetValue(placed, out var entity) || !entity.Placeable) continue;
                 if (NotInBlueprints.Contains(entity.Type) || !seen.Add(proto.Name)) continue;
@@ -707,7 +716,11 @@ public sealed class Prototypes
             .ToList();
     }
 
-    /// <summary>Placeable types the palette leaves out: robots fly off at once, and blueprints hold no cars or spidertrons.</summary>
+    /// <summary>
+    /// Placeable types the palette leaves out: robots fly off at once and a blueprint the game makes never holds
+    /// one (docs/m4-design.md §7 B7). Blueprints do hold cars and spidertrons, but they are placed at any angle
+    /// and come with rolling stock in M5 (§5.12); until then one in an opened blueprint takes the fallback window.
+    /// </summary>
     private static readonly HashSet<string> NotInBlueprints = new(StringComparer.Ordinal)
     {
         "construction-robot", "logistic-robot", "combat-robot", "car", "spider-vehicle",

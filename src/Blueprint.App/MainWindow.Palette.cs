@@ -36,6 +36,7 @@ public partial class MainWindow
     /// </summary>
     private void SetPaletteOpen(bool open)
     {
+        if (open && SettingsOpen) return; // one window at a time: E closes the building's window first
         if (open && !_paletteOpen) ResetPalette();
         _paletteOpen = open;
         UpdatePaletteVisibility();
@@ -130,6 +131,13 @@ public partial class MainWindow
                 _rowQuality = name; // pressing a quality only presses it; the check (or a double-click) takes at it
                 MarkPalette();
             };
+            // A double-click on a quality takes the selected slot at it, as the check would (the user, 2026-12-22).
+            button.MouseDoubleClick += (_, e) =>
+            {
+                e.Handled = true;
+                _rowQuality = name;
+                PaletteCheck_Click(button, e);
+            };
             _qualityButtons.Add((button, name));
             PaletteQualities.Children.Add(button);
         }
@@ -221,7 +229,13 @@ public partial class MainWindow
     /// <summary>Takes a palette item at the pressed quality and closes the palette, as the game's Set ghost cursor does.</summary>
     private void TakeFromPalette(PaletteItem item)
     {
-        if (item.Tile is { } tile) TakeTile(tile);
+        if (item.Module)
+        {
+            // A module goes in the cursor: Ctrl+click on a machine fills its empty slots; a click opens its window.
+            Take(null);
+            SetCursorItem((item.Item, _rowQuality));
+        }
+        else if (item.Tile is { } tile) TakeTile(tile);
         else Take(item.Entity, _handDirection, _handMirror, _rowQuality);
         SetPaletteOpen(false);
     }
@@ -328,7 +342,7 @@ public partial class MainWindow
     // ---- Icons ----
 
     /// <summary>A palette item as <see cref="HandKey"/> names it.</summary>
-    private static string SlotKey(PaletteItem item) => item.Tile is { } t ? "tile:" + t.Tile : item.Entity;
+    private static string SlotKey(PaletteItem item) => item.Tile is { } t ? "tile:" + t.Tile : item.Module ? "module:" + item.Item : item.Entity;
 
     /// <summary>An image for an icon; filled in when the picture has loaded.</summary>
     private static Image PaletteIcon(IReadOnlyList<IconLayer> icon, double size, List<(Image, IconLayer, double)> into)
@@ -344,13 +358,13 @@ public partial class MainWindow
     {
         if (Canvas.Icons is not { } icons) return;
         double scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
-        foreach (var list in new[] { _paletteIcons, _paletteSlotIcons, _settingsIcons })
+        foreach (var list in new[] { _paletteIcons, _paletteSlotIcons, _settingsIcons, _pickerIcons })
             foreach (var (image, layer, size) in list)
                 if (image.Source is null && icons.Get(layer, size * scale) is { } source) image.Source = source;
     }
 
     /// <summary>A prototype name as words: "assembling-machine-2" reads "Assembling machine 2".</summary>
-    private static string Pretty(string name)
+    internal static string Pretty(string name)
     {
         string words = name.Replace('-', ' ');
         return words.Length == 0 ? words : char.ToUpperInvariant(words[0]) + words[1..];

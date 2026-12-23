@@ -45,9 +45,17 @@ public partial class MainWindow
             UpdateGhost();
         };
         Canvas.Clicked += ClickedCanvas;
-        Canvas.SizeChanged += (_, _) => KeepPaletteInside();
+        Canvas.SizeChanged += (_, _) =>
+        {
+            KeepPaletteInside();
+            KeepInside(BuildingWindow, BuildingOffset);
+            KeepInside(PickerPanel, PickerOffset);
+        };
+        PreviewMouseDown += PickerClickOutside;
+        PreviewMouseMove += (_, _) => MoveCursorItem();
         Canvas.PlaceRequested += (world, first) =>
         {
+            if (SettingsOpen) return; // clicks on the canvas do nothing while a building's window is open (m4-design §2)
             if (first) _history?.BeginGroup(); // a click and its drag are one step of undo, as in the game
             Place(world, first);
         };
@@ -169,6 +177,7 @@ public partial class MainWindow
     private void Take(string? entity, int direction = 0, bool mirror = false, string quality = "normal")
     {
         _handQuality = _prototypes?.Settings.Quality(quality) is not null ? quality : "normal";
+        if (_cursorItem is not null) SetCursorItem(null); // one thing in hand: a building replaces a module
         _handTile = null;
         _print = null;
         _hand = entity;
@@ -526,13 +535,52 @@ public partial class MainWindow
             CloseSearch();
             return true;
         }
-        if (Keyboard.FocusedElement is TextBox) return false;
-        // Esc or E closes a building's window first, as in the game.
-        if (SettingsOpen && (e.Key == Key.E || e.Key == Key.Escape && !HandFull) && modifiers == ModifierKeys.None)
+        // A picker over a building's window: Esc in its search box closes the search; else Esc or E closes the picker.
+        if (PickerOpen && e.Key == Key.Escape && ClosePickerSearch()) return true;
+        if (PickerOpen && e.Key is Key.Escape or Key.E && Keyboard.FocusedElement is not TextBox && modifiers == ModifierKeys.None)
         {
-            CloseSettings();
-            Canvas.Focus();
+            ClosePicker();
             return true;
+        }
+        // Q over a picker's slot acts as a click (§4.2); over the rest of the picker it does nothing.
+        if (PickerOpen && e.Key == Key.Q && Keyboard.FocusedElement is not TextBox && modifiers == ModifierKeys.None && PickerPanel.IsMouseOver)
+        {
+            _picker?.ClickUnderMouse();
+            return true;
+        }
+        if (SettingsOpen && e.Key == Key.Escape && Keyboard.FocusedElement == BuildingSearchBox && CloseBuildingSearch()) return true;
+        if (Keyboard.FocusedElement is TextBox) return false;
+        if (SettingsOpen && modifiers == ModifierKeys.None)
+        {
+            // Esc empties the cursor first, then the hand; then it closes the window, as E does (m4-design §2, §4.9).
+            if (e.Key == Key.Escape && (_cursorItem is not null || HandFull))
+            {
+                Take(null);
+                SetCursorItem(null);
+                return true;
+            }
+            if (e.Key is Key.Escape or Key.E)
+            {
+                CloseSettings();
+                Canvas.Focus();
+                return true;
+            }
+            // Q over Ghost cursor selection acts as a click (§4.9); anywhere else it empties the cursor, as the
+            // game's Q does with something in hand (the user, 2026-12-22), and otherwise does nothing.
+            if (e.Key == Key.Q)
+            {
+                if (BuildingWindow.IsMouseOver && _windowGrid?.EntryUnderMouse() is { } entry)
+                {
+                    if (BuildingColumns.Children.Count > 1) GhostCursorClick(entry.Name, _windowGrid.Quality);
+                    else _windowGrid.ClickUnderMouse(); // the "Select a recipe" window: Q selects
+                }
+                else if (_cursorItem is not null || HandFull)
+                {
+                    Take(null);
+                    SetCursorItem(null);
+                }
+                return true;
+            }
         }
         if (e.Key == Key.E && modifiers == ModifierKeys.None)
         {
@@ -542,7 +590,7 @@ public partial class MainWindow
         if (modifiers == ModifierKeys.Control && e.Key == Key.Z) return Undo();
         if (modifiers == ModifierKeys.Control && e.Key == Key.Y || modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.Z)
             return Redo();
-        if (e.Key == Key.Escape && (HandFull || _tool != Tool.None))
+        if (e.Key == Key.Escape && (HandFull || _tool != Tool.None || _cursorItem is not null))
         {
             Take(null);
             return true;
@@ -556,7 +604,7 @@ public partial class MainWindow
         }
         // Over the palette, Q selects the slot under the mouse; R, H and V do nothing (m4-design §3).
         if (e.Key == Key.Q && modifiers == ModifierKeys.None && SelectSlotUnderMouse()) return true;
-        if (!Canvas.IsMouseOver || PalettePanel.IsMouseOver) return false;
+        if (!Canvas.IsMouseOver || PalettePanel.IsMouseOver || BuildingWindow.IsMouseOver || PickerPanel.IsMouseOver) return false;
         // Over the canvas, Ctrl+C and Ctrl+X take the copy and cut tools and Ctrl+V pastes into the hand;
         // over the library they copy and paste its items (the window's commands).
         if (modifiers == ModifierKeys.Control && e.Key is Key.C or Key.X)
@@ -586,7 +634,8 @@ public partial class MainWindow
         }
         if (e.Key == Key.Q && modifiers == ModifierKeys.None)
         {
-            Pipette();
+            if (_cursorItem is not null) Take(null); // Q empties a module from the cursor
+            else Pipette();
             return true;
         }
         return false;

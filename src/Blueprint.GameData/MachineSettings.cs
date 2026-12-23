@@ -56,7 +56,8 @@ public sealed record MachineRules(IReadOnlyList<string> CraftingCategories, stri
 /// <param name="ModuleCategories">The module categories it takes; null for any.</param>
 /// <param name="Group">Its item group, as the game sorts recipes into tabs (its own subgroup's, else its product's).</param>
 public sealed record RecipeInfo(string Name, IReadOnlyList<string> Categories, bool Hidden, bool Parameter,
-    IReadOnlySet<string> Allows, IReadOnlySet<string>? ModuleCategories, string Group, string Subgroup, string Order);
+    IReadOnlySet<string> Allows, IReadOnlySet<string>? ModuleCategories, string Group, string Subgroup, string Order,
+    IReadOnlyList<(string Type, string Name)>? Ingredients = null, IReadOnlyList<(string Type, string Name)>? Results = null);
 
 /// <summary>A module: its category and effects.</summary>
 public sealed record ModuleInfo(string Name, string Category, IReadOnlyDictionary<string, double> Effects, IconLayer? Icon);
@@ -102,6 +103,17 @@ public sealed class MachineSettings
         : pole;
 
     /// <summary>Whether a machine can make a recipe: they share a category (as <c>set_recipe</c> agrees, parameters aside).</summary>
+    /// <summary>A recipe's ingredients or results, as type and name, in the recipe's order.</summary>
+    private static IReadOnlyList<(string Type, string Name)> Products(JsonElement recipe, string key)
+    {
+        var list = new List<(string, string)>();
+        if (recipe.TryGetProperty(key, out var a) && a.ValueKind == JsonValueKind.Array)
+            foreach (var e in a.EnumerateArray())
+                if (e.ValueKind == JsonValueKind.Object && e.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String)
+                    list.Add((e.TryGetProperty("type", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString()! : "item", n.GetString()!));
+        return list;
+    }
+
     public static bool Makes(MachineRules machine, RecipeInfo recipe) =>
         recipe.Categories.Any(machine.CraftingCategories.Contains);
 
@@ -194,7 +206,7 @@ public sealed class MachineSettings
                     p.TryGetProperty("hidden", out var h) && h.ValueKind == JsonValueKind.True,
                     p.TryGetProperty("parameter", out var par) && par.ValueKind == JsonValueKind.True,
                     allows, p.TryGetProperty("allowed_module_categories", out var amc) ? MachineRules.Strings(amc) : null,
-                    group, subgroup, order);
+                    group, subgroup, order, Products(p, "ingredients"), Products(p, "results"));
             }
 
         var modules = new List<(string Subgroup, string Order, ModuleInfo Module)>();

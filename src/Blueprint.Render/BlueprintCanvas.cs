@@ -71,6 +71,45 @@ public sealed class BlueprintCanvas : FrameworkElement
     /// <summary>How fast W, A, S, D and the arrow keys move the view, in screen pixels a second, as the game's remote view does at any zoom (matched by eye with the user).</summary>
     public const double KeyPanSpeed = 2000;
 
+    /// <summary>
+    /// A still picture, as a building's window shows the building: on the game's checkered ground, with no
+    /// grid, and no mouse or keys.
+    /// </summary>
+    public bool Picture
+    {
+        get => _picture;
+        set
+        {
+            _picture = value;
+            IsHitTestVisible = !value;
+            Focusable = !value;
+            InvalidateVisual();
+        }
+    }
+    private bool _picture;
+
+    /// <summary>The checkered ground of the game's building windows: squares of one tile, in two greys.</summary>
+    private Brush Checkers
+    {
+        get
+        {
+            double size = Scale * 2;
+            var group = new DrawingGroup();
+            group.Children.Add(new GeometryDrawing(CheckerLight, null, new RectangleGeometry(new Rect(0, 0, size, size))));
+            group.Children.Add(new GeometryDrawing(CheckerDark, null, new RectangleGeometry(new Rect(0, 0, size / 2, size / 2))));
+            group.Children.Add(new GeometryDrawing(CheckerDark, null, new RectangleGeometry(new Rect(size / 2, size / 2, size / 2, size / 2))));
+            var brush = new DrawingBrush(group)
+            {
+                TileMode = TileMode.Tile, Viewport = new Rect(-Origin.X * Scale, -Origin.Y * Scale, size, size),
+                ViewportUnits = BrushMappingMode.Absolute, Stretch = Stretch.None,
+            };
+            brush.Freeze();
+            return brush;
+        }
+    }
+    private static readonly Brush CheckerLight = Frozen(new SolidColorBrush(Color.FromRgb(0x4A, 0x4A, 0x4A)));
+    private static readonly Brush CheckerDark = Frozen(new SolidColorBrush(Color.FromRgb(0x3E, 0x3E, 0x3E)));
+
     public BlueprintCanvas()
     {
         ClipToBounds = true;
@@ -341,7 +380,7 @@ public sealed class BlueprintCanvas : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         _renderWatch.Restart();
-        dc.DrawRectangle(Background, null, new Rect(RenderSize));
+        dc.DrawRectangle(Picture ? Checkers : Background, null, new Rect(RenderSize));
 
         var scene = _scene;
         if (scene is null)
@@ -353,7 +392,7 @@ public sealed class BlueprintCanvas : FrameworkElement
 
         double s = Scale;
         Rect view = ViewInWorld;
-        if (s >= GridMinScale) DrawGrid(dc, view);
+        if (s >= GridMinScale && !Picture) DrawGrid(dc, view);
 
         var world = new MatrixTransform(s, 0, 0, s, -Origin.X * s, -Origin.Y * s);
         world.Freeze();

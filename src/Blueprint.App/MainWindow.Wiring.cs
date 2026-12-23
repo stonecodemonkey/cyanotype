@@ -79,12 +79,29 @@ public partial class MainWindow
         bool joined = _history.Blueprint.Wires.Any(w => w == wire
             || w == new BlueprintWire(wire.Entity2, wire.Connector2, wire.Entity1, wire.Connector1));
         string what = $"{colour} wire between {Pretty(start.Name)} and {Pretty(entity.Name)}";
-        _history.Apply(joined
-            ? new CombinedEdit($"Removed the {what}", new RemoveWires([wire]))
-            : new CombinedEdit($"Added a {what}", new AddWires([wire])));
+        if (joined) _history.Apply(new CombinedEdit($"Removed the {what}", new RemoveWires([wire])));
+        else
+        {
+            // A building's first red or green wire adds the circuit defaults the game writes then (m4-design principle 6),
+            // in the same step of undo. Taking the last wire away keeps them, as the game does (§7 B2).
+            var first = new[] { start, entity }.Distinct().Where(e => !HasCircuitWire(e)).ToList();
+            var defaults = new ChangeEntities("Circuit defaults", first, e =>
+            {
+                if (_prototypes.Find(e.Name) is { } info) WiredDefaults.Apply(e.Json, info.Type, e.Name);
+            });
+            _history.Apply(defaults.IsEmpty
+                ? new CombinedEdit($"Added a {what}", new AddWires([wire]))
+                : new CombinedEdit($"Added a {what}", new AddWires([wire]), defaults));
+        }
         _wireFrom = (entity.EntityNumber, connector);
         UpdateGhost();
     }
+
+    /// <summary>Whether a red or green wire is attached to the building, on either side (connectors 1 to 4).</summary>
+    private bool HasCircuitWire(BlueprintEntity entity) =>
+        _history is not null && _history.Blueprint.Wires.Any(w =>
+            w.Entity1 == entity.EntityNumber && w.Connector1 is >= 1 and <= 4
+            || w.Entity2 == entity.EntityNumber && w.Connector2 is >= 1 and <= 4);
 
     private double PoleBonus(BlueprintEntity entity) => _prototypes?.Settings.Quality(entity.Quality)?.PoleReachBonus ?? 0;
 

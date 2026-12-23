@@ -10,6 +10,8 @@
 /// (pixels a tile, centred on the blueprint, or on world tile X,Y with --center) instead of fitting the whole blueprint.
 /// --import FILE --library DIR saves every blueprint string in FILE (separated by spaces or new
 /// lines) into the library folder DIR, books as folders, reports what it made, and exits.
+/// --open X,Y (with --screenshot) opens the window of the building at world tile X,Y and saves the whole app
+/// view instead of the canvas; --panels opens its circuit and logistic panels too.
 /// </summary>
 public sealed record StartupOptions
 {
@@ -26,6 +28,12 @@ public sealed record StartupOptions
     public System.Windows.Point? Center { get; init; }
     public string? Import { get; init; }
     public string? LibraryFolder { get; init; }
+    public System.Windows.Point? Open { get; init; }
+    public bool Panels { get; init; }
+
+    private static System.Windows.Point? Point(string? text) =>
+        text?.Split(',') is [var x, var y] && double.TryParse(x, System.Globalization.CultureInfo.InvariantCulture, out double px)
+            && double.TryParse(y, System.Globalization.CultureInfo.InvariantCulture, out double py) ? new System.Windows.Point(px, py) : null;
 
     public static StartupOptions Parse(string[] args)
     {
@@ -43,6 +51,8 @@ public sealed record StartupOptions
                 case "--maximized": o = o with { Maximized = true }; break;
                 case "--screenshot": o = o with { Screenshot = Next() }; break;
                 case "--import": o = o with { Import = Next() }; break;
+                case "--open": o = o with { Open = Point(Next()) }; break;
+                case "--panels": o = o with { Panels = true }; break;
                 case "--library": o = o with { LibraryFolder = Next() }; break;
                 case "--center":
                     var xy = Next()?.Split(',');

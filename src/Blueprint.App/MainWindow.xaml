@@ -137,34 +137,82 @@
 
             <render:BlueprintCanvas x:Name="Canvas" Grid.Column="2" />
 
-            <!-- A building's settings, over the canvas, as the game opens a building's window (a click with an empty hand; Esc or E closes it). -->
-            <!-- The circuit and logistic panels open beside it, from its title bar, as the game's do. -->
-            <StackPanel x:Name="SettingsWindow" Grid.Column="2" Orientation="Horizontal" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center">
-            <Border Width="470" Padding="12,10,12,12" Background="{DynamicResource NormalBrush}" VerticalAlignment="Top"
-                    BorderBrush="{DynamicResource NormalBorderBrush}" BorderThickness="1">
+            <!-- A building's window, over the canvas, as the game opens one on a click with an empty hand (m4-design §2).
+                 It opens centred and drags by its title bar; its circuit and logistic panels stack beside its right edge.
+                 The spacer on the left matches the panels' width, so opening them doesn't move the window. -->
+            <Grid x:Name="BuildingWindow" Grid.Column="2" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Grid.RenderTransform>
+                    <TranslateTransform x:Name="BuildingOffset" />
+                </Grid.RenderTransform>
+                <StackPanel Orientation="Horizontal">
+                    <Border x:Name="SidePanelsSpacer" />
+                    <Border x:Name="BuildingFrame" Style="{StaticResource GameWindow}" VerticalAlignment="Top">
+                        <DockPanel>
+                            <DockPanel x:Name="BuildingTitleBar" DockPanel.Dock="Top" Style="{StaticResource GameTitleBar}"
+                                       MouseLeftButtonDown="BuildingTitle_MouseDown" MouseMove="BuildingTitle_MouseMove" MouseLeftButtonUp="BuildingTitle_MouseUp">
+                                <Button DockPanel.Dock="Right" Style="{StaticResource PaletteTitleButton}" Content="&#xE711;" Click="BuildingClose_Click"
+                                        ToolTip="Close (E or Esc)" Cursor="Arrow" />
+                                <ToggleButton x:Name="LogisticButton" DockPanel.Dock="Right" Style="{StaticResource GameTitleToggle}" Margin="0,0,4,0"
+                                              Click="LogisticButton_Click" ToolTip="Logistic connection" Cursor="Arrow">
+                                    <Path Style="{StaticResource LogisticGlyph}" />
+                                </ToggleButton>
+                                <ToggleButton x:Name="CircuitButton" DockPanel.Dock="Right" Style="{StaticResource GameTitleToggle}" Margin="0,0,4,0"
+                                              Click="CircuitButton_Click" ToolTip="Circuit connection" Cursor="Arrow">
+                                    <Path Style="{StaticResource CircuitGlyph}" />
+                                </ToggleButton>
+                                <ToggleButton x:Name="BuildingSearchButton" DockPanel.Dock="Right" Style="{StaticResource PaletteTitleToggle}" Content="&#xE721;"
+                                              Margin="0,0,4,0" Click="BuildingSearch_Click" ToolTip="Search" Cursor="Arrow" />
+                                <TextBlock x:Name="BuildingTitle" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <TextBox x:Name="BuildingSearchBox" DockPanel.Dock="Top" Margin="0,0,0,6" Visibility="Collapsed" TextChanged="BuildingSearch_TextChanged" />
+                            <StackPanel x:Name="BuildingColumns" Orientation="Horizontal" />
+                        </DockPanel>
+                    </Border>
+                    <StackPanel x:Name="SidePanels" VerticalAlignment="Top">
+                        <Border x:Name="CircuitPanel" Style="{StaticResource GameWindow}" Width="250" Visibility="Collapsed">
+                            <DockPanel>
+                                <DockPanel DockPanel.Dock="Top" Style="{StaticResource GameTitleBar}" Cursor="Arrow">
+                                    <TextBlock Text="Circuit connection" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                </DockPanel>
+                                <StackPanel x:Name="CircuitBody" />
+                            </DockPanel>
+                        </Border>
+                        <Border x:Name="LogisticPanel" Style="{StaticResource GameWindow}" Width="250" Visibility="Collapsed">
+                            <DockPanel>
+                                <DockPanel DockPanel.Dock="Top" Style="{StaticResource GameTitleBar}" Cursor="Arrow">
+                                    <TextBlock Text="Logistic connection" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                </DockPanel>
+                                <StackPanel x:Name="LogisticBody" />
+                            </DockPanel>
+                        </Border>
+                    </StackPanel>
+                </StackPanel>
+            </Grid>
+
+            <!-- A picker ("Select a signal", "Select a recipe", ...), over the building's window (m4-design §4.2, §4.3). -->
+            <Border x:Name="PickerPanel" Grid.Column="2" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Style="{StaticResource GameWindow}">
+                <Border.RenderTransform>
+                    <TranslateTransform x:Name="PickerOffset" />
+                </Border.RenderTransform>
                 <DockPanel>
-                    <DockPanel DockPanel.Dock="Top">
-                        <Button DockPanel.Dock="Right" Content="Close" Click="CloseSettings_Click" ToolTip="Close (Esc or E, as in the game)" VerticalAlignment="Top" />
-                        <ToggleButton x:Name="LogisticButton" DockPanel.Dock="Right" Content="Logistic" Margin="0,0,4,0" VerticalAlignment="Top"
-                                      Click="LogisticButton_Click" ToolTip="Logistic connection: connect to the logistic network, enable if" />
-                        <ToggleButton x:Name="CircuitButton" DockPanel.Dock="Right" Content="Circuit" Margin="0,0,4,0" VerticalAlignment="Top"
-                                      Click="CircuitButton_Click" ToolTip="Circuit connection: what the network controls, what the building reads" />
-                        <StackPanel Orientation="Horizontal">
-                            <Image x:Name="SettingsIcon" Width="32" Height="32" RenderOptions.BitmapScalingMode="HighQuality" />
-                            <TextBlock x:Name="SettingsTitle" FontSize="15" Margin="8,0,0,0" VerticalAlignment="Center" />
-                        </StackPanel>
+                    <DockPanel x:Name="PickerTitleBar" DockPanel.Dock="Top" Style="{StaticResource GameTitleBar}"
+                               MouseLeftButtonDown="PickerTitle_MouseDown" MouseMove="PickerTitle_MouseMove" MouseLeftButtonUp="PickerTitle_MouseUp">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource PaletteTitleButton}" Content="&#xE711;" Click="PickerClose_Click"
+                                ToolTip="Close (E or Esc)" Cursor="Arrow" />
+                        <ToggleButton x:Name="PickerSearchButton" DockPanel.Dock="Right" Style="{StaticResource PaletteTitleToggle}" Content="&#xE721;"
+                                      Margin="0,0,4,0" Click="PickerSearch_Click" ToolTip="Search every group" Cursor="Arrow" />
+                        <TextBlock x:Name="PickerTitle" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
                     </DockPanel>
-                    <StackPanel x:Name="SettingsBody" Margin="0,6,0,0" />
+                    <TextBox x:Name="PickerSearch" DockPanel.Dock="Top" Margin="0,0,0,6" Visibility="Collapsed" TextChanged="PickerSearch_TextChanged" />
+                    <ContentControl x:Name="PickerHost" Focusable="False" />
                 </DockPanel>
             </Border>
-            <Border x:Name="SidePanel" Visibility="Collapsed" Width="290" Margin="4,0,0,0" Padding="10,10,10,12" VerticalAlignment="Top"
-                    Background="{DynamicResource NormalBrush}" BorderBrush="{DynamicResource NormalBorderBrush}" BorderThickness="1">
-                <StackPanel>
-                    <TextBlock x:Name="SidePanelTitle" FontSize="15" />
-                    <StackPanel x:Name="SidePanelBody" Margin="0,6,0,0" />
-                </StackPanel>
-            </Border>
-            </StackPanel>
+
+            <!-- What is in the cursor (a module from Ghost cursor selection), drawn over the windows by the mouse (§4.9). -->
+            <Canvas x:Name="CursorLayer" Grid.Column="2" IsHitTestVisible="False">
+                <Image x:Name="CursorItem" Width="32" Height="32" Visibility="Collapsed" RenderOptions.BitmapScalingMode="HighQuality" />
+            </Canvas>
 
             <!-- The palette: the game's Set ghost cursor window, floating over the canvas (m4-design §3). It opens centred,
                  drags by its title bar, and closes once a building is taken (a double-click, or a slot selected and the check). -->

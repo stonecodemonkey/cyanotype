@@ -55,6 +55,7 @@ public partial class MainWindow
     private void SetTool(Tool tool)
     {
         _tool = tool;
+        if (tool != Tool.None && _cursorItem is not null) SetCursorItem(null); // a tool replaces a module in hand
         _selectBox = null;
         _wireFrom = null;
         Canvas.SelectionTool = tool is Tool.Copy or Tool.Cut;
@@ -188,6 +189,7 @@ public partial class MainWindow
     {
         _hand = null;
         _handTile = null;
+        if (_cursorItem is not null) SetCursorItem(null);
         _print = held;
         _printTurns++;
         SetTool(Tool.None);

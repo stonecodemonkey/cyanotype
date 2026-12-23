@@ -273,7 +273,11 @@ public sealed class GraphicsTests
         var all = palette.SelectMany(g => g.Rows).SelectMany(r => r).ToList();
         CollectionAssert.DoesNotContain(all.Select(i => i.Entity).ToList(), "construction-robot");
         CollectionAssert.DoesNotContain(all.Select(i => i.Entity).ToList(), "car");
-        Assert.IsTrue(all.All(i => (i.Tile is not null || Protos.Find(i.Entity)!.Placeable) && i.Icon.Count > 0));
+        Assert.IsTrue(all.All(i => (i.Tile is not null || i.Module || Protos.Find(i.Entity)!.Placeable) && i.Icon.Count > 0));
+        // Modules, as the game's Set ghost cursor has them: production's module row.
+        var production = palette.First(g => g.Name == "production").Rows.SelectMany(r => r).ToList();
+        Assert.IsTrue(production.Any(i => i.Module && i.Item == "speed-module"));
+        Assert.AreEqual(0, all.Count(i => i.Module && i.Entity.Length > 0));
         // Tiles too, in their groups: platform foundation is on the space tab, concrete with the terrain.
         Assert.IsTrue(all.Any(i => i.Tile?.Tile == "space-platform-foundation"));
         Assert.IsTrue(all.Any(i => i.Tile?.Tile == "concrete"));

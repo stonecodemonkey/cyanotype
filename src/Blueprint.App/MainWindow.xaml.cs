@@ -147,16 +147,30 @@ public partial class MainWindow : Window
         if (_options.Zoom is { } zoom && Canvas.Scene is { Bounds.IsEmpty: false } scene)
             Canvas.CenterOn(_options.Center ?? new Point(scene.Bounds.X + scene.Bounds.Width / 2, scene.Bounds.Y + scene.Bounds.Height / 2), zoom);
         await Task.Delay(2500); // icons and sprites load in the background
+        FrameworkElement shot = Canvas;
+        if (_options.Open is { } open && _history is not null && Canvas.Scene is { } openScene
+            && openScene.ItemAt(open) is var index and >= 0 && index < _history.Blueprint.Entities.Count)
+        {
+            OpenSettings(_history.Blueprint.Entities[index]);
+            if (_options.Panels)
+            {
+                _circuitOpen = _logisticOpen = true;
+                ShowSettings();
+            }
+            await Task.Delay(1500);
+            ResolvePaletteIcons();
+            shot = (FrameworkElement)Content;
+        }
         Canvas.InvalidateVisual();
         await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
         var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(Canvas);
         var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(
-            (int)(Canvas.ActualWidth * dpi.DpiScaleX), (int)(Canvas.ActualHeight * dpi.DpiScaleY),
+            (int)(shot.ActualWidth * dpi.DpiScaleX), (int)(shot.ActualHeight * dpi.DpiScaleY),
             dpi.PixelsPerInchX, dpi.PixelsPerInchY, System.Windows.Media.PixelFormats.Pbgra32);
         // Through a brush: rendering the canvas itself would keep its place in the window (offset by the library panel).
         var visual = new System.Windows.Media.DrawingVisual();
         using (var context = visual.RenderOpen())
-            context.DrawRectangle(new System.Windows.Media.VisualBrush(Canvas), null, new Rect(0, 0, Canvas.ActualWidth, Canvas.ActualHeight));
+            context.DrawRectangle(new System.Windows.Media.VisualBrush(shot), null, new Rect(0, 0, shot.ActualWidth, shot.ActualHeight));
         bitmap.Render(visual);
         var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
         encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));

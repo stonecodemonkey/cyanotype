@@ -249,4 +249,95 @@
         </Setter>
     </Style>
 
+    <!-- A building's window and its panels (m4-design §2): the game's frame, title bar, inset columns and rules. -->
+    <Style x:Key="GameWindow" TargetType="{x:Type Border}">
+        <Setter Property="Background" Value="{DynamicResource NormalBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource NormalBorderBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Padding" Value="8,0,8,8"/>
+    </Style>
+
+    <Style x:Key="GameTitleBar" TargetType="{x:Type DockPanel}">
+        <Setter Property="Height" Value="34"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Cursor" Value="SizeAll"/>
+    </Style>
+
+    <Style x:Key="GameTitleToggle" TargetType="{x:Type ToggleButton}" BasedOn="{StaticResource PaletteTitleToggle}">
+        <Style.Triggers>
+            <Trigger Property="IsChecked" Value="True">
+                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- The circuit button's mark: one box over two, joined, as the game's network mark. -->
+    <Style x:Key="CircuitGlyph" TargetType="{x:Type Path}">
+        <Setter Property="Width" Value="14"/>
+        <Setter Property="Height" Value="14"/>
+        <Setter Property="Stretch" Value="Uniform"/>
+        <Setter Property="Fill" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"/>
+        <Setter Property="Data" Value="M5,0 H9 V4 H7.5 V5.5 H12.5 V9 H14 V13 H10 V9 H11.5 V6.5 H2.5 V9 H4 V13 H0 V9 H1.5 V5.5 H6.5 V4 H5 Z"/>
+    </Style>
+
+    <!-- The logistic button's mark: a point sending arcs, as the game's. -->
+    <Style x:Key="LogisticGlyph" TargetType="{x:Type Path}">
+        <Setter Property="Width" Value="14"/>
+        <Setter Property="Height" Value="14"/>
+        <Setter Property="Stretch" Value="Uniform"/>
+        <Setter Property="StrokeThickness" Value="1.6"/>
+        <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"/>
+        <Setter Property="Data" Value="M1,13 L2,13 M1,9 A4,4 0 0 1 5,13 M1,5 A8,8 0 0 1 9,13 M1,1 A12,12 0 0 1 13,13"/>
+    </Style>
+
+    <!-- A column of a building's window: the game's dark inset panel. -->
+    <Style x:Key="GameColumn" TargetType="{x:Type Border}">
+        <Setter Property="Background" Value="{DynamicResource WindowBackgroundBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource NormalBorderBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Padding" Value="10,8,10,10"/>
+        <Setter Property="VerticalAlignment" Value="Stretch"/>
+    </Style>
+
+    <!-- The thin line between a window's sections. -->
+    <Style x:Key="GameRule" TargetType="{x:Type Border}">
+        <Setter Property="Height" Value="1"/>
+        <Setter Property="Margin" Value="0,8"/>
+        <Setter Property="Background" Value="{DynamicResource NormalBorderBrush}"/>
+    </Style>
+
+    <!-- A part of a circuit panel: its dark header bar (§4.5). -->
+    <Style x:Key="PartHeader" TargetType="{x:Type Border}">
+        <Setter Property="Background" Value="{DynamicResource HoverBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource NormalBorderBrush}"/>
+        <Setter Property="BorderThickness" Value="0,0,0,1"/>
+        <Setter Property="Padding" Value="10,6"/>
+    </Style>
+
+    <!-- A green button that commits ("Set constant"). -->
+    <Style x:Key="ConfirmButton" TargetType="{x:Type Button}">
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+        <Setter Property="Background" Value="{DynamicResource ConfirmBrush}"/>
+        <Setter Property="Padding" Value="10,4"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type ButtonBase}">
+                    <Border x:Name="Root" Background="{TemplateBinding Background}" BorderBrush="{DynamicResource NormalBorderBrush}"
+                            BorderThickness="1" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Root" Property="Background" Value="{DynamicResource ConfirmHoverBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Root" Property="Opacity" Value="0.35"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
 </ResourceDictionary>

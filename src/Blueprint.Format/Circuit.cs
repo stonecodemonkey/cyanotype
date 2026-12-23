@@ -111,6 +111,30 @@ public static class ControlBehavior
         else Remove(entity, key);
     }
 
+    /// <summary>A signal field (a control signal, an output signal); null when not set.</summary>
+    public static SignalId? GetSignal(BlueprintEntity entity, string key) => SignalId.Read(Of(entity)?[key]);
+
+    /// <summary>Sets a signal field, or takes it away (null).</summary>
+    public static void SetSignal(BlueprintEntity entity, string key, SignalId? signal)
+    {
+        if (signal is null) Remove(entity, key);
+        else Set(entity, key, signal.ToJson());
+    }
+
+    /// <summary>A number field (a read mode); <paramref name="fallback"/> when not set.</summary>
+    public static int GetInt(BlueprintEntity entity, string key, int fallback = 0) =>
+        Of(entity)?[key] is JsonValue v && v.TryGetValue(out int n) ? n : fallback;
+
+    /// <summary>Sets a number field; at its default it is left out, unless <paramref name="alwaysWritten"/>.</summary>
+    public static void SetInt(BlueprintEntity entity, string key, int value, int fallback = 0, bool alwaysWritten = false)
+    {
+        if (value == fallback && !alwaysWritten) Remove(entity, key);
+        else Set(entity, key, value);
+    }
+
+    /// <summary>Whether the field is written at all.</summary>
+    public static bool Has(BlueprintEntity entity, string key) => Of(entity)?.ContainsKey(key) == true;
+
     /// <summary>"input_networks" or "output_networks".</summary>
     public static Networks GetNetworks(BlueprintEntity entity, string key) => Networks.Read(Of(entity)?[key]);
 

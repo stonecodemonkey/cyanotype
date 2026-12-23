@@ -21,7 +21,7 @@ public partial class MainWindow
     private Dictionary<(int X, int Y), string> _tileNames = [];
 
     /// <summary>What is in hand, as the palette names it: a building's name, or "tile:" and a tile's.</summary>
-    private string? HandKey => _handTile is { } t ? "tile:" + t.Tile : _hand;
+    private string? HandKey => _handTile is { } t ? "tile:" + t.Tile : _hand ?? (_cursorItem is { } c && IsModule(c.Item) ? "module:" + c.Item : null);
 
     private bool HandFull => _hand is not null || _handTile is not null || _print is not null;
 
@@ -29,6 +29,7 @@ public partial class MainWindow
     {
         _hand = null;
         _print = null;
+        if (tile is not null && _cursorItem is not null) SetCursorItem(null);
         _handTile = tile;
         if (tile is not null) SetTool(Tool.None);
         UpdateGhost();
