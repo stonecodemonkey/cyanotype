@@ -1,6 +1,6 @@
 # Library import: spec
 
-**Status:** draft 6, 2026-12-23. Round 6 found no issues. **Approved by the user, 2026-12-23.** It takes in review rounds 1 (14 issues, 6 major), 2 (9, 5 major), 3 (6, 2 major), 4 (5, 1 major) and 5 (2 minor). Not approved. Build nothing from it until an agent's review finds no issues and the user approves it.
+**Status: built and done** (the user, 2026-12-23: steps 1 to 3 committed `f6f61e8` and `6fad8e8`; the user's imports from the game stand as step 4's check). Draft 6, 2026-12-23. Round 6 found no issues. **Approved by the user, 2026-12-23.** It takes in review rounds 1 (14 issues, 6 major), 2 (9, 5 major), 3 (6, 2 major), 4 (5, 1 major) and 5 (2 minor). Not approved. Build nothing from it until an agent's review finds no issues and the user approves it.
 
 ## 1. What it is, and the user's rules
 
@@ -256,5 +256,5 @@ Mod support learns from the whole library ([mod-support.md](mod-support.md) §5)
 ## 8. To confirm
 
 1. **The previews:** what a "preview" record is (`LuaRecord.is_preview`), whether the user's library has any, and whether a wait or an action in the scenario loads them. Check with one export run. Check too whether a book's `export_record` leaves out, or fails on, a preview record inside it: the scenario checks `is_preview` only on top-level records.
-2. **The first import's size:** how many of the user's collisions are real differences once normalised (§3.3). A first run tells whether more needs ignoring, such as fields the game adds on export that the library's copies lack.
+2. ~~**The first import's size:** how many of the user's collisions are real differences once normalised (§3.3). A first run tells whether more needs ignoring, such as fields the game adds on export that the library's copies lack.~~ **Answered** (the user, 2026-12-23, after imports from the game): no collision showed a blueprint the user hadn't changed, and none read "entities N added, N removed" with equal counts. The game can place a blueprint at other coordinates (the review's pictures centre each on its own for that), but it didn't make false collisions here. §3.3 stays as it is.
 3. **Game blueprints:** whether to offer the save's "Game blueprints" shelf too. It is per save, not per user, so probably not.
