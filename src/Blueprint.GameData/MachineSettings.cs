@@ -11,8 +11,12 @@ namespace Blueprint.GameData;
 /// <param name="FixedRecipe">A recipe it is stuck with (a rocket silo's rocket parts); null for none.</param>
 /// <param name="AllowedEffects">The module effects it allows (<c>allowed_effects</c>).</param>
 /// <param name="ModuleCategories">The module categories it takes (<c>allowed_module_categories</c>); null for any.</param>
+/// <param name="CraftingSpeed">Its <c>crafting_speed</c> (1 when the dump names none).</param>
+/// <param name="SpeedByQuality">Its own crafting speed multiplier per quality (<c>crafting_speed_quality_multiplier</c>), which
+/// overrides the quality's; null when it has none.</param>
 public sealed record MachineRules(IReadOnlyList<string> CraftingCategories, string? FixedRecipe,
-    IReadOnlySet<string> AllowedEffects, IReadOnlySet<string>? ModuleCategories)
+    IReadOnlySet<string> AllowedEffects, IReadOnlySet<string>? ModuleCategories,
+    double CraftingSpeed = 1, IReadOnlyDictionary<string, double>? SpeedByQuality = null)
 {
     /// <summary>Every module effect.</summary>
     public static readonly string[] Effects = ["consumption", "speed", "productivity", "pollution", "quality"];
@@ -33,7 +37,15 @@ public sealed record MachineRules(IReadOnlyList<string> CraftingCategories, stri
             ? Strings(ae)
             : new HashSet<string>(type == "lab" ? Effects.Where(e => e != "quality") : Effects, StringComparer.Ordinal);
         var moduleCategories = p.TryGetProperty("allowed_module_categories", out var amc) ? Strings(amc) : null;
-        return new MachineRules(categories, fixedRecipe, allowed, moduleCategories);
+        double speed = p.TryGetProperty("crafting_speed", out var cs) && cs.ValueKind == JsonValueKind.Number ? cs.GetDouble() : 1;
+        Dictionary<string, double>? byQuality = null;
+        if (p.TryGetProperty("crafting_speed_quality_multiplier", out var sq) && sq.ValueKind == JsonValueKind.Object)
+        {
+            byQuality = new Dictionary<string, double>(StringComparer.Ordinal);
+            foreach (var q in sq.EnumerateObject())
+                if (q.Value.ValueKind == JsonValueKind.Number) byQuality[q.Name] = q.Value.GetDouble();
+        }
+        return new MachineRules(categories, fixedRecipe, allowed, moduleCategories, speed, byQuality);
     }
 
     /// <summary>A string or a list of them, as the dump writes either; an empty object for none.</summary>
@@ -57,7 +69,17 @@ public sealed record MachineRules(IReadOnlyList<string> CraftingCategories, stri
 /// <param name="Group">Its item group, as the game sorts recipes into tabs (its own subgroup's, else its product's).</param>
 public sealed record RecipeInfo(string Name, IReadOnlyList<string> Categories, bool Hidden, bool Parameter,
     IReadOnlySet<string> Allows, IReadOnlySet<string>? ModuleCategories, string Group, string Subgroup, string Order,
-    IReadOnlyList<(string Type, string Name)>? Ingredients = null, IReadOnlyList<(string Type, string Name)>? Results = null);
+    IReadOnlyList<(string Type, string Name)>? Ingredients = null, IReadOnlyList<(string Type, string Name)>? Results = null)
+{
+    /// <summary>Each ingredient's amount, in the order of <see cref="Ingredients"/>.</summary>
+    public IReadOnlyList<double> Amounts { get; init; } = [];
+
+    /// <summary>Seconds to craft at speed 1 (<c>energy_required</c>, 0.5 by default).</summary>
+    public double Energy { get; init; } = 0.5;
+
+    /// <summary><c>requester_paste_multiplier</c> (30 by default): how much a pasted request asks for.</summary>
+    public double PasteMultiplier { get; init; } = 30;
+}
 
 /// <summary>A module: its category and effects.</summary>
 public sealed record ModuleInfo(string Name, string Category, IReadOnlyDictionary<string, double> Effects, IconLayer? Icon);
@@ -67,7 +89,14 @@ public sealed record ModuleInfo(string Name, string Category, IReadOnlyDictionar
 /// quality says, <c>electric_pole_wire_reach_bonus</c>) and supply area (a tile a level). Checked in game:
 /// a legendary small pole reaches 17.5; no other building's wire reach changes with quality.
 /// </summary>
-public sealed record QualityInfo(string Name, int Level, IconLayer? Icon, double PoleReachBonus = 0, double PoleSupplyBonus = 0);
+public sealed record QualityInfo(string Name, int Level, IconLayer? Icon, double PoleReachBonus = 0, double PoleSupplyBonus = 0)
+{
+    /// <summary>A crafting machine's speed at this quality (<c>crafting_machine_speed_multiplier</c>, else <c>default_multiplier</c>, else 1 + 0.3 a level).</summary>
+    public double CraftingSpeed { get; init; } = 1;
+
+    /// <summary>What a module of this quality multiplies its speed bonus by (<c>module_speed_multiplier</c>, defaulted the same way).</summary>
+    public double ModuleSpeed { get; init; } = 1;
+}
 
 /// <summary>A tab of a recipe picker: an item group's icon and its rows (subgroups) of recipe names.</summary>
 public sealed record RecipeGroup(string Name, IReadOnlyList<IconLayer> Icon, IReadOnlyList<IReadOnlyList<string>> Rows);
@@ -112,6 +141,17 @@ public sealed class MachineSettings
         : pole;
 
     /// <summary>Whether a machine can make a recipe: they share a category (as <c>set_recipe</c> agrees, parameters aside).</summary>
+    /// <summary>A recipe's ingredient amounts, in its order (an ingredient with none counts 1).</summary>
+    private static IReadOnlyList<double> Amounts(JsonElement recipe)
+    {
+        var list = new List<double>();
+        if (recipe.TryGetProperty("ingredients", out var a) && a.ValueKind == JsonValueKind.Array)
+            foreach (var e in a.EnumerateArray())
+                if (e.ValueKind == JsonValueKind.Object && e.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String)
+                    list.Add(e.TryGetProperty("amount", out var am) && am.ValueKind == JsonValueKind.Number ? am.GetDouble() : 1);
+        return list;
+    }
+
     /// <summary>A recipe's ingredients or results, as type and name, in the recipe's order.</summary>
     private static IReadOnlyList<(string Type, string Name)> Products(JsonElement recipe, string key)
     {
@@ -228,7 +268,12 @@ public sealed class MachineSettings
                     p.TryGetProperty("hidden", out var h) && h.ValueKind == JsonValueKind.True,
                     p.TryGetProperty("parameter", out var par) && par.ValueKind == JsonValueKind.True,
                     allows, p.TryGetProperty("allowed_module_categories", out var amc) ? MachineRules.Strings(amc) : null,
-                    group, subgroup, order, Products(p, "ingredients"), Products(p, "results"));
+                    group, subgroup, order, Products(p, "ingredients"), Products(p, "results"))
+                {
+                    Amounts = Amounts(p),
+                    Energy = p.TryGetProperty("energy_required", out var er) && er.ValueKind == JsonValueKind.Number ? er.GetDouble() : 0.5,
+                    PasteMultiplier = p.TryGetProperty("requester_paste_multiplier", out var pm) && pm.ValueKind == JsonValueKind.Number ? pm.GetDouble() : 30,
+                };
             }
 
         var modules = new List<(string Subgroup, string Order, ModuleInfo Module)>();
@@ -260,8 +305,13 @@ public sealed class MachineSettings
                 var icon = readIcon(p);
                 double Bonus(string key, double fallback) =>
                     p.TryGetProperty(key, out var b) && b.ValueKind == JsonValueKind.Number ? b.GetDouble() : fallback;
+                double multiplier = Bonus("default_multiplier", 1 + 0.3 * level);
                 qualities.Add(new QualityInfo(q.Name, level, icon.Count > 0 ? icon[0] : null,
-                    Bonus("electric_pole_wire_reach_bonus", 2 * level), Bonus("electric_pole_supply_area_distance_bonus", level)));
+                    Bonus("electric_pole_wire_reach_bonus", 2 * level), Bonus("electric_pole_supply_area_distance_bonus", level))
+                {
+                    CraftingSpeed = Bonus("crafting_machine_speed_multiplier", multiplier),
+                    ModuleSpeed = Bonus("module_speed_multiplier", multiplier),
+                });
             }
         settings.Qualities = qualities.OrderBy(q => q.Level).ThenBy(q => q.Name, StringComparer.Ordinal).ToList();
         return settings;

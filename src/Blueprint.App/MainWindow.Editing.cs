@@ -62,6 +62,7 @@ public partial class MainWindow
         Canvas.PlaceEnded += EndGroup;
         HookMining();
         HookCopyPaste();
+        HookSettingsPaste();
         _saveTimer = new DispatcherTimer(SaveDelay, DispatcherPriority.Background, (_, _) => SaveNow(), Dispatcher);
         _saveTimer.Stop();
         Closing += (_, _) => FlushSave();
@@ -178,6 +179,7 @@ public partial class MainWindow
     {
         _handQuality = _prototypes?.Settings.Quality(quality) is not null ? quality : "normal";
         if (_cursorItem is not null) SetCursorItem(null); // one thing in hand: a building replaces a module
+        DropCopied();
         _handTile = null;
         _print = null;
         _hand = entity;
@@ -556,7 +558,7 @@ public partial class MainWindow
         if (SettingsOpen && modifiers == ModifierKeys.None)
         {
             // Esc empties the cursor first, then the hand; then it closes the window, as E does (m4-design §2, §4.9).
-            if (e.Key == Key.Escape && (_cursorItem is not null || HandFull))
+            if (e.Key == Key.Escape && (_cursorItem is not null || _copied is not null || HandFull))
             {
                 Take(null);
                 SetCursorItem(null);
@@ -577,7 +579,7 @@ public partial class MainWindow
                     if (BuildingColumns.Children.Count > 1) GhostCursorClick(entry.Name, _windowGrid.Quality);
                     else _windowGrid.ClickUnderMouse(); // the "Select a recipe" window: Q selects
                 }
-                else if (_cursorItem is not null || HandFull)
+                else if (_cursorItem is not null || _copied is not null || HandFull)
                 {
                     Take(null);
                     SetCursorItem(null);
@@ -593,7 +595,7 @@ public partial class MainWindow
         if (modifiers == ModifierKeys.Control && e.Key == Key.Z) return Undo();
         if (modifiers == ModifierKeys.Control && e.Key == Key.Y || modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.Z)
             return Redo();
-        if (e.Key == Key.Escape && (HandFull || _tool != Tool.None || _cursorItem is not null))
+        if (e.Key == Key.Escape && (HandFull || _tool != Tool.None || _cursorItem is not null || _copied is not null))
         {
             Take(null);
             return true;
@@ -637,7 +639,7 @@ public partial class MainWindow
         }
         if (e.Key == Key.Q && modifiers == ModifierKeys.None)
         {
-            if (_cursorItem is not null) Take(null); // Q empties a module from the cursor
+            if (_cursorItem is not null || _copied is not null) Take(null); // Q empties a module or copied settings from the cursor
             else Pipette();
             return true;
         }

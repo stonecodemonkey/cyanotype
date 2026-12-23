@@ -391,6 +391,7 @@ public partial class MainWindow
     private void SetCursorItem((string Item, string Quality)? item)
     {
         _cursorItem = item;
+        if (item is not null) DropCopied();
         CursorItem.Source = null;
         CursorItem.Visibility = Visibility.Collapsed;
         if (item is { } c && _prototypes?.SignalIcon("item", c.Item) is { } icon && Canvas.Icons is { } icons)
@@ -403,7 +404,7 @@ public partial class MainWindow
 
     private void MoveCursorItem()
     {
-        if (_cursorItem is null) return;
+        if (_cursorItem is null && _copied is null) return;
         var at = Mouse.GetPosition(CursorLayer);
         System.Windows.Controls.Canvas.SetLeft(CursorItem, at.X + 6);
         System.Windows.Controls.Canvas.SetTop(CursorItem, at.Y + 6);

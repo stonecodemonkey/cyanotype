@@ -1,0 +1,161 @@
+using System.Text.Json.Nodes;
+
+namespace Blueprint.GameData.Tests;
+
+/// <summary>
+/// Copy and paste of settings (docs/m4-design-step6.md §2), each case one the game answered in tools/m4-probe-6 or -6b:
+/// the source and target as set there, and what the target's export held after the game's own paste.
+/// </summary>
+[TestClass]
+public sealed class SettingsPasteTests
+{
+    private static Prototypes? _prototypes;
+
+    private static Prototypes Load()
+    {
+        var dump = Prototypes.DefaultDumpPath;
+        if (dump is null) Assert.Inconclusive("No prototype dump.");
+        return _prototypes ??= Prototypes.Load(dump);
+    }
+
+    private static (SettingsPaste.Result Result, JsonObject Target) Paste(string source, string target)
+    {
+        var p = Load();
+        var s = JsonNode.Parse(source)!.AsObject();
+        var t = JsonNode.Parse(target)!.AsObject();
+        var result = SettingsPaste.Paste(s, p.Find(s["name"]!.GetValue<string>())!, t, p.Find(t["name"]!.GetValue<string>())!, p.Settings, "nauvis");
+        return (result, t);
+    }
+
+    private static void AssertJson(string expected, JsonObject actual) =>
+        Assert.IsTrue(JsonNode.DeepEquals(JsonNode.Parse(expected), actual), actual.ToJsonString());
+
+    private const string SpeedModules =
+        """[{"id":{"name":"speed-module"},"items":{"in_inventory":[{"inventory":4,"stack":0},{"inventory":4,"stack":1}]}}]""";
+
+    [TestMethod]
+    [DataRow("""{"name":"assembling-machine-2","recipe":"iron-gear-wheel","items":SPEED}""", "iron-plate", 125)] // 125.99999999999997, rounded down
+    [DataRow("""{"name":"assembling-machine-2","quality":"rare","recipe":"iron-gear-wheel"}""", "iron-plate", 144)]
+    [DataRow("""{"name":"assembling-machine-3","recipe":"electronic-circuit"}""", "copper-cable", 225)]
+    [DataRow("""{"name":"chemical-plant","recipe":"plastic-bar"}""", "coal", 30)]
+    [DataRow("""{"name":"rocket-silo","recipe":"rocket-part"}""", "rocket-fuel", 10)]
+    public void AMachineAsksAChestForItsIngredientsAsTheGameCounts(string source, string item, int count)
+    {
+        var (result, chest) = Paste(source.Replace("SPEED", SpeedModules), """{"name":"requester-chest","request_filters":{"sections":[{"index":1},{"index":2}]}}""");
+        Assert.IsTrue(result.Takes);
+        var sections = chest["request_filters"]!["sections"]!.AsArray();
+        Assert.AreEqual(1, sections.Count, "one section in place of all the chest's");
+        var filter = sections[0]!["filters"]!.AsArray().Single(f => f!["name"]!.GetValue<string>() == item)!;
+        Assert.AreEqual(count, filter["count"]!.GetValue<long>());
+        Assert.AreEqual("nauvis", filter["import_from"]!.GetValue<string>());
+    }
+
+    [TestMethod]
+    public void ARecipePastesOntoAMachineThatMakesIt()
+    {
+        var (made, plant) = Paste("""{"name":"assembling-machine-3","recipe":"electronic-circuit","recipe_quality":"normal"}""", """{"name":"electromagnetic-plant"}""");
+        Assert.IsTrue(made.Takes && made.RecipeChanged);
+        AssertJson("""{"name":"electromagnetic-plant","recipe":"electronic-circuit","recipe_quality":"normal"}""", plant);
+
+        var (gears, _) = Paste("""{"name":"assembling-machine-2","recipe":"iron-gear-wheel","recipe_quality":"normal"}""", """{"name":"electromagnetic-plant"}""");
+        Assert.IsFalse(gears.Takes, "an electromagnetic plant makes no gears");
+    }
+
+    [TestMethod]
+    [DataRow("""{"name":"assembling-machine-2"}""")]
+    [DataRow("""{"name":"rocket-silo","recipe":"rocket-part","recipe_quality":"normal"}""")]
+    public void NoRecipeToPasteClearsTheTargets(string source)
+    {
+        var (result, target) = Paste(source, """{"name":"assembling-machine-2","recipe":"electronic-circuit","recipe_quality":"normal"}""");
+        Assert.IsTrue(result.Takes && result.RecipeChanged);
+        AssertJson("""{"name":"assembling-machine-2"}""", target);
+    }
+
+    [TestMethod]
+    public void AnInserterTakesARecipesItemIngredientsAsFilters()
+    {
+        var (_, inserter) = Paste("""{"name":"assembling-machine-3","recipe":"processing-unit"}""", """{"name":"inserter"}""");
+        AssertJson("""{"name":"inserter","use_filters":true,"filters":[{"index":1,"name":"electronic-circuit","quality":"normal","comparator":"="},{"index":2,"name":"advanced-circuit","quality":"normal","comparator":"="}]}""", inserter);
+    }
+
+    [TestMethod]
+    public void AnEmptyRequesterLeavesOneEmptySection()
+    {
+        var (_, chest) = Paste("""{"name":"requester-chest"}""",
+            """{"name":"requester-chest","control_behavior":{"circuit_condition_enabled":false},"request_filters":{"sections":[{"index":1,"filters":[{"index":1,"name":"stone","quality":"normal","comparator":"=","count":7}]}]}}""");
+        AssertJson("""{"name":"requester-chest","control_behavior":{"circuit_condition_enabled":false},"request_filters":{"sections":[{"index":1}]}}""", chest);
+    }
+
+    [TestMethod]
+    public void AnInserterWithoutSettingsClearsFiltersButNotTheCondition()
+    {
+        var (_, inserter) = Paste("""{"name":"fast-inserter"}""",
+            """{"name":"fast-inserter","use_filters":true,"filters":[{"index":1,"name":"stone","quality":"normal","comparator":"="}],"control_behavior":{"circuit_enabled":true,"circuit_condition":{"first_signal":{"type":"virtual","name":"signal-Z"},"constant":3,"comparator":"<"}}}""");
+        AssertJson("""{"name":"fast-inserter","control_behavior":{"circuit_enabled":true,"circuit_condition":{"first_signal":{"type":"virtual","name":"signal-Z"},"constant":3,"comparator":"<"}}}""", inserter);
+    }
+
+    private const string BeltCondition =
+        """{"name":"transport-belt","control_behavior":{"circuit_enabled":true,"circuit_condition":{"first_signal":{"type":"virtual","name":"signal-A"},"constant":7,"comparator":">"}}}""";
+
+    [TestMethod]
+    public void AConditionCrossesTypesOntoATargetWithCircuitSettings()
+    {
+        var (chest, requester) = Paste(BeltCondition, """{"name":"requester-chest","control_behavior":{"circuit_condition_enabled":false}}""");
+        Assert.IsTrue(chest.Takes);
+        AssertJson("""{"name":"requester-chest","control_behavior":{"circuit_condition_enabled":true,"circuit_condition":{"first_signal":{"type":"virtual","name":"signal-A"},"constant":7,"comparator":">"}}}""", requester);
+
+        var (machine, assembler) = Paste(BeltCondition, """{"name":"assembling-machine-2","recipe":"electronic-circuit","control_behavior":{}}""");
+        Assert.IsTrue(machine.Takes);
+        Assert.IsTrue(assembler["control_behavior"]!["circuit_enabled"]!.GetValue<bool>());
+
+        var (lamp, _) = Paste(BeltCondition, """{"name":"small-lamp"}""");
+        Assert.IsFalse(lamp.Takes, "run 1: a lamp with no circuit settings took nothing from a belt");
+    }
+
+    [TestMethod]
+    public void APowerSwitchGivesItsConditionTurnedOff()
+    {
+        var (_, belt) = Paste("""{"name":"power-switch","control_behavior":{"circuit_condition":{"first_signal":{"type":"virtual","name":"signal-A"},"constant":7,"comparator":">"}}}""",
+            """{"name":"transport-belt","control_behavior":{"circuit_enabled":true,"circuit_condition":{"first_signal":{"type":"virtual","name":"signal-Z"},"constant":3,"comparator":"<"},"circuit_read_hand_contents":false,"circuit_contents_read_mode":0}}""");
+        AssertJson("""{"name":"transport-belt","control_behavior":{"circuit_condition":{"first_signal":{"type":"virtual","name":"signal-A"},"constant":7,"comparator":">"},"circuit_read_hand_contents":false,"circuit_contents_read_mode":0}}""", belt);
+    }
+
+    [TestMethod]
+    public void ChestsShareTheirLimitAndNothingElse()
+    {
+        var (_, chest) = Paste("""{"name":"iron-chest","bar":4}""", """{"name":"requester-chest","request_filters":{"sections":[{"index":1}]}}""");
+        AssertJson("""{"name":"requester-chest","bar":4,"request_filters":{"sections":[{"index":1}]}}""", chest);
+    }
+
+    [TestMethod]
+    public void ADisplayPanelShowingMessagesKeepsItsText()
+    {
+        var (_, panel) = Paste("""{"name":"display-panel","text":"Probe text","always_show":true,"show_in_chart":true}""",
+            """{"name":"display-panel","control_behavior":{"parameters":[{"text":"Target text"}]}}""");
+        AssertJson("""{"name":"display-panel","control_behavior":{"parameters":[{"text":"Target text"}]},"always_show":true,"show_in_chart":true}""", panel);
+    }
+
+    [TestMethod]
+    [DataRow("furnace-like", "electric-furnace", "radar")]
+    [DataRow("poles", "small-electric-pole", "small-electric-pole")]
+    [DataRow("radar", "radar", "radar")]
+    public void SomeBuildingsTakeAndGiveNothing(string label, string source, string target)
+    {
+        var (result, _) = Paste($$"""{"name":"{{source}}"}""", $$"""{"name":"{{target}}"}""");
+        Assert.IsFalse(result.Takes, label);
+    }
+
+    [TestMethod]
+    public void RatioBuildingsShareTheirProgramAndRefuseAVanillaCombinators()
+    {
+        if (Load().Find("ratio-combinator") is null) Assert.Inconclusive("The Ratio mod isn't in this dump.");
+        var (_, board) = Paste("""{"name":"ratio-combinator","tags":{"ratio_source":"out #A = 1\n","ratio_game_alerts":true}}""", """{"name":"ratio-billboard-medium","tags":{"ratio_game_alerts":true}}""");
+        AssertJson("""{"name":"ratio-billboard-medium","tags":{"ratio_game_alerts":true,"ratio_source":"out #A = 1\n"}}""", board);
+
+        var (_, quiet) = Paste("""{"name":"ratio-combinator"}""", """{"name":"ratio-combinator","tags":{"ratio_source":"x","ratio_game_alerts":true}}""");
+        AssertJson("""{"name":"ratio-combinator","tags":{"ratio_source":""}}""", quiet);
+
+        var (vanilla, _) = Paste("""{"name":"arithmetic-combinator","control_behavior":{"arithmetic_conditions":{"second_constant":5,"operation":"+"}}}""", """{"name":"ratio-combinator"}""");
+        Assert.IsFalse(vanilla.Takes);
+    }
+}

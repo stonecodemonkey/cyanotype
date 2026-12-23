@@ -61,6 +61,7 @@ public partial class MainWindow
                 AddCombinatorArrow(held, marks);
             }
         }
+        if (_refused is { } flash && _prototypes?.CursorBoxes.TryGetValue("not_allowed", out var red) == true) boxes.Add((flash.Box, red));
         Canvas.CursorBoxes = boxes;
         Canvas.Marks = marks;
     }

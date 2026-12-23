@@ -56,6 +56,7 @@ public partial class MainWindow
     {
         _tool = tool;
         if (tool != Tool.None && _cursorItem is not null) SetCursorItem(null); // a tool replaces a module in hand
+        if (tool != Tool.None) DropCopied();
         _selectBox = null;
         _wireFrom = null;
         Canvas.SelectionTool = tool is Tool.Copy or Tool.Cut;
@@ -267,28 +268,29 @@ public partial class MainWindow
     // ---- Checking and placing it ----
 
     /// <summary>What placing the blueprint in hand where it stands would do.</summary>
-    private sealed record PrintCheck(List<BlueprintEntity> Build, int Same, List<(int Index, string Why)> Refused,
+    private sealed record PrintCheck(List<BlueprintEntity> Build, List<(BlueprintEntity From, BlueprintEntity To)> Same, List<(int Index, string Why)> Refused,
         HashSet<(int X, int Y)> Missing, List<int> Waiting, HashSet<int> Clears);
 
     private PrintCheck CheckPrint()
     {
         var held = _print!;
         var blueprint = _history!.Blueprint;
-        var there = blueprint.Entities.Select(e => (e.Name, e.X, e.Y, e.Direction)).ToHashSet();
+        var there = new Dictionary<(string, double, double, int), BlueprintEntity>();
+        foreach (var e in blueprint.Entities) there.TryAdd((e.Name, e.X, e.Y, e.Direction), e);
         var build = new List<BlueprintEntity>();
         var refused = new List<(int, string)>();
         var waiting = new List<int>();
         var missing = new HashSet<(int X, int Y)>();
         var clears = new HashSet<int>();
         bool clear = SuperForceBuild;
-        int same = 0;
+        var same = new List<(BlueprintEntity, BlueprintEntity)>();
         for (int k = 0; k < held.Entities.Count; k++)
         {
             var e = held.Entities[k];
-            // The same building already there, the same way round: the game leaves it be.
-            if (there.Contains((e.Name, e.X, e.Y, e.Direction)))
+            // The same building already there, the same way round: the game leaves it be, and pastes the blueprint's settings onto it.
+            if (there.TryGetValue((e.Name, e.X, e.Y, e.Direction), out var existing))
             {
-                same++;
+                same.Add((e, existing));
                 continue;
             }
             if (_prototypes?.Find(e.Name) is { } info)
@@ -374,6 +376,23 @@ public partial class MainWindow
             var gone = check.Clears.Where(i => i < blueprint.Entities.Count).Select(i => blueprint.Entities[i].EntityNumber).ToHashSet();
             if (PastedPoleWires(check.Build, add, gone) is { } wires) edits.Add(wires);
         }
+        // The blueprint's settings onto the same buildings already there, as the game pastes them (the user, 2026-12-23:
+        // set up the first of a row, Ctrl+C it, and click it onto each of the others).
+        string planet = Planet;
+        var updates = check.Same
+            .Where(p => _prototypes?.Find(p.From.Name) is not null)
+            .Select(p => (p.To.Name, Edit: new ChangeEntities("Settings", [p.To], e =>
+            {
+                var info = _prototypes!.Find(e.Name)!;
+                PasteOnto(p.From.Json, _prototypes.Find(p.From.Name)!, e, info, planet);
+                // Unlike Shift+click, a blueprint brings its modules too (checked by the user in game, 2026-12-23).
+                int inventory = AltIcons.ModuleInventory(info.Type);
+                var modules = p.From.Slots(inventory);
+                foreach (int slot in e.Slots(inventory).Keys.ToList()) e.SetSlot(inventory, slot, null);
+                foreach (var (slot, module) in modules) e.SetSlot(inventory, slot, module.Name, module.Quality);
+            })))
+            .Where(u => !u.Edit.IsEmpty).ToList();
+        edits.AddRange(updates.Select(u => u.Edit));
         int laid = 0;
         var byTile = held.Tiles.GroupBy(t => t.Name).ToDictionary(g => g.Key, g => g.Select(t => (t.X, t.Y)).ToList());
         if (check.Missing.Count > 0 && FoundationTile is { } foundation)
@@ -391,10 +410,12 @@ public partial class MainWindow
         }
         if (edits.Count == 0)
         {
-            if (!quiet) Message(check.Same > 0 ? "All of it is there already." : "Nothing in it can go here.");
+            if (!quiet) Message(check.Same.Count > 0 ? "All of it is there already, set up the same." : "Nothing in it can go here.");
             return false;
         }
-        string description = "Placed " + Count(check.Build.Count, laid);
+        string description = check.Build.Count == 0 && laid == 0
+            ? $"Pasted settings onto {(updates.Count == 1 ? Pretty(updates[0].Name) : $"{updates.Count:N0} buildings")}"
+            : "Placed " + Count(check.Build.Count, laid) + (updates.Count > 0 ? $", and pasted settings onto {updates.Count:N0} already there" : "");
         if (check.Clears.Count > 0) description += $", removing {check.Clears.Count:N0} in the way";
         if (check.Refused.Count > 0) description += $" ({check.Refused.Count:N0} in the way left out)";
         _history.Apply(new CombinedEdit(description, [.. edits])); // the status bar shows its description

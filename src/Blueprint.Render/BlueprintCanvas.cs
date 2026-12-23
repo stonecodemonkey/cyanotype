@@ -263,6 +263,27 @@ public sealed class BlueprintCanvas : FrameworkElement
     public event Action<Point>? Clicked;
 
     /// <summary>
+    /// Shift+right press at this world point: true when it was taken (the game's copy of settings), so the button
+    /// doesn't also start mining; false lets it mine as without Shift.
+    /// </summary>
+    public Func<Point, bool>? ShiftRightPress;
+
+    /// <summary>
+    /// Shift+left press with nothing placing, at this world point: true when it starts a Shift drag (the game's paste
+    /// of settings), reported along the drag by <see cref="ShiftDragged"/> and ended by <see cref="ShiftDragEnded"/>;
+    /// false lets it pan or click as without Shift.
+    /// </summary>
+    public Func<Point, bool>? ShiftLeftPress;
+
+    /// <summary>The mouse moved along a Shift drag, to this world point.</summary>
+    public event Action<Point>? ShiftDragged;
+
+    /// <summary>A Shift drag ended (the button came up, or the mouse was taken away).</summary>
+    public event Action? ShiftDragEnded;
+
+    private bool _shiftDragging;
+
+    /// <summary>
     /// The copy or cut tool is in hand: a left drag draws a box (<see cref="SelectionBox"/>) instead
     /// of placing or panning, reported as it grows and when the button comes up.
     /// </summary>
@@ -909,6 +930,21 @@ public sealed class BlueprintCanvas : FrameworkElement
             e.Handled = true;
             return;
         }
+        bool shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+        // Shift+left with nothing placing: the game's paste of settings, along a drag.
+        if (e.ChangedButton == MouseButton.Left && shift && _ghost is not { Places: true }
+            && ShiftLeftPress?.Invoke(ToWorld(e.GetPosition(this))) == true && CaptureMouse())
+        {
+            _shiftDragging = true;
+            e.Handled = true;
+            return;
+        }
+        // Shift+right: the game's copy of settings, when taken; it doesn't mine.
+        if (e.ChangedButton == MouseButton.Right && shift && !_placing && ShiftRightPress?.Invoke(ToWorld(e.GetPosition(this))) == true)
+        {
+            e.Handled = true;
+            return;
+        }
         // With something in hand, the left button places it (and keeps placing along a drag).
         if (e.ChangedButton == MouseButton.Left && _ghost is { Places: true } && CaptureMouse())
         {
@@ -951,6 +987,11 @@ public sealed class BlueprintCanvas : FrameworkElement
             if (e.LeftButton == MouseButtonState.Pressed) PlaceRequested?.Invoke(ToWorld(p), false);
             return;
         }
+        if (_shiftDragging)
+        {
+            if (e.LeftButton == MouseButtonState.Pressed) ShiftDragged?.Invoke(ToWorld(p));
+            return;
+        }
         if (!IsMouseCaptured || _rightHeld) return;
         SetView(new Point(_dragOrigin.X - (p.X - _dragStart.X) / Scale, _dragOrigin.Y - (p.Y - _dragStart.Y) / Scale), Scale);
     }
@@ -972,6 +1013,12 @@ public sealed class BlueprintCanvas : FrameworkElement
             ReleaseMouseCapture();
             e.Handled = true;
             SelectionMade?.Invoke(box);
+            return;
+        }
+        if (_shiftDragging && e.ChangedButton == MouseButton.Left)
+        {
+            ReleaseMouseCapture(); // OnLostMouseCapture ends the drag
+            e.Handled = true;
             return;
         }
         if (_placing && e.ChangedButton == MouseButton.Left)
@@ -1000,6 +1047,11 @@ public sealed class BlueprintCanvas : FrameworkElement
         {
             _placing = false;
             PlaceEnded?.Invoke();
+        }
+        if (_shiftDragging)
+        {
+            _shiftDragging = false;
+            ShiftDragEnded?.Invoke();
         }
         if (!_rightHeld) return;
         _rightHeld = false;
