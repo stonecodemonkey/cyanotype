@@ -169,6 +169,13 @@ public sealed record SlotCounts(int Fuel, int Burnt, int Source, int Result, int
     }
 }
 
+/// <summary>A speaker's instrument (<c>instruments[i].name</c>) and its notes' names.</summary>
+public sealed record SpeakerInstrument(string Name, IReadOnlyList<string> Notes)
+{
+    /// <summary>Each note's sound file, the game's way ("__base__/sound/..."), or null.</summary>
+    public IReadOnlyList<string?> Sounds { get; init; } = [];
+}
+
 /// <summary>A technology: its name, its icon, and whether it goes on forever (<c>max_level = "infinite"</c>), so a research condition sets its level.</summary>
 public sealed record TechnologyInfo(string Name, IReadOnlyList<IconLayer> Icon, bool Infinite);
 
@@ -280,6 +287,42 @@ public sealed class Prototypes
 
     /// <summary>Recipes, modules and qualities, and what goes in what (<see cref="MachineSettings"/>).</summary>
     public MachineSettings Settings { get; private set; } = null!;
+
+    private readonly Dictionary<string, IReadOnlyList<SpeakerInstrument>> _instruments = new(StringComparer.Ordinal);
+
+    /// <summary>A programmable speaker's instruments, each with its notes, in the order <c>instrument_id</c> and <c>note_id</c> count them.</summary>
+    public IReadOnlyList<SpeakerInstrument> Instruments(string speaker) => _instruments.GetValueOrDefault(speaker) ?? [];
+
+    /// <summary>The first file a sound names: a filename, or its first variation's.</summary>
+    private static string? FirstSoundFile(JsonElement sound) => sound.ValueKind switch
+    {
+        JsonValueKind.Object when sound.TryGetProperty("filename", out var f) && f.ValueKind == JsonValueKind.String => f.GetString(),
+        JsonValueKind.Object when sound.TryGetProperty("variations", out var v) => FirstSoundFile(v),
+        JsonValueKind.Array => sound.EnumerateArray().Select(FirstSoundFile).FirstOrDefault(x => x is not null),
+        _ => null,
+    };
+
+    private static void ReadInstruments(JsonElement raw, Dictionary<string, IReadOnlyList<SpeakerInstrument>> into)
+    {
+        if (!raw.TryGetProperty("programmable-speaker", out var speakers) || speakers.ValueKind != JsonValueKind.Object) return;
+        foreach (var sp in speakers.EnumerateObject())
+        {
+            if (!sp.Value.TryGetProperty("instruments", out var list) || list.ValueKind != JsonValueKind.Array) continue;
+            var instruments = new List<SpeakerInstrument>();
+            foreach (var ins in list.EnumerateArray())
+            {
+                string name = ins.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString()! : "";
+                var notes = ins.TryGetProperty("notes", out var ns) && ns.ValueKind == JsonValueKind.Array
+                    ? ns.EnumerateArray().Select(x => x.TryGetProperty("name", out var nn) && nn.ValueKind == JsonValueKind.String ? nn.GetString()! : "").ToList()
+                    : [];
+                var sounds = ins.TryGetProperty("notes", out var ns2) && ns2.ValueKind == JsonValueKind.Array
+                    ? ns2.EnumerateArray().Select(x => x.TryGetProperty("sound", out var snd) ? FirstSoundFile(snd) : null).ToList()
+                    : [];
+                instruments.Add(new SpeakerInstrument(name, notes) { Sounds = sounds });
+            }
+            into[sp.Name] = instruments;
+        }
+    }
 
     /// <summary>Every technology that isn't hidden, in the game's order: a lab's research conditions pick one.</summary>
     public IReadOnlyList<TechnologyInfo> Technologies { get; private set; } = [];
@@ -563,6 +606,7 @@ public sealed class Prototypes
         result.Settings = MachineSettings.Read(raw, ReadIcon);
         result.Signals = SignalCatalog.Read(raw, ReadIcon);
         result.Technologies = ReadTechnologies(raw);
+        ReadInstruments(raw, result._instruments);
         result.Palette = ReadPalette(raw, entities, collisionLayers);
         return result;
     }

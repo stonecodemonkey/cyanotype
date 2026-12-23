@@ -118,7 +118,7 @@ public partial class MainWindow
     /// frame (the pad's "Controlled by circuit network", the hub's "Requests for construction"); <paramref name="orbital"/>
     /// opens the hub's "Set orbital request" in place of Set request.
     /// </summary>
-    private FrameworkElement SectionsBlock(BlueprintEntity entity, bool robotsOnly, FrameworkElement? lead = null, bool orbital = false)
+    private FrameworkElement SectionsBlock(BlueprintEntity entity, bool robotsOnly, FrameworkElement? lead = null, bool orbital = false, bool signals = false)
     {
         var sections = Requests.Read(entity.Json);
         // A building that came with none (an older blueprint) shows one empty section, written once a slot is set.
@@ -128,12 +128,13 @@ public partial class MainWindow
         foreach (var section in sections)
         {
             block.Children.Add(SectionHeader(entity, section));
-            block.Children.Add(SectionSlots(entity, section, robotsOnly, orbital));
+            block.Children.Add(SectionSlots(entity, section, robotsOnly, orbital, signals));
         }
         var add = new Button { Content = "Add section", Margin = new Thickness(0, 4, 0, 0), Padding = new Thickness(6, 4, 6, 4), HorizontalAlignment = HorizontalAlignment.Stretch };
         add.Click += (_, _) => Change(entity, $"Added a section to {Pretty(entity.Name)}", e =>
         {
-            if (Requests.Sections(e.Json) is null) Requests.AddSection(e.Json); // the shown empty section becomes real first
+            if (signals && Requests.Sections(e.Json) is null) Requests.CombinatorSections(e.Json); // a combinator's go in its control_behavior
+            if (Requests.Sections(e.Json) is not { Count: > 0 }) Requests.AddSection(e.Json); // the shown empty section becomes real first
             Requests.AddSection(e.Json);
         });
         block.Children.Add(add);
@@ -175,7 +176,7 @@ public partial class MainWindow
     /// A section's slots, ten to a row: the rows its last request needs, one more when a request sits in a row's
     /// last slot, at least one. A click opens Set request; a right click clears the slot.
     /// </summary>
-    private FrameworkElement SectionSlots(BlueprintEntity entity, RequestSection section, bool robotsOnly, bool orbital)
+    private FrameworkElement SectionSlots(BlueprintEntity entity, RequestSection section, bool robotsOnly, bool orbital, bool signals = false)
     {
         int last = section.Filters.Count == 0 ? 0 : section.Filters.Keys.Max();
         int rows = Math.Max(1, (last + PickerGrid.Columns - 1) / PickerGrid.Columns + (last > 0 && last % PickerGrid.Columns == 0 ? 1 : 0));
@@ -185,7 +186,11 @@ public partial class MainWindow
             int at = slot;
             var filter = section.Filters.GetValueOrDefault(slot);
             panel.Children.Add(Slot(filter is null ? null : RequestContent(filter), true,
-                _ => OpenRequestEditor(entity, section.Position, at, filter, robotsOnly, orbital),
+                _ =>
+                {
+                    if (signals) ConstantSlotClicked(entity, section.Position, at, filter);
+                    else OpenRequestEditor(entity, section.Position, at, filter, robotsOnly, orbital);
+                },
                 () => { if (filter is not null) ChangeSection(entity, section.Position, $"Cleared a request of {Pretty(entity.Name)}", json => Requests.ClearFilter(json, section.Position, at)); },
                 filter is null ? null : RequestTip(filter)));
         }
@@ -196,7 +201,7 @@ public partial class MainWindow
     private UIElement RequestContent(RequestFilter filter)
     {
         var grid = new Grid { Width = PickerGrid.SlotIcon, Height = PickerGrid.SlotIcon };
-        grid.Children.Add(QualityIcon(_prototypes?.SignalIcon("item", filter.Name), filter.Quality));
+        grid.Children.Add(QualityIcon(_prototypes?.SignalIcon(filter.Type, filter.Name), filter.Quality));
         var numbers = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, -3, -4) };
         if (filter.MaxCount is { } max) numbers.Children.Add(SlotNumber(ConstantText(max)));
         numbers.Children.Add(SlotNumber(ConstantText(filter.Count)));

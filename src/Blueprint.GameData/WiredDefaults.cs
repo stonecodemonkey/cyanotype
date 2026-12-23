@@ -43,6 +43,10 @@ public static class WiredDefaults
         "heat-pipe" or "pipe" or "pipe-to-ground" or "storage-tank" => [("temperature_signal", Virtual("signal-T"))],
         "wall" => [("circuit_open_gate", true), ("circuit_read_sensor", false)],
         "lab" => [("technology_level_signal", Virtual("signal-L"))],
+        // Step 5's (tools/m4-probe-5): the speaker's circuit settings; the display panel's one empty message.
+        // The combinators write nothing more on a wire than on placing (PlacedDefaults).
+        "programmable-speaker" => [("circuit_parameters", PlacedDefaults.SpeakerCircuit())],
+        "display-panel" => [("parameters", new JsonArray(new JsonObject()))],
         _ => [],
     };
 

@@ -80,6 +80,30 @@ public sealed class LogisticTests
     }
 
     [TestMethod]
+    public void TheSpeakersInstrumentsAreCountedAsTheGameCountsThem()
+    {
+        var instruments = Load().Instruments("programmable-speaker");
+        Assert.AreEqual("alarms", instruments[0].Name);
+        Assert.AreEqual("drum-kit", instruments[2].Name); // instrument_id 2, as the game's window named it for the probe
+        Assert.AreEqual("snare-2", instruments[2].Notes[3]);
+        Assert.AreEqual("__base__/sound/programmable-speaker/kit-01.ogg", instruments[2].Sounds[0]); // played when picked
+    }
+
+    [TestMethod]
+    [DataRow("arithmetic-combinator", """{"control_behavior":{"arithmetic_conditions":{"second_constant":0,"operation":"*"}}}""")]
+    [DataRow("decider-combinator", """{"control_behavior":{"decider_conditions":{"conditions":[{}],"outputs":[{}],"else_outputs":[]}}}""")]
+    [DataRow("selector-combinator", """{"control_behavior":{"operation":"select","select_max":true,"index_constant":0}}""")]
+    [DataRow("constant-combinator", """{"control_behavior":{"sections":{"sections":[{"index":1}]}}}""")]
+    [DataRow("programmable-speaker", """{"parameters":{"playback_volume":1,"playback_mode":"local","allow_polyphony":false,"volume_controlled_by_signal":false},"alert_parameters":{"show_alert":false,"show_on_map":true,"alert_message":""}}""")]
+    [DataRow("display-panel", """{}""")]
+    public void APlacedBuildingGetsWhatTheGameWritesOnPlacing(string type, string expected)
+    {
+        var entity = new System.Text.Json.Nodes.JsonObject();
+        PlacedDefaults.Apply(entity, type);
+        Assert.AreEqual(expected, entity.ToJsonString());
+    }
+
+    [TestMethod]
     public void TechnologiesComeInTheGamesOrderWithTheInfiniteOnesMarked()
     {
         var data = Load();

@@ -10,14 +10,14 @@ namespace Blueprint.Format;
 /// null for the planet, the default, else "platforms" or "all").
 /// </summary>
 public sealed record RequestFilter(int Index, string Name, string? Quality, string? Comparator, int Count, int? MaxCount, string? ImportFrom,
-    int? MinimumDelivery = null, string? RequestFrom = null)
+    int? MinimumDelivery = null, string? RequestFrom = null, string Type = "item")
 {
     public static RequestFilter? Read(JsonNode? node)
     {
         if (node is not JsonObject o || o["name"] is not JsonValue n || !n.TryGetValue(out string? name)) return null;
         return new RequestFilter(Requests.Int(o["index"]) ?? 1, name, Requests.Str(o["quality"]), Requests.Str(o["comparator"]),
             Requests.Int(o["count"]) ?? 0, Requests.Int(o["max_count"]), Requests.Str(o["import_from"]),
-            Requests.Int(o["minimum_delivery_count"]), Requests.Str(o["request_from"]));
+            Requests.Int(o["minimum_delivery_count"]), Requests.Str(o["request_from"]), Requests.Str(o["type"]) ?? "item");
     }
 }
 
@@ -85,20 +85,22 @@ public static class Requests
     /// same (absent stays absent), else <paramref name="importFrom"/> (the new item's default; null for a constant
     /// combinator's signal, which has none). With no section yet (an older blueprint),
     /// the first is made. <paramref name="orbital"/>, from the hub's editor, sets its import planet, minimum payload
-    /// and <c>request_from</c> as given.
+    /// and <c>request_from</c> as given. <paramref name="type"/> is a constant combinator's signal type ("virtual",
+    /// "fluid", ...), written as the game writes it; null or "item" writes none.
     /// </summary>
     public static void SetFilter(JsonObject entity, int position, int slot, string name, string? quality, string? comparator,
-        int count, int? maxCount, string? importFrom, OrbitalFields? orbital = null)
+        int count, int? maxCount, string? importFrom, OrbitalFields? orbital = null, string? type = null)
     {
+        type = type is null or "item" ? null : type;
         string? requestFrom = orbital?.RequestFrom is null or "planet" ? null : orbital.RequestFrom;
         var section = Section(entity, position, create: true)!;
         var filters = section["filters"] as JsonArray;
         var old = filters?.OfType<JsonObject>().FirstOrDefault(f => Int(f["index"]) == slot);
-        if (old is not null && RequestFilter.Read(old) is { } was && was.Name == name && was.Quality == quality
+        if (old is not null && RequestFilter.Read(old) is { } was && was.Name == name && was.Type == (type ?? "item") && was.Quality == quality
             && was.Comparator == comparator && was.Count == count && was.MaxCount == maxCount
             && (orbital is null || was.MinimumDelivery == orbital.MinimumDelivery && was.ImportFrom == orbital.ImportFrom && was.RequestFrom == requestFrom))
             return;
-        bool sameItem = old is not null && Str(old["name"]) == name;
+        bool sameItem = old is not null && Str(old["name"]) == name && Str(old["type"]) == type;
         var filter = old ?? new JsonObject();
         var kept = filter.Select(p => (p.Key, Node: p.Value?.DeepClone())).ToDictionary(p => p.Key, p => p.Node);
         string? import = orbital is not null ? orbital.ImportFrom : sameItem ? Str(filter["import_from"]) : importFrom;
@@ -108,6 +110,8 @@ public static class Requests
         };
         values.Remove("import_from");
         if (import is not null) values["import_from"] = import;
+        values.Remove("type");
+        if (type is not null) values["type"] = type;
         values.Remove("quality");
         values.Remove("comparator");
         values.Remove("max_count");
@@ -148,6 +152,14 @@ public static class Requests
         for (int k = filters.Count - 1; k >= 0; k--)
             if (Int(filters[k]?["index"]) == slot) filters.RemoveAt(k);
         if (filters.Count == 0) section.Remove("filters");
+    }
+
+    /// <summary>A constant combinator's sections list (<c>control_behavior.sections.sections</c>), made where missing, so edits go there.</summary>
+    public static void CombinatorSections(JsonObject entity)
+    {
+        if (entity["control_behavior"] is not JsonObject cb) entity["control_behavior"] = cb = new JsonObject();
+        if (cb["sections"] is not JsonObject s) cb["sections"] = s = new JsonObject();
+        if (s["sections"] is not JsonArray) s["sections"] = new JsonArray();
     }
 
     /// <summary>"Add section": <c>{ index: N }</c> after the last.</summary>

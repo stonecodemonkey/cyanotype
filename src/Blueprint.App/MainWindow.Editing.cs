@@ -220,6 +220,7 @@ public partial class MainWindow
             ["position"] = new JsonObject { ["x"] = 0, ["y"] = 0 },
         })
         { Direction = _handDirection, Mirror = _handMirror, Quality = _handQuality };
+        PlacedDefaults.Apply(entity.Json, info.Type); // what the game writes on placing (the combinators, the speaker)
         var box = BoxOf(info, entity);
         // An odd number of tiles centres on a tile, an even number on a tile edge, as the game snaps.
         double w = Scene.Footprint(box.Width), h = Scene.Footprint(box.Height);

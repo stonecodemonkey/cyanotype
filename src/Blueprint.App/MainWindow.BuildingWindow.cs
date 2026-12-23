@@ -67,7 +67,8 @@ public partial class MainWindow
     private void OpenSettings(BlueprintEntity entity)
     {
         _settingsOf = entity.Json;
-        _circuitOpen = _logisticOpen = _colorOpen = false;
+        _circuitOpen = _logisticOpen = _colorOpen = _descriptionOpen = false;
+        _constantSlot = null;
         _ghostQuality = "normal";
         BuildingOffset.X = BuildingOffset.Y = 0;
         CloseBuildingSearch();
@@ -215,6 +216,9 @@ public partial class MainWindow
             case WindowKind.Silo:
                 SiloColumns(entity, info);
                 break;
+            case var k when IsCombinatorWindow(k):
+                CombinatorSections(column, k, entity, info);
+                break;
             case WindowKind.Roboport when info.Logistic is { } robots:
                 column.Children.Add(Picture(entity, info));
                 RoboportSections(column, entity, robots);
@@ -246,7 +250,7 @@ public partial class MainWindow
         if (BuildingColumns.Children.Count == 0)
         {
             if (ghostCursor) BuildingColumns.Children.Add(GhostCursorColumn());
-            BuildingColumns.Children.Add(new Border { Style = (Style)FindResource("GameColumn"), Width = ColumnWidth, Child = column, Margin = new Thickness(ghostCursor ? 6 : 0, 0, 0, 0) });
+            BuildingColumns.Children.Add(new Border { Style = (Style)FindResource("GameColumn"), Width = CombinatorWidth(row.Kind), Child = column, Margin = new Thickness(ghostCursor ? 6 : 0, 0, 0, 0) });
         }
         BuildingSearchButton.Visibility = _windowGrid is null ? Visibility.Collapsed : Visibility.Visible;
         if (_windowGrid is not null && search.Length > 0) _windowGrid.Search = search;
@@ -261,9 +265,9 @@ public partial class MainWindow
     /// The building as the designer draws it, still, centred on the game's checkered ground, with what stands
     /// around it, as the game's camera shows it.
     /// </summary>
-    private FrameworkElement Picture(BlueprintEntity entity, EntityInfo info)
+    private FrameworkElement Picture(BlueprintEntity entity, EntityInfo info, double width = ColumnWidth)
     {
-        var picture = new BlueprintCanvas { Picture = true, Height = PictureHeight, Width = ColumnWidth - 22, ClipToBounds = true };
+        var picture = new BlueprintCanvas { Picture = true, Height = PictureHeight, Width = width - 22, ClipToBounds = true };
         picture.Icons = Canvas.Icons;
         picture.Sprites = Canvas.Sprites;
         picture.Scene = Canvas.Scene;
