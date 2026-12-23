@@ -240,12 +240,16 @@ public partial class MainWindow
     private void ChestSections(StackPanel column, BlueprintEntity entity, EntityInfo info)
     {
         if (info.InventorySize > 0) column.Children.Add(InventoryWithLimit(entity, info.InventorySize));
-        if (info.Type == "logistic-container" && (IsRequester(entity) || entity.Name.Contains("storage", StringComparison.Ordinal)))
-            column.Children.Add(Text("Its logistic requests and filter are kept as they are; they come in the next step.", muted: true, top: 10));
+        // Logistic chests by the game data's logistic_mode (§5.5), so a mod's chests get their window too.
+        if (info.Logistic is { } logistic)
+        {
+            if (logistic.Mode is "requester" or "buffer") RequestChestPart(column, entity, logistic);
+            else if (logistic.Mode == "storage") StorageFilterPart(column, entity, logistic);
+        }
     }
 
-    private static bool IsRequester(BlueprintEntity entity) =>
-        entity.Name.Contains("requester", StringComparison.Ordinal) || entity.Name.Contains("buffer", StringComparison.Ordinal);
+    /// <summary>Requester and buffer chests, which take Set requests in their circuit panel.</summary>
+    private static bool IsRequester(EntityInfo info) => info.Logistic?.Mode is "requester" or "buffer";
 
     /// <summary>
     /// The inventory with its limit (§4.8): empty slots in rows of ten, the red X after the last open slot, the
@@ -436,7 +440,7 @@ public partial class MainWindow
             case WindowKind.Chest when info.Type == "logistic-container":
                 Part(panel, "Input", "input_networks", entity, wires, on,
                     EnableIf(entity, "circuit_condition_enabled", on),
-                    IsRequester(entity) ? Flag(entity, info, "Set requests", "set_requests", on) : null);
+                    IsRequester(info) ? Flag(entity, info, "Set requests", "set_requests", on) : null);
                 ChestOutput(panel, entity, info, wires, on);
                 break;
             case WindowKind.Chest:

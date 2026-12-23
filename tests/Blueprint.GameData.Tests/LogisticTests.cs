@@ -1,0 +1,59 @@
+namespace Blueprint.GameData.Tests;
+
+/// <summary>What the logistic windows read from the game data (m4-design §4.7, §5.5, §5.6).</summary>
+[TestClass]
+public sealed class LogisticTests
+{
+    private static Prototypes? _prototypes;
+
+    private static Prototypes Load()
+    {
+        var dump = Prototypes.DefaultDumpPath;
+        if (dump is null) Assert.Inconclusive("No prototype dump.");
+        return _prototypes ??= Prototypes.Load(dump);
+    }
+
+    [TestMethod]
+    [DataRow("requester-chest", "requester", 20, 0)]
+    [DataRow("buffer-chest", "buffer", 20, 0)]
+    [DataRow("storage-chest", "storage", 0, 1)]
+    [DataRow("active-provider-chest", "active-provider", 0, 0)]
+    [DataRow("passive-provider-chest", "passive-provider", 0, 0)]
+    public void LogisticChestsAreToldApartByTheirMode(string name, string mode, int trash, int filters)
+    {
+        var logistic = Load().Find(name)!.Logistic!;
+        Assert.AreEqual(mode, logistic.Mode);
+        Assert.AreEqual(trash, logistic.TrashSlots);
+        Assert.AreEqual(filters, logistic.FilterSlots);
+        Assert.AreEqual(mode is "requester" or "buffer", logistic.Requests);
+    }
+
+    [TestMethod]
+    public void TheRoboportHasSevenRobotAndSevenRepairSlotsAndRequests()
+    {
+        var logistic = Load().Find("roboport")!.Logistic!;
+        Assert.AreEqual((7, 7), (logistic.RobotSlots, logistic.MaterialSlots));
+        Assert.IsTrue(logistic.Requests);
+        Assert.IsNull(Load().Find("iron-chest")!.Logistic);
+    }
+
+    /// <summary>The user's exports (2026-12-23): each request's planet is its item's default import location, else nauvis.</summary>
+    [TestMethod]
+    [DataRow("artificial-yumako-soil", "gleba")]
+    [DataRow("ice-platform", "aquilo")]
+    [DataRow("tesla-ammo", "fulgora")]
+    [DataRow("destroyer-capsule", "nauvis")]
+    [DataRow("stone-brick", "nauvis")]
+    public void ARequestIsImportedFromItsItemsDefaultPlanet(string item, string planet) =>
+        Assert.AreEqual(planet, Load().Settings.Item(item)!.ImportFrom);
+
+    [TestMethod]
+    public void OnlyRobotsCanBeRequestedOfARoboport()
+    {
+        var settings = Load().Settings;
+        Assert.IsTrue(settings.Item("construction-robot")!.Robot);
+        Assert.IsTrue(settings.Item("logistic-robot")!.Robot);
+        Assert.IsFalse(settings.Item("repair-pack")!.Robot);
+        Assert.AreEqual(50, settings.Item("construction-robot")!.StackSize);
+    }
+}

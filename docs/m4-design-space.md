@@ -3,7 +3,7 @@
 A per-type page of [m4-design.md](m4-design.md). It replaces that spec's §5.8 entries for the landing pad and the hub. The rest of the spec (frame, shared controls, principles) applies here unless this page says otherwise.
 
 Sources:
-- the user's screenshots `landing-pad.png`, `space-platform-hub.png` and `orbital-request.png` (in `C:\My\factorio\screenshots`, never in the repo);
+- the user's screenshots `landing-pad.png`, `space-platform-hub.png` and `orbital-request.png` (in `C:\My\factorio\game-reference\windows`, never in the repo);
 - the user's platform book `samples/starships.txt`: 29 blueprints, 16 hubs, 13 blueprints with `schedules`;
 - the runtime API's `BlueprintLogisticFilter`, `LogisticSection` and `LogisticSections`.
 
@@ -64,7 +64,7 @@ These follow m4-design §4.7. This section adds what the pad and the hub need.
   - the active checkbox;
   - the group name, or "[No group assigned]", with its pencil;
   - the red delete button;
-  - a multiplier only where m4-design §7 B3 finds one: the screenshots show none on the pad or the hub, and no section in the user's book has `multiplier`.
+  - the multiplier, as m4-design §4.7: "N × name" when it is not 1 (no section in the user's book has `multiplier`).
 - **Slots:** ten to a row. Each shows the item with its quality mark and the count in the game's style ("1.0k").
 - **What a blueprint stores per filter** (`BlueprintLogisticFilter`; every field is seen in the user's book or named by the API):
   - `index`: the slot, from 1, so empty slots between filters are kept;
@@ -98,7 +98,7 @@ Clicking a request slot on the hub opens the game's **Set orbital request** wind
 - **Title** "Set orbital request", with search only, as the game's; it closes with Esc or a click outside.
 - **Item tabs and grid**, as in the item picker (m4-design §4.3).
 - **The quality row**, with a **quality comparator dropdown** on its left. It shows a rainbow icon for any quality; its other entries are the comparators `=`, `>`, `<`, `≥`, `≤`, `≠`, applied to the chosen quality. They write `comparator` and `quality`; any quality writes neither. While the count is above 0 only "=" and any quality are offered: the API says a non-zero minimum allows no quality range (`LogisticFilter.min`). C4 confirms the entries.
-- **Count row:** a minimum box, one slider, then a maximum box. They write `count` and `max_count`. An empty maximum means none.
+- **Count row:** a minimum box, one slider with two handles (minimum and maximum, `orbital-request.png`), then a maximum box. They write `count` and `max_count`. An empty maximum means none.
 - **Custom minimum payload:** a checkbox, with a slider and a box under it. They write `minimum_delivery_count`, and only when the box is ticked.
 - **Import from:** a planet slot (`import_from`) and the radios **Planet / Platforms / All** (`request_from`).
 - **The green check** at the bottom right writes everything, then closes the window. It is one step of undo. Esc or a click outside leaves the filter as it was.

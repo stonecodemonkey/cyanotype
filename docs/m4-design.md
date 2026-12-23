@@ -37,7 +37,7 @@ The game's building window, top to bottom, as the screenshots show it:
 ```
 
 - **Title bar:** the building's name (the game's locale name when the designer reads locale; until then its prototype name as words). On the right, as small icon buttons in the game's order: search (on windows that show Ghost cursor selection, §4.9; `machine-dialog.png`), circuit connection (on types with a circuit panel), logistic connection (on types with a logistic condition; §1.7), close.
-- **Columns:** the game's left "Character" panel is the player's inventory, not the building's, and is left out. The game's ghost window shows a **"Ghost cursor selection"** panel there instead (`machine-dialog.png`, `landing-pad.png`), and the designer keeps it (§4.9): every building in a blueprint is a ghost. Which ghost windows show it is §7 C; the designer shows it on buildings with module slots and on the landing pad until then. The hub has none: the game never makes a hub a ghost, and its window (`space-platform-hub.png`) is a built hub's. Every column the game gives the building is kept. Most have one. The cargo landing pad has Ghost cursor selection and two building columns; the hub has three, the third its route plan ([m4-design-space.md](m4-design-space.md)).
+- **Columns:** the game's left "Character" panel is the player's inventory, not the building's, and is left out. From the map view the game shows a **"Ghost cursor selection"** panel there instead (`machine-dialog.png`, `landing-pad.png`, `roboport.png`; standing by the building it shows the Character inventory, `roboport-with-character.png`). The designer is always as the map view, having no player (§7 D, the user, 2026-12-23), so **every building window with a left column shows Ghost cursor selection** (§4.9). The hub keeps none, as its screenshot (`space-platform-hub.png`) shows. Every column the game gives the building is kept. Most have one. The cargo landing pad has Ghost cursor selection and two building columns; the hub has three, the third its route plan ([m4-design-space.md](m4-design-space.md)).
 - **Header row:** the game's status row. Its status text is left out. The row stays only where the game puts controls on it:
   - the lamp's colour eyedropper and swatch, at the right of its status row;
   - the train stop's name, rename pencil, eyedropper and swatch, in a row above its status (the map button is left out).
@@ -124,7 +124,7 @@ A square button the size of the game's (40 px at 100 %), dark, with a thin borde
 
 ### 4.2 Signal picker ("Select a signal")
 
-Taken from the user's screenshots of every tab (`C:\My\factorio\screenshots\select-signal`):
+Taken from the user's screenshots of every tab (`C:\My\factorio\game-reference\select-signal`):
 
 - **The window:** a floating window titled "Select a signal", opened centred over the canvas, on top of the building's window, and dragged by its title bar, as every game window (the user, 2026-12-22). Its height follows `select-signal/p1.png` (two rows of tabs, a taller grid than the palette's). Its title bar has a search button and close. Pressing search shows a search box below the title, as in the game.
 - **Tabs:** the item groups that hold any offered signal, in the game's order, six to a row (logistics, production, intermediate products, space, combat, fluids; signals, enemies, environment, unsorted).
@@ -135,6 +135,7 @@ Taken from the user's screenshots of every tab (`C:\My\factorio\screenshots\sele
 - **A click on the current entry:** at the pressed quality, the signal picker closes unchanged (a right click on the slot clears it, §4.1); Ghost cursor selection empties the hand (§4.9); the recipe picker clears the recipe (§5.1). At another quality, each of these writes it at the pressed quality. (The palette selects on a click and takes on a double-click or the check, §3.)
 - **The recipe pickers** (the "Select a recipe" window of a machine with none, and the picker its gears button opens) select as the palette does (the user's test of step 2, 2026-12-22): a click selects a recipe; a **double-click** on it, a **double-click on a quality**, or the check takes the selected recipe at that quality and closes. The check is greyed with nothing selected, or when the selection is the machine's recipe at the pressed quality. Taking the machine's own recipe at its own quality (by a double-click) clears the recipe. Q over a recipe selects it.
 - **A double-click on a quality** in the palette takes the selected slot at that quality, as the check does (the same test).
+- **The item pickers** (inserter, splitter and storage chest filters) select first too, as the recipe pickers (the user's test of step 3, 2026-12-23: a click that closed the storage chest's picker was wrong).
 - **Closing:** Esc, E, close or a click outside closes it unchanged.
 
 **Wildcards by use** (Everything ✱, Anything ∃, Each ∀):
@@ -200,15 +201,39 @@ A dark header bar: the part's name ("Input" / "Output") on the left, **☑R ☑G
 
 ### 4.7 Logistic sections
 
-The game's section block, used by requester and buffer chests, the cargo landing pad, the hub, the roboport and the constant combinator:
+The game's section block, used by requester and buffer chests, the roboport, the cargo landing pad, the hub and the constant combinator. Taken from the user's screenshots of 2026-12-23 (`requester-chest.png`, `requester-extra-row.png`, `buffer-chest.png`, `roboport.png`, `set-request.png`, `change-logistic-group.png`, `change-logistic-group-multiplier.png`, in `C:\My\factorio\game-reference\windows`):
 
-- **Header line:** a checkbox (the section active); its group name ("[No group assigned]" when none) with an edit (pencil) button; a multiplier field on the types where the game shows one (which types: §7, B3); a red delete button.
-- **Filters:** rows of ten slots. Each holds an item (or a signal, on the constant combinator) with its quality and a count: a minimum, plus a maximum where the game has one. On the pad and the hub a filter also has the fields of [m4-design-space.md](m4-design-space.md) §3 (minimum delivery, import planet, where to request from); which rows the pad's editor shows is that page's §6 C2.
-- **Editing a filter:**
-  - Clicking a slot opens the request editor: on the pad and the hub, "Set orbital request" ([m4-design-space.md](m4-design-space.md) §3); on the requester, buffer and roboport, the game's own version of it (§7, C). Right click clears the slot.
-  - Group names are shared within one blueprint ([m4-design-space.md](m4-design-space.md) §3, decided with the user).
-- **"Add section"** sits below the last section.
-- **Writing:** `request_filters` / `sections` are written in the shape of the game's own export (§7, B3).
+- **The block:** one dark frame holding every section, one under another, and the wide **"Add section"** button at its bottom, inside the frame.
+- **Section header,** one bar: the active checkbox (`active`); the group name in bold, "[No group assigned]" when none, and **"5 × " before it when the multiplier is not 1** (`change-logistic-group-multiplier.png`; §7 B3, answered: every section header shows it that way, the multiplier itself being set in Change logistic group); the pencil, which opens Change logistic group (below); the bar's empty striped rest; the red delete button at the right.
+- **Group names may hold rich-text icons** (`[item=construction-robot]`, from the name box's icon button; the shot shows one drawn after "GroupX"). The header and the group list draw them as icons; the name is stored as typed.
+- **Filters:** rows of ten slots under the header. A section shows the rows its last filled slot needs, **plus one empty row whenever a filter sits in the last slot of a row** (`requester-extra-row.png`, the user, 2026-12-23: a request in slot 10 adds a second row), and at least one row; a filter keeps its slot (`index`), so requests can sit after empty slots (`requester-chest.png`: the first slot empty, requests in 2 to 4).
+- **A request slot:** the item's icon with its quality mark; the count at the bottom right in the game's number style; with a maximum, the maximum above the count (`requester-chest.png`, the third request: "100" over "100"; the user, 2026-12-23: the top number is the maximum). The game tints an unsatisfied request red; that is the network's state, and the designer leaves it out (§1.3).
+- **Clicks:** a click on a slot opens the request editor; a right click clears the slot (one step of undo).
+- **The request editor ("Set request",** `set-request.png`), on the requester, buffer and roboport; the pad and the hub open Set orbital request instead ([m4-design-space.md](m4-design-space.md) §3), its larger sibling:
+  - the title "Set request", with search and close;
+  - the item tabs and grid of the item picker (§4.3). The items already requested in this section are tinted dark red; the slot's own item shows selected (orange);
+  - the quality row, with the **quality comparator dropdown** on its left (`=` by default), as Set orbital request has it; it writes `quality` and `comparator`;
+  - the count row: a minimum box, **one slider with two handles** (minimum and maximum) and a maximum box, which shows "inf." for no maximum; then the green check;
+  - a click on an item selects it; the check writes the slot (item, quality, comparator, `count`, `max_count`, and `import_from` as §7 B3) and closes, one step of undo; Esc or close leaves the slot as it was. Opening on a full slot shows its values, as Set orbital request does.
+- **Change logistic group** (`change-logistic-group.png`, `change-logistic-group-multiplier.png`), from the pencil:
+  - opens beside the pencil, over the building's window (not centred), as the game's does;
+  - the title, with search and close;
+  - a name box (with the game's rich-text icon button at its right), "×" and the **multiplier** box (`multiplier`, 1 by default and then not written), and a green Enter button, which sets the group and multiplier and closes;
+  - under it, the list: "[No group assigned]", then every group, each with the number of sections using it and a red delete button. In the designer the list holds the group names in this blueprint and counts its sections (groups are shared within one blueprint, [m4-design-space.md](m4-design-space.md) §3, decided with the user);
+  - **Enter** writes the box's name and multiplier to this section only, one step of undo. A name new to the blueprint gives this section that name, keeping its filters; other sections of the old group keep theirs ([m4-design-space.md](m4-design-space.md) §3). An existing name joins that group (below).
+  - **Choosing a row** puts the section in that group and copies the group's filters into it, taken from the first other section in the blueprint (in entity order, then section order) with that name, as space §3 says (if there is none, the filters stay as they are); the box's multiplier is written with it. "[No group assigned]" takes the name off this section, keeping its filters and multiplier.
+  - **The multiplier** is a float (`LogisticSection.multiplier`, 1 by default and then not written). Its box takes any number above 0, decimals included (the user, 2026-12-23); the header shows a whole number as is ("5 × ") and a fraction with two decimals ("1.50 × ", `roboport-multiplier-decimal.png`).
+  - **It is the section's own,** never carried to other sections of the group, and never multiplied into the slots: a slot shows its count as written (`roboport.png` and `change-logistic-group-multiplier.png` both show 50 at × 1 and × 5). A section with no group shows "5 × [No group assigned]". *(Guess: the game's text for a multiplier without a group.)*
+  - **The counts** beside each group are the sections in this blueprint with that name, the constant combinator's included (space §3: one set of names).
+  - **Delete** takes the name off every section in the blueprint that has it, keeping their filters and multipliers, one step of undo (the designer's rule: the game's delete acts on the save).
+- **Set request on an empty slot:** nothing selected; normal pressed, comparator "="; the minimum box empty and the maximum "inf."; the check greyed until an item is selected. Selecting an item fills the minimum with its stack size (the user, 2026-12-23). The comparator dropdown offers any quality, `=`, `>`, `<`, `≥`, `≤`, `≠`; while the minimum is above 0, only "=" and any quality (the API's `LogisticFilter.min`), as Set orbital request.
+- **Items already requested** in the section (tinted red at their own quality) can't be chosen again at that quality: a click does nothing. At another quality they can (the user, 2026-12-23). Choosing the slot's own item edits that slot.
+- **Writing** (`request_filters` in the shape of the game's own export, §7 B3; the roboport's too):
+  - **Only edits write.** Filters and sections not edited keep every field as they came, including filters without `quality` or `import_from`, `type`, and keys the designer doesn't know. Pressing the check with nothing changed writes nothing and adds no step of undo.
+  - An edited filter writes `index`, `name`, `quality` (also "normal") and `comparator` (any quality writes neither), `count`, `max_count` when there is one, and `import_from`: kept as it was while the item is unchanged, otherwise the new item's `default_import_location`, else "nauvis" (the pad and hub set it in their own editor). Every other key the filter came with (`type`, keys the designer doesn't know) is kept.
+  - **A new requester or buffer chest** (placed in the designer) writes `request_filters: { sections: [{ index: 1 }] }`, as the game's export does (the user's export of a new requester, 2026-12-23: exactly that, nothing else, so Trash unrequested and Request from buffer chests are off by default); so do a new roboport and a new storage chest (the user's export, 2026-12-23: both wrote exactly `request_filters: { sections: [{ index: 1 }] }`). Clearing the storage chest's one filter, or a section's last request, leaves that section as `{ index: 1 }` (its other fields kept). A building that came with no `request_filters` (an older blueprint) shows one empty section, written only once a slot is set.
+  - **"Add section"** writes `{ index: N }` after the last. **Deleting a section** removes it and renumbers the rest from 1, keeping their order; the last section can be deleted, leaving `sections` out; `request_filters` keeps its other fields (the user's export, 2026-12-23: a requester with no sections wrote `request_filters: { trash_not_requested: true }`), and is left out when nothing is left in it.
+  - `trash_not_requested` and `request_from_buffers` sit beside `sections` in `request_filters`, false by default and written only when true, as the game writes them (the pad and hub write `request_from_buffers: true`, space §3).
 
 ### 4.8 Inventory with a limit
 
@@ -219,7 +244,7 @@ The game's section block, used by requester and buffer chests, the cargo landing
 
 ### 4.9 Ghost cursor selection
 
-The left column of a ghost window (§2 Columns), as the game has it (`machine-dialog.png`): the header "Ghost cursor selection", the item tabs and grid of §4.2 (items only, the game's whole list), and the quality row along the bottom.
+The left column of every building window with one (§2 Columns, §7 D), as the game has it (`machine-dialog.png`): the header "Ghost cursor selection", the item tabs and grid of §4.2 (items only, the game's whole list), and the quality row along the bottom.
 
 - **Size and search:** its grid is fourteen slots tall, as `machine-dialog.png` shows it; the window's search button (§2) filters it as §3's search does.
 - Clicking an item puts it in the cursor at the row's quality, as the game does: the cursor shows its icon over the window. The cursor is the designer's hand (§3): a building taken here can be placed on the canvas. This row has no check (`machine-dialog.png`): a quality pressed here applies to the next item taken.
@@ -295,7 +320,7 @@ As 5.1 without a recipe picker: the window shows the picture, the source and res
   - Circuit, Input: Enable if + condition.
   - Circuit, Output: Read belt contents, with Pulse / Hold / Hold (all belts) radios.
   - Logistic: Connect; Enable if.
-  - **The reader's rails** (the user's test of step 2): the game draws its `belt_reader` sprites (each belt type's `belt_animation_set`) along the belts a reader reads. **Which belts "Hold (all belts)" reads**, from `tools/belt-probe` (2026-12-22, items on each belt read back through the wire): the belt line joined head to tail, through turns, underground pairs and belt tier changes, round a loop; it ends at a splitter or lane splitter, which belongs to the line coming in (the belts after it are another line); belts side-loading onto it are a line of their own, and a side-loading line does not read the belt it feeds. Two readers on one line read the same belts. **How the game draws them**, from its own screenshots (`tools/belt-probe/capture.lua`, 16 layouts, kept in `C:\My\factorio\screenshots\belt-reader`, never in the repo): only on a reader with a circuit wire attached; Pulse and Hold put the yellow box on the reader belt alone; Hold (all belts) puts the box on the reader and rails along both edges of every other belt of its line, curved round turns, with posts; underground belts and splitters draw none, though they are read. **Built 2026-12-22** (`BeltReaders`, `BeltArt.Reader` and `Frame`), matched piece by piece against 28 of the game's screenshots: every wired belt takes the game's frame (`connector_frame_sprites`), row by shape (1 east–west, 2 north–south; a turn by the two sides it joins: 3 south and east, 4 south and west, 5 north and east, 6 north and west), column by state (0 wired, 1 enable or disable, 2 reading, 3 both), and wires attach at that row's `circuit_connector` points; the reader sheet's pieces are 0–3 the rail along a tile's top, right, bottom and left edge, 4–7 the reader's box, 8–11 a turn's outer arc, 12–15 caps. A straight belt takes its two side edges, and where its rail stops, the cap of the opposite side on the tile beyond (as a belt's end pieces); a turn takes its outer arc and the caps of the two sides it joins.
+  - **The reader's rails** (the user's test of step 2): the game draws its `belt_reader` sprites (each belt type's `belt_animation_set`) along the belts a reader reads. **Which belts "Hold (all belts)" reads**, from `tools/belt-probe` (2026-12-22, items on each belt read back through the wire): the belt line joined head to tail, through turns, underground pairs and belt tier changes, round a loop; it ends at a splitter or lane splitter, which belongs to the line coming in (the belts after it are another line); belts side-loading onto it are a line of their own, and a side-loading line does not read the belt it feeds. Two readers on one line read the same belts. **How the game draws them**, from its own screenshots (`tools/belt-probe/capture.lua`, 16 layouts, kept in `C:\My\factorio\game-reference\belt-reader`, never in the repo): only on a reader with a circuit wire attached; Pulse and Hold put the yellow box on the reader belt alone; Hold (all belts) puts the box on the reader and rails along both edges of every other belt of its line, curved round turns, with posts; underground belts and splitters draw none, though they are read. **Built 2026-12-22** (`BeltReaders`, `BeltArt.Reader` and `Frame`), matched piece by piece against 28 of the game's screenshots: every wired belt takes the game's frame (`connector_frame_sprites`), row by shape (1 east–west, 2 north–south; a turn by the two sides it joins: 3 south and east, 4 south and west, 5 north and east, 6 north and west), column by state (0 wired, 1 enable or disable, 2 reading, 3 both), and wires attach at that row's `circuit_connector` points; the reader sheet's pieces are 0–3 the rail along a tile's top, right, bottom and left edge, 4–7 the reader's box, 8–11 a turn's outer arc, 12–15 caps. A straight belt takes its two side edges, and where its rail stops, the cap of the opposite side on the tile beyond (as a belt's end pieces); a turn takes its outer arc and the caps of the two sides it joins.
 - **Splitter:**
   - Main: picture; **Input priority** checkbox and **Left ◯ Right** switch; a rule; **Output priority** checkbox and **Left ◯ Right** switch, with the **Filter** slot on the right.
   - Circuit, Input only:
@@ -306,24 +331,27 @@ As 5.1 without a recipe picker: the window shows the picture, the source and res
 
 ### 5.5 Chests
 
+Every chest's window has Ghost cursor selection at its left (§4.9, §7 D) and, at its right, the picture, then the inventory with its limit (§4.8).
+
 - Not edited, kept, on every chest: `filters` (inventory slot filters; the game's chest window has none, and scripts and mods set them, checklist). The storage chest's one filter is written in `request_filters`, below.
+- Logistic chests are told apart by the game data's `logistic_mode` (requester, buffer, storage, active-provider, passive-provider), not by name, so a mod's chests get their window too.
 - **Wooden, iron and steel chests:**
   - Main: picture; inventory with limit (§4.8).
   - Circuit, Output only: Read contents (ticked); Read empty slots, with an Output signal slot (E).
-- **Requester chest:**
-  - Main, top to bottom: picture; inventory with limit; the **Logistic requests** header; Trash unrequested; Request from buffer chests; sections (§4.7); "Add section"; **Trash slots** (two rows, still).
+- **Requester chest** (`requester-chest.png`):
+  - Main, after the inventory and a rule: the **Logistic requests** header (the game's status light at its right is left out); a click on a header's pencil follows §4.7; **Trash unrequested** (`trash_not_requested`); **Request from buffer chests** (`request_from_buffers`); the section block (§4.7); then **Trash slots**, the prototype's `trash_inventory_size` (20: two rows of ten) with the trash icon, still.
   - Circuit, Input: Enable if + condition; Set requests.
   - Circuit, Output: Read contents (ticked); Read empty slots, with its signal (E).
-- **Buffer chest:** as the requester, without Request from buffer chests.
-- **Storage chest:**
-  - Main: picture; inventory with limit; one **filter** slot (item and quality; written as one section with one filter: `count: 1`, `comparator: "="`, `import_from` as §7 B3).
+- **Buffer chest** (`buffer-chest.png`): as the requester, without Request from buffer chests.
+- **Storage chest** (`storage-chest.png`):
+  - Main, after the inventory and a rule: the **Logistic filters** header (its status light left out) and the prototype's `max_logistic_slots` filter slots (1; the item picker, §4.3, at the row's quality; a right click clears it). Written as one section with one filter: `count: 1`, `comparator: "="`, `quality`, `import_from` (§7 B3).
   - Circuit: as the requester, without Set requests.
 - **Active and passive provider:** picture; inventory with limit. Circuit as the storage chest.
-- Game screenshots: `iron-chest`, `requester-chest`.
+- Game screenshots: `requester-chest`, `buffer-chest`, `storage-chest` (and `iron-chest`, the step 2 chest).
 
 ### 5.6 Roboport
 
-- **Main:** picture; robot slots and repair-pack slots (still); **Robot requests** sections (§4.7).
+- **Main** (`roboport.png`): Ghost cursor selection at the left (§4.9); at the right the picture; the robot slots and the repair-pack slots, each a row of ten whose first `robot_slots_count` and `material_slots_count` slots (7 and 7) are usable and the rest greyed, as the game draws them, still and empty (what is in them is state, not in a blueprint); then **Robot requests** with the game's info mark, whose tooltip reads "Requests worker robots from other roboports to station in this roboport.", and the section block (§4.7). No trash and no checkboxes. Its Set request offers the robots only, construction and logistic robots (items placing a `construction-robot` or `logistic-robot`; the user, 2026-12-23).
 - **Circuit, Output only:**
   - Mode of operation radios: None / Read logistic network contents / Read logistic network requests;
   - Read robot statistics, with five signal slots: Available logistic bots (X), Total logistic bots (Y), Available construction bots (Z), Total construction bots (T), Roboports in network (R).
@@ -572,9 +600,9 @@ None of the fields in its row are touched, so they round-trip. A type later gets
    - Each filter is `{ index, name, quality, comparator: "=", count, max_count }`, plus on the pad and hub `minimum_delivery_count`, `import_from` and `request_from`.
    - The requester, buffer, landing pad and constant combinator each start with an **empty first section**, `{ index: 1 }`, which the game writes. The hub's starter pack starts with two, the second `active: false`.
    - The constant combinator's sections sit one level deeper: `control_behavior: { sections: { sections: [...] } }`. Its filters carry no comparator when the signal has no quality (a virtual signal).
-   - **The storage chest's filter** is written as one section holding one filter with `count: 0` and `import_from` set to the planet it was set on (`"nauvis"`). §5.5 writes it that way.
+   - ~~**The storage chest's filter** is written as one section holding one filter with `count: 0`~~ (a script's write; the game's window writes `count: 1`, below), with `import_from` (`"nauvis"`).
    - **Corrected by the user's export from the game's own windows (2026-12-23;** the run above set requests by script, which wrote less): every request set in a window carries **`quality` (the request's own quality, written even when it is `"normal"`), `comparator: "="` and `import_from`**, on the requester, buffer and storage chest too, not only the pad and hub. `import_from` is the item's `default_import_location` (yumako and jellynut soil `gleba`, ice platform `aquilo`, tesla ammo `fulgora`), or `"nauvis"` when it has none. `max_count` is written only when a max is set. The storage chest's filter is `count: 1`, not 0. A section holding requests has no other fields (`{ index: 1, filters }`); the active and passive provider write nothing. The designer writes requests and the storage filter this way.
-   - **Still open, to §7 C:** which section headers show a multiplier, since the game's own windows can't be read by a script; and the roboport's Robot requests, whose requester point a script can't reach (the roboport has one passive point only).
+   - ~~**Still open, to §7 C:** which section headers show a multiplier; and the roboport's Robot requests~~: both answered by the user's screenshots and export of 2026-12-23 (§4.7).
 4. **A wall beside a gate takes a wire.** On wiring, the game writes `control_behavior: { circuit_open_gate: true, circuit_read_sensor: false }`. The output signal, G (`signal-G`), is the default and isn't written. **A wall with no gate beside it has no circuit connector at all**, although `can_wires_reach` answers true: the wire tool skips it.
 5. **Modules that don't suit a new recipe are taken out,** on a built machine and on a ghost alike. On a ghost, its whole `items` request goes; changing an assembler from gear wheels to iron chests removed all four productivity modules.
 6. The landing pad and hub: [m4-design-space.md](m4-design-space.md) §6, results.
@@ -582,18 +610,21 @@ None of the fields in its row are touched, so they round-trip. A type later gets
 
 **C. Asked of the user when that type is built** (one screenshot each, only then):
 - ~~colour swatch and eyedropper (lamp)~~: answered with `color-picker.png` (§4.6, Colour);
-- the request editor on the requester, buffer and roboport;
+- ~~the request editor on the requester, buffer and roboport~~: answered with `set-request.png` (§4.7);
 - labs' Set research;
 - radar;
 - the selector's other modes;
 - the agricultural tower's conditions;
 - the turret target picker's tabs;
-- which ghost windows show Ghost cursor selection;
-- which logistic section headers show a multiplier (§7 B3: not readable by a script);
-- the roboport's Robot requests: what the game writes (§7 B3: no requester point a script can reach);
+- ~~which ghost windows show Ghost cursor selection~~: every window with a left column, as from the map view (§7 D);
+- ~~which logistic section headers show a multiplier~~: every header, as "N × name" when it is not 1; it is set in Change logistic group (§4.7);
+- ~~the roboport's Robot requests: what the game writes~~: the requester's shape, `import_from` set (the user's export, 2026-12-23);
 - whether a click on a ghost with nothing to set (§5.11; a wall not beside a gate among them), or on a fallback type (§5.12), opens a window at all, and what it shows;
 - the landing pad and hub items, [m4-design-space.md](m4-design-space.md) §6 C;
 - how the game clears a ghost machine's recipe.
+
+**D. Raised by the screenshots of 2026-12-23** (answered by the user the same day):
+- **Ghost cursor selection is the map view's column.** The game shows it in place of the Character inventory when the player opens a window from the map view (`roboport.png`), and the Character inventory when standing by it (`roboport-with-character.png`). The designer has no player and no inventory, so it is always as the map view: **every building window whose game window has a left column shows Ghost cursor selection** (§2, §4.9). Types with no left column in the game (combinators, display panel, speaker, §5.10) and the hub keep none; every other building window has it, with the title bar's search button that goes with it. The windows built in step 2 (inserter, belt, lamp, iron chest) gain it in step 3.
 
 ## 8. What is kept from the work so far
 
@@ -619,7 +650,7 @@ Each step names the M4 plan steps it covers. Once this spec is approved, the pla
 1. **Quality in the palette** (§3); quality out of the window. (Plan step 2, corrected.) Built 2026-12-22 as a row in the docked palette, without the check: pressing a quality there changes the hand at once. Step 1b replaces it.
 1b. **The palette as a floating window** (§3): the picker window of §4.2 built once, with its tabs, grid, search, quality row and check, and used first as the palette, with its keys, placement and the one-window-at-a-time rule. The quality saved by step 1 (`HandQuality` in settings.json) is removed: the row starts at normal on every opening. Step 2's pickers reuse it.
 2. **The coverage table as code and its test (§5.12), with `NotInBlueprints`' wrong comment corrected; the frame (§2), the shared controls (§4.1 to 4.6), the pickers (§4.3) and Ghost cursor selection (§4.9).** Shown on the inserter, belt, lamp, chest and assembler (§5.1, 5.3 to 5.5, lamp), each compared with its game screenshot, with their circuit and logistic panels and the fields added on wire. (Plan steps 3, 5 and 6 for these types.) **Built and tested by the user 2026-12-22** (the test blueprints in the library's `Step 2 tests`; its fixes: recipe pickers select first, Q empties the cursor, modules in the palette with Ctrl+click, the lamp's colour flyout, ingredients at the recipe's quality): `WindowCoverage` and its tests; `WiredDefaults` (the game's fields on a building's first wire, from the research exports); the frame, shared controls, `PickerGrid` (every picker, the recipe window and Ghost cursor selection) and the five types. Every other type shows the fallback window, with its module slots, until its step. Guesses to check in the game: ~~an inserter filter at a quality other than normal is written with `comparator: "="`~~ (confirmed by the user's export, 2026-12-23: an inserter filtered on epic advanced circuits wrote `{ index: 1, name, quality: "epic", comparator: "=" }` and `use_filters: true`); ~~the hand size slider runs 1 to 4 (1 to 16 on bulk and stack inserters)~~ (corrected by the user's export, 2026-12-23: it ends at 1 + the prototype's `stack_size_bonus` + every research's capacity bonus, `bulk-inserter-capacity-bonus` on a `bulk` inserter and `inserter-stack-size-bonus` on the rest: 4 on inserter, long-handed and fast, 12 on bulk, 16 on stack; read from the game data); requester and buffer chests are told by name until step 3 reads `logistic_mode`.
-3. **Logistic sections (§4.7) and the inventory limit (§4.8):** requester, buffer, storage, roboport, landing pad, hub; the landing pad and hub as [m4-design-space.md](m4-design-space.md) §7 (their columns, the request editor, groups, the route plan shown still with its delete, copy, paste and fast-replace rules and their round-trip test). (Plan step 4.)
+3. **Logistic sections (§4.7) and the inventory limit (§4.8); Ghost cursor selection on every window with a left column (§7 D), the step 2 windows included:** requester, buffer, storage, roboport, landing pad, hub; the landing pad and hub as [m4-design-space.md](m4-design-space.md) §7 (their columns, the request editor, groups, the route plan shown still with its delete, copy, paste and fast-replace rules and their round-trip test). (Plan step 4.) Built in two parts. **3a, built 2026-12-23, for the user's test** (the library's `Step 3 tests`): `Requests` (the section model, `Blueprint.Format`, tested against the user's exports), `LogisticInfo` and `ItemFacts` (logistic mode, slot counts, import planet, stack size, robots), the section block, Set request, Change logistic group, the requester, buffer and storage chests and the roboport, and Ghost cursor selection on every window with a left column. **3b:** the landing pad and the hub.
 4. **The remaining main windows and circuit panels** (§5), each with its fields added on wire. (Plan steps 5 and 6.)
 5. **Combinators, speaker and display panel** (§5.10). (Plan step 7.)
 6. **Copy and paste settings; the Ratio window's page and window (the Ratio combinator and billboards); the done check.** (Plan steps 8, 10 and 11.) Copper wire by hand and sagging wires (plan step 9) fit before the done check.

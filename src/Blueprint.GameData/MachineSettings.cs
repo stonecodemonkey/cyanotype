@@ -72,9 +72,18 @@ public sealed record QualityInfo(string Name, int Level, IconLayer? Icon, double
 /// <summary>A tab of a recipe picker: an item group's icon and its rows (subgroups) of recipe names.</summary>
 public sealed record RecipeGroup(string Name, IReadOnlyList<IconLayer> Icon, IReadOnlyList<IReadOnlyList<string>> Rows);
 
+/// <summary>What a logistic request needs to know of an item: its stack size, where it is imported from by
+/// default (<c>default_import_location</c>, else nauvis), and whether it places a robot.</summary>
+public sealed record ItemFacts(int StackSize, string ImportFrom, bool Robot);
+
 /// <summary>Recipes, modules and qualities, read from the dump, and what goes in what.</summary>
 public sealed class MachineSettings
 {
+    private readonly Dictionary<string, ItemFacts> _items = new(StringComparer.Ordinal);
+
+    /// <summary>An item's request facts; null for a name that is no item.</summary>
+    public ItemFacts? Item(string name) => _items.GetValueOrDefault(name);
+
     private readonly Dictionary<string, RecipeInfo> _recipes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ModuleInfo> _modules = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (string Order, IReadOnlyList<IconLayer> Icon)> _groups = new(StringComparer.Ordinal);
@@ -175,6 +184,19 @@ public sealed class MachineSettings
             foreach (var proto in type.Value.EnumerateObject())
                 if (proto.Value.ValueKind == JsonValueKind.Object && (fluid || proto.Value.TryGetProperty("stack_size", out _)))
                     products.TryAdd((fluid ? "fluid:" : "item:") + proto.Name, proto.Value);
+        }
+
+        // Robots: the entities of the two robot types, to tell the items that place them (the roboport's requests).
+        var robots = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var robotType in new[] { "construction-robot", "logistic-robot" })
+            if (raw.TryGetProperty(robotType, out var rs) && rs.ValueKind == JsonValueKind.Object)
+                foreach (var robot in rs.EnumerateObject()) robots.Add(robot.Name);
+        foreach (var (key, item) in products)
+        {
+            if (!key.StartsWith("item:", StringComparison.Ordinal)) continue;
+            int stack = item.TryGetProperty("stack_size", out var ss) && ss.ValueKind == JsonValueKind.Number ? ss.GetInt32() : 1;
+            string from = Str(item, "default_import_location", "nauvis");
+            settings._items[key[5..]] = new ItemFacts(stack, from, robots.Contains(Str(item, "place_result")));
         }
 
         if (raw.TryGetProperty("recipe", out var recipes) && recipes.ValueKind == JsonValueKind.Object)

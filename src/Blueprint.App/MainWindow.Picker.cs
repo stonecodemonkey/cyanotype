@@ -140,12 +140,15 @@ public partial class MainWindow
             constant: constant, setConstant: constant is null ? null : v => pick(new Picked(null, v)));
     }
 
-    /// <summary>An item picker (§4.3): items only, with their quality.</summary>
-    private void OpenItemPicker(string title, string? current, string currentQuality, Action<string, string> pick)
+    /// <summary>
+    /// An item picker (§4.3): items only, with their quality. A click selects; a double-click or the check takes, as
+    /// the recipe pickers (the user's test of step 3: the storage chest's filter, and so every item filter).
+    /// </summary>
+    private void OpenItemPicker(string title, string? current, string currentQuality, Action<string, string> pick, bool selectFirst = true)
     {
         if (_prototypes is null) return;
         OpenPicker(title, PickerGrid.From(_prototypes.Signals.Groups, s => s.Type == "item"),
-            current is null ? null : ("item", current, currentQuality), null, (entry, quality) => pick(entry.Name, quality));
+            current is null ? null : ("item", current, currentQuality), null, (entry, quality) => pick(entry.Name, quality), selectFirst: selectFirst);
     }
 
     private void ClosePicker()

@@ -29,9 +29,11 @@ public sealed class PickerGrid : DockPanel
     private readonly Action _resolve;
     private readonly UniformGrid _tabs = new() { Margin = new Thickness(0, 0, 0, 6) };
     private readonly StackPanel _rows = new() { HorizontalAlignment = HorizontalAlignment.Left };
-    private readonly ScrollViewer _scroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+    private readonly ScrollViewer _scroll = new() { VerticalAlignment = VerticalAlignment.Top, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
     private readonly StackPanel _qualities = new() { Orientation = Orientation.Horizontal };
     private readonly Button _check;
+    private readonly DockPanel _qualityRow = new() { Margin = new Thickness(0, 6, 0, 0) };
+    private static readonly Brush Taken = new SolidColorBrush(Color.FromRgb(0x5a, 0x1e, 0x1e));
     private readonly TextBlock _qualityLabel = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
     private readonly List<(ToggleButton Button, PickerEntry Entry)> _slots = [];
     private readonly List<(ToggleButton Button, string Quality)> _qualityButtons = [];
@@ -53,7 +55,7 @@ public sealed class PickerGrid : DockPanel
         SetDock(_tabs, Dock.Top);
         Children.Add(_tabs);
 
-        var qualityRow = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
+        var qualityRow = _qualityRow;
         _check = new Button { Style = (Style)Application.Current.FindResource("PaletteCheck"), Content = "\uE73E", ToolTip = "Confirm the quality" };
         _check.Click += (_, _) => CheckClicked?.Invoke();
         SetDock(_check, Dock.Right);
@@ -112,6 +114,16 @@ public sealed class PickerGrid : DockPanel
 
     /// <summary>The entry shown highlighted: the slot's current choice, or the palette's selection.</summary>
     public (string Type, string Name)? Current { get; set; }
+
+    /// <summary>Entries shown tinted dark red and not clickable: Set request's items already requested in the section (§4.7).</summary>
+    public Func<PickerEntry, bool>? Tinted { get; set; }
+
+    /// <summary>Puts a control at the left of the quality row (Set request's quality comparator).</summary>
+    public void SetQualityLead(UIElement lead)
+    {
+        SetDock(lead, Dock.Left);
+        _qualityRow.Children.Insert(0, lead);
+    }
 
     /// <summary>Whether the check has something to confirm; it is greyed otherwise.</summary>
     public Func<bool> CheckEnabled { get; set; } = () => true;
@@ -237,7 +249,13 @@ public sealed class PickerGrid : DockPanel
     public void Mark()
     {
         foreach (var (button, entry) in _slots)
+        {
             button.IsChecked = Current is { } c && c.Type == entry.Type && c.Name == entry.Name;
+            bool taken = Tinted?.Invoke(entry) == true && button.IsChecked != true;
+            if (taken) button.Background = Taken;
+            else button.ClearValue(BackgroundProperty);
+            button.IsHitTestVisible = !taken;
+        }
         foreach (var (button, quality) in _qualityButtons) button.IsChecked = quality == Quality;
         _check.IsEnabled = CheckEnabled();
     }

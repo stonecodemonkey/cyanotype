@@ -20,7 +20,7 @@ namespace Blueprint.App;
 /// </summary>
 public partial class MainWindow
 {
-    private const double ColumnWidth = 420, PictureHeight = 150, GhostCursorRows = 14;
+    private const double ColumnWidth = 430, PictureHeight = 150, GhostCursorRows = 14;
 
     private JsonObject? _settingsOf;          // the building whose window is open
     private bool _circuitOpen, _logisticOpen; // its side panels
@@ -121,7 +121,10 @@ public partial class MainWindow
         var column = new StackPanel();
         var circuit = CircuitPanelFor(row.Kind, entity, info);
         var logistic = LogisticPanelFor(row.Kind, entity, info);
-        bool ghostCursor = false;
+        // Ghost cursor selection is the map view's left column, and the designer is always as the map view
+        // (§7 D, the user, 2026-12-23): every window with a left column shows it, all but these.
+        bool ghostCursor = row.Kind is not (WindowKind.ConstantCombinator or WindowKind.ArithmeticCombinator or WindowKind.DeciderCombinator
+            or WindowKind.SelectorCombinator or WindowKind.Speaker or WindowKind.DisplayPanel or WindowKind.Hub);
 
         switch (row.Kind)
         {
@@ -131,7 +134,6 @@ public partial class MainWindow
             case WindowKind.Crafting:
                 column.Children.Add(Picture(entity, info));
                 CraftingSections(column, entity, info);
-                ghostCursor = ModuleSlots(info) > 0;
                 break;
             case WindowKind.Inserter:
                 column.Children.Add(Picture(entity, info));
@@ -146,6 +148,10 @@ public partial class MainWindow
                 column.Children.Add(Picture(entity, info));
                 ChestSections(column, entity, info);
                 break;
+            case WindowKind.Roboport when info.Logistic is { } robots:
+                column.Children.Add(Picture(entity, info));
+                RoboportSections(column, entity, robots);
+                break;
             case WindowKind.Lamp:
                 column.Children.Add(LampHeader(entity));
                 column.Children.Add(Picture(entity, info));
@@ -159,7 +165,6 @@ public partial class MainWindow
                 {
                     column.Children.Add(Rule());
                     column.Children.Add(ModuleRow(entity, info));
-                    ghostCursor = true;
                 }
                 column.Children.Add(Text("Its settings are kept as they are; this designer doesn't edit them yet.", muted: true, top: 10));
                 break;
@@ -253,7 +258,7 @@ public partial class MainWindow
     // ---- Ghost cursor selection (§4.9) ----
 
     /// <summary>
-    /// The left column of a ghost window: every item by the game's groups, fourteen rows tall, with the quality row
+    /// The left column of every window that has one, as from the map view (§7 D): every item by the game's groups, fourteen rows tall, with the quality row
     /// (no check). A click puts the item in the cursor at the pressed quality; a building can then be placed on the
     /// canvas once the window is closed; a module goes into a module slot.
     /// </summary>

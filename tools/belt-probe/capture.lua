@@ -1,7 +1,7 @@
 -- Blueprint Designer belt reader capture (development use only): the game's own screenshots of the
 -- belt reader's rails, one layout each, so the designer can match which sprite each belt takes.
 -- Run as a scenario (see capture.ps1). Writes script-output/bpd-belt-capture/<layout>.png, then done.txt.
--- The screenshots are game art: copy them only to C:\My\factorio\screenshots, never into the repo.
+-- The screenshots are game art: copy them only to C:\My\factorio\game-reference, never into the repo.
 
 local OUT = "bpd-belt-capture/"
 local E, S, W, N = defines.direction.east, defines.direction.south, defines.direction.west, defines.direction.north

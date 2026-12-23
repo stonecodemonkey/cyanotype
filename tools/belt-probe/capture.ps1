@@ -1,7 +1,7 @@
 # Dev tool: the belt reader capture. Installs capture.lua as the bpd-belt-capture scenario, starts
 # Factorio on it, waits for done.txt, closes the game it started and copies the screenshots to -Dest
 # (game art: keep them out of the repo). Close Factorio first.
-param([string]$Dest = "C:\My\factorio\screenshots\belt-reader",
+param([string]$Dest = "C:\My\factorio\game-reference\belt-reader",
       [string]$Factorio = "C:\Program Files (x86)\Steam\steamapps\common\Factorio\bin\x64\factorio.exe")
 $scenario = "$env:APPDATA\Factorio\scenarios\bpd-belt-capture"
 $out = "$env:APPDATA\Factorio\script-output\bpd-belt-capture"
