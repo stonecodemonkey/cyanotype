@@ -1,6 +1,6 @@
 # M4 design, step 6: paste settings, copper wire, sagging wires, the Ratio window
 
-**Status:** approved by the user, 2026-12-23 (draft 5, after review rounds 1 to 3 and run 2). Part 1 (6a), copy and paste settings, built 2026-12-23 (`SettingsPaste` in GameData with its tests from both runs; `MainWindow.SettingsPaste.cs`; the canvas's Shift paths), tested by the user, committed `c2213ef`. Part 2 (6b), copper wire by hand, built 2026-12-23 (`CopperWiring` in GameData with its tests; the power switch's `left_wire_connection_point` and `right_wire_connection_point` read as connectors 5 and 6; the Copper wire button; Shift+click on a pole), for the user's test (library `Step 6 tests`, `Step 6b checks.md`). It completes [m4-design.md](m4-design.md) §9 step 6 (M4 plan steps 8 to 11).
+**Status:** approved by the user, 2026-12-23 (draft 5, after review rounds 1 to 3 and run 2). Part 1 (6a), copy and paste settings, built 2026-12-23 (`SettingsPaste` in GameData with its tests from both runs; `MainWindow.SettingsPaste.cs`; the canvas's Shift paths), tested by the user, committed `c2213ef`. Part 2 (6b), copper wire by hand, built 2026-12-23 (`CopperWiring` in GameData with its tests; the power switch's `left_wire_connection_point` and `right_wire_connection_point` read as connectors 5 and 6; the Copper wire button; Shift+click on a pole), tested by the user, committed `8e8308c`. It completes [m4-design.md](m4-design.md) §9 step 6 (M4 plan steps 8 to 11).
 
 **Facts come from:**
 - the game's docs;
