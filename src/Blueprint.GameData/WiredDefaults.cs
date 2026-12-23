@@ -22,6 +22,26 @@ public static class WiredDefaults
         ],
         "container" => [("empty_slots_signal", Virtual("signal-E"))],
         "logistic-container" => [("empty_slots_signal", Virtual("signal-E")), ("circuit_condition_enabled", false)],
+        // Step 4a's types, from the game's own exports (tools/m4-probe-4a, 2026-12-23: each built, exported, wired,
+        // exported again). Types not listed add nothing: furnaces, splitters, the power switch, boilers, reactors,
+        // pumps, the artillery turret, the land mine, the roboport (the checklist's five signals weren't written).
+        "mining-drill" => [("circuit_read_resources", true), ("circuit_resource_read_mode", 0)],
+        "train-stop" => [("train_stopped_signal", Virtual("signal-T"))],
+        "rail-signal" =>
+        [
+            ("circuit_close_signal", false), ("circuit_read_signal", true), ("red_output_signal", Virtual("signal-red")),
+            ("orange_output_signal", Virtual("signal-yellow")), ("green_output_signal", Virtual("signal-green")),
+        ],
+        "rail-chain-signal" =>
+        [
+            ("circuit_close_signal", false), ("circuit_read_signal", true), ("red_output_signal", Virtual("signal-red")),
+            ("orange_output_signal", Virtual("signal-yellow")), ("green_output_signal", Virtual("signal-green")),
+            ("blue_output_signal", Virtual("signal-blue")),
+        ],
+        "accumulator" => [("output_signal", Virtual("signal-A"))],
+        "heat-pipe" or "pipe" or "pipe-to-ground" or "storage-tank" => [("temperature_signal", Virtual("signal-T"))],
+        "wall" => [("circuit_open_gate", true), ("circuit_read_sensor", false)],
+        "lab" => [("technology_level_signal", Virtual("signal-L"))],
         _ => [],
     };
 

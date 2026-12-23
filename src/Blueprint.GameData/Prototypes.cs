@@ -66,7 +66,7 @@ public sealed record EntityInfo(string Name, string Type, Box CollisionBox, IRea
     IReadOnlyList<SpriteLayer>[]? FlippedCircuitConnector = null,
     IReadOnlyList<FluidPort>? Ports = null, bool PortsNeedFluidRecipe = false, PipeArt? Pipe = null, int UndergroundReach = 0,
     WallArt? Wall = null, GateArt? Gate = null, string? FastReplace = null, InserterArt? Inserter = null, AltIcons? Alt = null, MachineRules? Machine = null,
-    CircuitWiring? Circuit = null, int InventorySize = 0, int FilterCount = 0, LogisticInfo? Logistic = null, int InventoryBonus = 0)
+    CircuitWiring? Circuit = null, int InventorySize = 0, int FilterCount = 0, LogisticInfo? Logistic = null, int InventoryBonus = 0, SlotCounts? Slots = null)
 {
     /// <summary>
     /// The grid a blueprint holding it moves by, in tiles: 2 for rails (their pieces sit on a
@@ -128,6 +128,33 @@ public sealed record LogisticInfo(string? Mode, int TrashSlots, int FilterSlots,
             _ => p.TryGetProperty("logistic_mode", out var m) && m.ValueKind == JsonValueKind.String ? m.GetString() : null,
         };
         return new LogisticInfo(mode, Int(p, "trash_inventory_size"), Int(p, "max_logistic_slots"), Int(p, "robot_slots_count"), Int(p, "material_slots_count"));
+    }
+}
+
+/// <summary>
+/// The still inventories a building's window draws (m4-design §5): a burner's fuel and burnt-result slots
+/// (<c>energy_source.fuel_inventory_size</c>, <c>burnt_inventory_size</c>), a furnace's source and result slots,
+/// and the rocket silo's rocket cargo (its <c>rocket_entity</c>'s <c>inventory_size</c>). Null when it has none.
+/// </summary>
+public sealed record SlotCounts(int Fuel, int Burnt, int Source, int Result, int Rocket)
+{
+    internal static SlotCounts? Read(JsonElement raw, JsonElement p)
+    {
+        static int Int(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt32() : 0;
+        int fuel = 0, burnt = 0;
+        if (p.TryGetProperty("energy_source", out var es) && es.ValueKind == JsonValueKind.Object
+            && es.TryGetProperty("type", out var t) && t.ValueKind == JsonValueKind.String && t.GetString() == "burner")
+        {
+            fuel = Int(es, "fuel_inventory_size");
+            burnt = Int(es, "burnt_inventory_size");
+        }
+        int rocket = 0;
+        if (p.TryGetProperty("rocket_entity", out var re) && re.ValueKind == JsonValueKind.String
+            && raw.TryGetProperty("rocket-silo-rocket", out var rockets) && rockets.ValueKind == JsonValueKind.Object
+            && rockets.TryGetProperty(re.GetString()!, out var r) && r.ValueKind == JsonValueKind.Object)
+            rocket = Int(r, "inventory_size");
+        var counts = new SlotCounts(fuel, burnt, Int(p, "source_inventory_size"), Int(p, "result_inventory_size"), rocket);
+        return counts == new SlotCounts(0, 0, 0, 0, 0) ? null : counts;
     }
 }
 
@@ -456,7 +483,8 @@ public sealed class Prototypes
                     p.TryGetProperty("inventory_size", out var inv) && inv.ValueKind == JsonValueKind.Number ? inv.GetInt32() : 0,
                     p.TryGetProperty("filter_count", out var fc) && fc.ValueKind == JsonValueKind.Number ? fc.GetInt32() : 0,
                     LogisticInfo.Read(type.Name, p),
-                    p.TryGetProperty("inventory_size_bonus", out var ib) && ib.ValueKind == JsonValueKind.Number ? ib.GetInt32() : 0));
+                    p.TryGetProperty("inventory_size_bonus", out var ib) && ib.ValueKind == JsonValueKind.Number ? ib.GetInt32() : 0,
+                    SlotCounts.Read(raw, p)));
             }
         }
         var tileColors = new Dictionary<string, (byte, byte, byte)>(StringComparer.Ordinal);

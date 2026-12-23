@@ -23,7 +23,7 @@ public sealed record CircuitPanel(bool Input, bool Output, string? EnableKey, bo
             : new(true, true, "circuit_enabled", true),                         // the boiler reads its fuel
         "pump" or "offshore-pump" or "power-switch" or "lamp" or "land-mine" => new(true, false, "circuit_enabled", true),
         "logistic-container" => new(true, true, "circuit_condition_enabled", false),
-        "train-stop" => new(true, true, "circuit_enabled", false),
+        "train-stop" => new(true, true, "circuit_enabled", true),                  // Connect to logistic network (m4-design §5.7)
         "splitter" => new(true, false, null, false),
         "lab" or "cargo-landing-pad" or "space-platform-hub" or "wall" or "rail-signal" or "rail-chain-signal" => new(true, true, null, false),
         "container" or "roboport" or "rocket-silo" or "accumulator" or "reactor" or "heat-pipe" or "pipe" or "pipe-to-ground"

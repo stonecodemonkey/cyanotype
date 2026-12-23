@@ -143,7 +143,51 @@ public partial class MainWindow
             case WindowKind.Belt:
             case WindowKind.Nothing:
             case WindowKind.Wall:
+            case WindowKind.RailSignal:
+            case WindowKind.Accumulator:
+            case WindowKind.HeatPipe:
+            case WindowKind.Pipe:
+            case WindowKind.OffshorePump:
+            case WindowKind.LandMine:
                 column.Children.Add(Picture(entity, info));
+                break;
+            case WindowKind.Furnace:
+                column.Children.Add(Picture(entity, info));
+                FurnaceSections(column, entity, info);
+                break;
+            case WindowKind.Splitter:
+                column.Children.Add(Picture(entity, info));
+                SplitterSections(column, entity);
+                break;
+            case WindowKind.TrainStop:
+                column.Children.Add(TrainStopHeader(entity));
+                column.Children.Add(Picture(entity, info));
+                TrainStopSections(column, entity);
+                break;
+            case WindowKind.PowerSwitch:
+                column.Children.Add(Picture(entity, info));
+                PowerSwitchSections(column, entity);
+                break;
+            case WindowKind.Boiler:
+            case WindowKind.Reactor:
+                column.Children.Add(Picture(entity, info));
+                FuelRows(column, info);
+                break;
+            case WindowKind.Pump:
+                column.Children.Add(Picture(entity, info));
+                PumpSections(column, entity);
+                break;
+            case WindowKind.Drill:
+                column.Children.Add(Picture(entity, info));
+                if (ModuleSlots(info) > 0)
+                {
+                    column.Children.Add(Rule());
+                    column.Children.Add(ModuleRow(entity, info));
+                }
+                break;
+            case WindowKind.ArtilleryTurret:
+                column.Children.Add(Picture(entity, info));
+                ArtillerySections(column, entity);
                 break;
             case WindowKind.Chest:
                 column.Children.Add(Picture(entity, info));

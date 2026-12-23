@@ -53,6 +53,18 @@ public sealed class LogisticTests
     }
 
     [TestMethod]
+    [DataRow("steel-furnace", 1, 0, 1, 1)]
+    [DataRow("electric-furnace", 0, 0, 1, 1)]
+    [DataRow("recycler", 0, 0, 1, 12)]
+    [DataRow("boiler", 1, 0, 0, 0)]
+    [DataRow("nuclear-reactor", 1, 1, 0, 0)]
+    public void StillInventoriesAreTheGameDatas(string name, int fuel, int burnt, int source, int result)
+    {
+        var slots = Load().Find(name)!.Slots;
+        Assert.AreEqual((fuel, burnt, source, result), (slots?.Fuel ?? 0, slots?.Burnt ?? 0, slots?.Source ?? 0, slots?.Result ?? 0));
+    }
+
+    [TestMethod]
     [DataRow("artificial-yumako-soil", "gleba")]
     [DataRow("ice-platform", "aquilo")]
     [DataRow("tesla-ammo", "fulgora")]

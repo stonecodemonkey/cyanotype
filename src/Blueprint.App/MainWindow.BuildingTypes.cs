@@ -281,11 +281,14 @@ public partial class MainWindow
 
     // ---- §5.9 Lamp ----
 
+    /// <summary>The lamp's header row: the colour eyedropper and swatch, at the right (§2).</summary>
+    private FrameworkElement LampHeader(BlueprintEntity entity) => ColorHeader(entity);
+
     /// <summary>
-    /// The lamp's header row: the colour eyedropper and swatch, at the right (§2). What they open follows the game
-    /// (§7 C, asked when this window is checked); until then the swatch shows the colour.
+    /// The colour eyedropper and swatch of a lamp's or train stop's header row (§2), opening the colour flyout
+    /// (the game's, color-picker.png).
     /// </summary>
-    private FrameworkElement LampHeader(BlueprintEntity entity)
+    private FrameworkElement ColorHeader(BlueprintEntity entity)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 0, 6) };
         var color = Colors.White;
@@ -298,7 +301,7 @@ public partial class MainWindow
         // the swatch shows the colour and opens it too. The flyout stays open across the window's redraws.
         var eyedropper = new ToggleButton { Style = (Style)FindResource("PaletteTitleToggle"), Content = "\uEF3C", Width = 30, Height = 30, IsChecked = _colorOpen, ToolTip = "Colour" };
         var swatch = new Border { Width = 30, Height = 30, Margin = new Thickness(4, 0, 0, 0), Background = new SolidColorBrush(color),
-            BorderBrush = (Brush)FindResource("NormalBorderBrush"), BorderThickness = new Thickness(1), ToolTip = "The lamp's colour", Cursor = Cursors.Hand };
+            BorderBrush = (Brush)FindResource("NormalBorderBrush"), BorderThickness = new Thickness(1), ToolTip = $"The {Pretty(entity.Name).ToLowerInvariant()}'s colour", Cursor = Cursors.Hand };
         var flyout = new Popup
         {
             PlacementTarget = eyedropper, Placement = PlacementMode.Bottom, AllowsTransparency = true, StaysOpen = true,
@@ -335,7 +338,7 @@ public partial class MainWindow
             _keepWindow = true;
             try
             {
-                Change("Changed the lamp's colour", e => e.Json["color"] = new JsonObject
+                Change($"Changed the {Pretty(entity.Name).ToLowerInvariant()}'s colour", e => e.Json["color"] = new JsonObject
                 {
                     ["r"] = Math.Round(rgb[0] / 255.0, 6), ["g"] = Math.Round(rgb[1] / 255.0, 6), ["b"] = Math.Round(rgb[2] / 255.0, 6), ["a"] = 1,
                 });
@@ -457,8 +460,11 @@ public partial class MainWindow
                     EnableIf(entity, "circuit_enabled", on),
                     Flag(entity, info, "Use colors", "use_colors", on, governed: open => LampColors(entity, info, open)));
                 break;
+            case WindowKind.Wall when !wires.Red && !wires.Green && ControlBehavior.Of(entity) is null:
+                return null; // a wall takes a wire only beside a gate (§5.9): no panel until it has one
             default:
-                return null; // the other types' panels come with their windows (§9 steps 3 to 5)
+                if (!OtherCircuit(kind, panel, entity, info, wires, on)) return null; // the rest come with their windows (§9 steps 4b, 5)
+                break;
         }
         return panel;
     }
@@ -521,11 +527,11 @@ public partial class MainWindow
     }
 
     /// <summary>A read mode's radios; none chosen until its checkbox is ticked, as the game shows them.</summary>
-    private UIElement Mode(BlueprintEntity entity, EntityInfo info, string key, IReadOnlyList<string> choices, bool open, bool across = false)
+    private UIElement Mode(BlueprintEntity entity, EntityInfo info, string key, IReadOnlyList<string> choices, bool open, bool across = false, int fallback = 0)
     {
         bool always = WiredDefaults.For(info.Type, entity.Name).Any(f => f.Key == key);
-        return RadioGroup(choices, open ? ControlBehavior.GetInt(entity, key) : -1, open,
-            i => ChangeBehavior($"Set {choices[i].ToLowerInvariant()}", e => ControlBehavior.SetInt(e, key, i, 0, always)), across);
+        return RadioGroup(choices, open ? ControlBehavior.GetInt(entity, key, fallback) : -1, open,
+            i => ChangeBehavior($"Set {choices[i].ToLowerInvariant()}", e => ControlBehavior.SetInt(e, key, i, fallback, always)), across);
     }
 
     /// <summary>"Control signal [S]": a label and a signal slot, showing the panel's default where nothing is written yet.</summary>
@@ -547,7 +553,9 @@ public partial class MainWindow
     /// <summary>The logistic panel (Connect, and Enable if) on the types built so far that have one.</summary>
     private FrameworkElement? LogisticPanelFor(WindowKind kind, BlueprintEntity entity, EntityInfo info)
     {
-        if (info.Circuit is null || kind is not (WindowKind.Crafting or WindowKind.Inserter or WindowKind.Belt or WindowKind.Lamp)) return null;
+        if (info.Circuit is null || kind is not (WindowKind.Crafting or WindowKind.Inserter or WindowKind.Belt or WindowKind.Lamp
+            or WindowKind.Furnace or WindowKind.TrainStop or WindowKind.PowerSwitch or WindowKind.Boiler or WindowKind.Pump
+            or WindowKind.OffshorePump or WindowKind.Drill or WindowKind.ArtilleryTurret or WindowKind.LandMine)) return null;
         bool connected = ControlBehavior.GetBool(entity, "connect_to_logistic_network");
         var panel = new StackPanel { Margin = new Thickness(10, 0, 10, 8) };
         panel.Children.Add(CheckRow("Connect to logistic network", connected, true,
