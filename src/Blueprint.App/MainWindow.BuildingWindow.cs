@@ -52,12 +52,12 @@ public partial class MainWindow
             Message($"{entity.Name} isn't in the game data: its settings can be changed in the JSON view.");
             return;
         }
-        // A module in the cursor (from the palette): Ctrl+click fills the machine's empty module slots that take it;
+        // A module in the cursor (from the palette): Ctrl+click puts it in every module slot of the machine, replacing what's there;
         // a plain click opens its window with the module still held, to put it in chosen slots (the user, 2026-12-22).
         if (_cursorItem is { } held && IsModule(held.Item) && Keyboard.Modifiers == ModifierKeys.Control)
         {
             if (ModuleSlots(info) == 0) Message($"{Pretty(entity.Name)} has no module slots.");
-            else if (!PutModule(entity, info, 0, fill: true))
+            else if (!PutModule(entity, info, 0, fill: true, replace: true))
                 Message($"{Pretty(entity.Name)} doesn't take {Pretty(held.Item)}{(entity.Recipe is { } r ? $" with {Pretty(r)}" : "")}.");
             return;
         }
@@ -358,8 +358,9 @@ public partial class MainWindow
 
     private bool IsModule(string item) => _prototypes?.Settings.Module(item) is not null;
 
-    /// <summary>Puts the cursor's module in a slot, or in every empty one; false when the machine and its recipe refuse it.</summary>
-    private bool PutModule(BlueprintEntity entity, EntityInfo info, int slot, bool fill)
+    /// <summary>Puts the cursor's module in a slot, in every empty one (fill), or in every slot (fill and replace);
+    /// false when the machine and its recipe refuse it.</summary>
+    private bool PutModule(BlueprintEntity entity, EntityInfo info, int slot, bool fill, bool replace = false)
     {
         if (_cursorItem is not { } c || _prototypes is null) return false;
         var settings = _prototypes.Settings;
@@ -370,10 +371,10 @@ public partial class MainWindow
         if (fill)
         {
             var held = entity.Slots(inventory);
-            Change(entity, $"Filled {Pretty(entity.Name)} with {Pretty(c.Item)}", e =>
+            Change(entity, replace ? $"Put {Pretty(c.Item)} in every slot of {Pretty(entity.Name)}" : $"Filled {Pretty(entity.Name)} with {Pretty(c.Item)}", e =>
             {
                 for (int s = 0; s < ModuleSlots(info); s++)
-                    if (!held.ContainsKey(s)) e.SetSlot(inventory, s, c.Item, quality);
+                    if (replace || !held.ContainsKey(s)) e.SetSlot(inventory, s, c.Item, quality);
             });
         }
         else Change(entity, $"Put {Pretty(c.Item)} in {Pretty(entity.Name)}", e => e.SetSlot(inventory, slot, c.Item, quality));

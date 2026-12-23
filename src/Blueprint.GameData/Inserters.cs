@@ -38,6 +38,42 @@ public sealed class InserterArt
         _pickupY = pickupY;
     }
 
+    /// <summary>
+    /// The most the game's Override hand size slider allows: 1, plus the prototype's <c>stack_size_bonus</c>, plus every
+    /// research's <c>bulk-inserter-capacity-bonus</c> on a <c>bulk</c> inserter, or <c>inserter-stack-size-bonus</c> on the rest.
+    /// Matches the game's export (2026-12-23): 4 on inserter, long-handed and fast, 12 on bulk, 16 on stack.
+    /// </summary>
+    public int MaxHandSize { get; private set; } = 1;
+
+    /// <summary>The research totals of the two capacity bonuses, from every technology's effects.</summary>
+    public static (int Normal, int Bulk) CapacityBonus(JsonElement raw)
+    {
+        int normal = 0, bulk = 0;
+        if (!raw.TryGetProperty("technology", out var techs) || techs.ValueKind != JsonValueKind.Object) return (0, 0);
+        foreach (var t in techs.EnumerateObject())
+        {
+            if (!t.Value.TryGetProperty("effects", out var effects) || effects.ValueKind != JsonValueKind.Array) continue;
+            foreach (var e in effects.EnumerateArray())
+            {
+                if (e.ValueKind != JsonValueKind.Object || !e.TryGetProperty("type", out var type) || type.ValueKind != JsonValueKind.String
+                    || !e.TryGetProperty("modifier", out var m) || m.ValueKind != JsonValueKind.Number) continue;
+                if (type.GetString() == "inserter-stack-size-bonus") normal += m.GetInt32();
+                else if (type.GetString() == "bulk-inserter-capacity-bonus") bulk += m.GetInt32();
+            }
+        }
+        return (normal, bulk);
+    }
+
+    public static InserterArt? Read(JsonElement p, (int Normal, int Bulk) bonus)
+    {
+        var art = Read(p);
+        if (art is null) return null;
+        bool isBulk = p.TryGetProperty("bulk", out var b) && b.ValueKind == JsonValueKind.True;
+        int own = p.TryGetProperty("stack_size_bonus", out var sb) && sb.ValueKind == JsonValueKind.Number ? sb.GetInt32() : 0;
+        art.MaxHandSize = 1 + own + (isBulk ? bonus.Bulk : bonus.Normal);
+        return art;
+    }
+
     public static InserterArt? Read(JsonElement p)
     {
         if (!p.TryGetProperty("platform_picture", out var platform)) return null;

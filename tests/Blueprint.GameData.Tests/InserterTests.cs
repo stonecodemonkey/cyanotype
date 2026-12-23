@@ -18,6 +18,15 @@ public sealed class InserterTests
 
     private static InserterArt Art(string name) => Load().Find(name)!.Inserter!;
 
+    /// <summary>The game's export with every inserter at its slider's end (the user, 2026-12-23).</summary>
+    [TestMethod]
+    [DataRow("inserter", 4)]
+    [DataRow("long-handed-inserter", 4)]
+    [DataRow("fast-inserter", 4)]
+    [DataRow("bulk-inserter", 12)]
+    [DataRow("stack-inserter", 16)]
+    public void TheHandSizeSliderEndsWhereTheGamesDoes(string name, int max) => Assert.AreEqual(max, Art(name).MaxHandSize);
+
     [TestMethod]
     [DataRow("inserter", 0, 0.0, -0.7)]
     [DataRow("inserter", 4, 0.7, 0.0)]

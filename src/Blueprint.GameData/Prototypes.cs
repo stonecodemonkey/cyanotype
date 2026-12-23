@@ -376,6 +376,8 @@ public sealed class Prototypes
                     foreach (var m in masks.EnumerateObject())
                         if (m.Value.ValueKind == JsonValueKind.Object) defaultMasks.TryAdd(m.Name, collisionLayers.Read(m.Value));
 
+        var capacityBonus = InserterArt.CapacityBonus(raw);
+
         // Pass 2: every prototype with a collision box is an entity.
         var entities = new Dictionary<string, EntityInfo>(StringComparer.Ordinal);
         foreach (var type in raw.EnumerateObject())
@@ -422,7 +424,7 @@ public sealed class Prototypes
                     placeable && type.Name == "gate" ? GateArt.Read(p) : null,
                     placeable && p.TryGetProperty("fast_replaceable_group", out var frg) && frg.ValueKind == JsonValueKind.String
                         && frg.GetString() is { Length: > 0 } group ? group : null,
-                    placeable && type.Name == "inserter" ? InserterArt.Read(p) : null,
+                    placeable && type.Name == "inserter" ? InserterArt.Read(p, capacityBonus) : null,
                     placeable ? AltIcons.Read(type.Name, p) : null,
                     placeable ? MachineRules.Read(type.Name, p) : null,
                     placeable ? CircuitWiring.Read(type.Name, p, type.Name == "electric-pole" ? PoleOf(p) : null) : null,

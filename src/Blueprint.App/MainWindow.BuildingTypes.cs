@@ -166,7 +166,7 @@ public partial class MainWindow
         column.Children.Add(Rule());
 
         // Override hand size: checkbox, slider and box (1 to 255, uint8); the slider covers the everyday range.
-        int sliderMax = entity.Name.Contains("bulk", StringComparison.Ordinal) || entity.Name.Contains("stack", StringComparison.Ordinal) ? 16 : 4;
+        int sliderMax = Math.Max(1, info.Inserter?.MaxHandSize ?? 1);
         bool overridden = entity.Json["override_stack_size"] is JsonValue o && o.TryGetValue(out int _);
         int size = overridden && entity.Json["override_stack_size"]!.GetValue<int>() is var n ? n : sliderMax;
         var hand = new DockPanel();
@@ -212,7 +212,7 @@ public partial class MainWindow
 
     /// <summary>
     /// Sets or clears one filter, keeping the list in index order. An item at a quality other than normal is written
-    /// with that quality and the comparator "=". (To check against the game's export.)
+    /// with that quality and the comparator "=". (Confirmed by the game's export, 2026-12-23.)
     /// </summary>
     private static void SetFilter(BlueprintEntity entity, int index, string? name, string? quality)
     {
