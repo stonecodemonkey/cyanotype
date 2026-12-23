@@ -17,7 +17,7 @@ namespace Blueprint.App;
 /// </summary>
 public partial class MainWindow
 {
-    private enum Tool { None, Copy, Cut, RedWire, GreenWire }
+    private enum Tool { None, Copy, Cut, RedWire, GreenWire, CopperWire }
 
     private Tool _tool;
     private Rect? _selectBox;            // the tool's box while it is dragged
@@ -62,6 +62,7 @@ public partial class MainWindow
         Canvas.SelectionTool = tool is Tool.Copy or Tool.Cut;
         RedWireButton.IsChecked = tool == Tool.RedWire;
         GreenWireButton.IsChecked = tool == Tool.GreenWire;
+        CopperWireButton.IsChecked = tool == Tool.CopperWire;
         UpdateGhost();
     }
 

@@ -508,6 +508,8 @@ public partial class MainWindow
     private void ShowInExplorer_Click(object sender, RoutedEventArgs e)
     {
         string? path = SelectedNode?.Path ?? SelectedRow?.Book ?? _libraryFolder;
+        // An empty slot or anything else without a file of its own: the nearest folder that exists, selected in its parent.
+        while (path is not null && !File.Exists(path) && !Directory.Exists(path)) path = Path.GetDirectoryName(path);
         if (path is null) return;
         Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
     }

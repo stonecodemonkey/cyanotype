@@ -66,7 +66,7 @@ public sealed record EntityInfo(string Name, string Type, Box CollisionBox, IRea
     IReadOnlyList<SpriteLayer>[]? FlippedCircuitConnector = null,
     IReadOnlyList<FluidPort>? Ports = null, bool PortsNeedFluidRecipe = false, PipeArt? Pipe = null, int UndergroundReach = 0,
     WallArt? Wall = null, GateArt? Gate = null, string? FastReplace = null, InserterArt? Inserter = null, AltIcons? Alt = null, MachineRules? Machine = null,
-    CircuitWiring? Circuit = null, int InventorySize = 0, int FilterCount = 0, LogisticInfo? Logistic = null, int InventoryBonus = 0, SlotCounts? Slots = null)
+    CircuitWiring? Circuit = null, int InventorySize = 0, int FilterCount = 0, LogisticInfo? Logistic = null, int InventoryBonus = 0, SlotCounts? Slots = null, double SwitchReach = 0)
 {
     /// <summary>
     /// The grid a blueprint holding it moves by, in tiles: 2 for rails (their pieces sit on a
@@ -565,7 +565,8 @@ public sealed class Prototypes
                     p.TryGetProperty("filter_count", out var fc) && fc.ValueKind == JsonValueKind.Number ? fc.GetInt32() : 0,
                     LogisticInfo.Read(type.Name, p),
                     p.TryGetProperty("inventory_size_bonus", out var ib) && ib.ValueKind == JsonValueKind.Number ? ib.GetInt32() : 0,
-                    SlotCounts.Read(raw, p)));
+                    SlotCounts.Read(raw, p),
+                    type.Name == "power-switch" && p.TryGetProperty("wire_max_distance", out var wmd) && wmd.ValueKind == JsonValueKind.Number ? wmd.GetDouble() : 0));
             }
         }
         var tileColors = new Dictionary<string, (byte, byte, byte)>(StringComparer.Ordinal);

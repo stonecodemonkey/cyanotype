@@ -77,7 +77,8 @@ public partial class MainWindow
     /// <summary>Shift+left with settings copied: starts pasting, one step of undo for the click and its drag.</summary>
     private bool StartPasting(Point world)
     {
-        if (_copied is null || SettingsOpen || HandFull || _tool != Tool.None || _history is null) return false;
+        if (_copied is null) return UnwirePoleAt(world);
+        if (SettingsOpen || HandFull || _tool != Tool.None || _history is null) return false;
         _history.BeginGroup();
         _pastedOn = new HashSet<JsonObject>(ReferenceEqualityComparer.Instance);
         PasteSettingsAt(world);

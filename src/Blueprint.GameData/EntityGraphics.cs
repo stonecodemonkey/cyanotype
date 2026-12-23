@@ -269,6 +269,8 @@ public static class EntityGraphics
             if (prototype.TryGetProperty("output_connection_points", out var output)) Take(output, [("red", 3), ("green", 4)]);
             if (prototype.TryGetProperty("circuit_wire_connection_points", out var cw)) Take(cw, circuit);
             if (prototype.TryGetProperty("circuit_wire_connection_point", out var one)) Take(one, circuit); // the power switch's
+            if (prototype.TryGetProperty("left_wire_connection_point", out var left)) Take(left, [("copper", 5)]);   // the power switch's two copper sides
+            if (prototype.TryGetProperty("right_wire_connection_point", out var right)) Take(right, [("copper", 6)]);
             if (prototype.TryGetProperty("circuit_connector", out var cc)) Take(cc, circuit);
             any |= points.Count > 0;
         }

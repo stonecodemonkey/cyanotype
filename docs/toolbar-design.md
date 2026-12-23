@@ -2,38 +2,43 @@
 
 The designer's toolbar is rebuilt to look and work like the game's shortcut bar. Today's toolbar was made for the early milestones: a row of text buttons along the top, some for the blueprint being edited and some for the library and the app. This page specifies its replacement. Build it only once it is reviewed and approved.
 
+**Status:** draft 3 (2026-12-23), after one review round by an agent against the dump, the API docs, the user's `config.ini` and the app's code, and the user's answers to §7. Next: a second review round, then the user's approval.
+
 Sources:
 - the user's screenshot of the game's shortcut bar, `toolbar.png`;
 - the deconstruction and upgrade planners' windows, `deconstruction-planner.png` and `upgrade-planner.png`;
-- the game's `shortcut` prototypes in the dump: the name, `order`, `action`, `style` and icons of each button.
+- the game's `shortcut` prototypes in the dump: the name, `order`, `action`, `style`, `associated_control_input` and icons of each button;
+- the API docs (`doc-html/runtime-api.json`, `prototype-api.json`) for the planners' settings;
+- the user's `%APPDATA%\Factorio\config\config.ini`, `[controls]`, for the keys.
 
 All three screenshots are in `C:\My\factorio\game-reference\toolbar`, never in the repo. Raised by the user, 2026-12-23.
 
 ## 1. The game's shortcut bar
 
 - **Where:** at the bottom right of the screen, beside the quickbar.
-- **Layout:** two rows of square buttons, filled column by column in the prototypes' `order`. The game's groups are:
+- **Layout:** square buttons in rows, filled column by column (top, then bottom) in the prototypes' `order`. Two rows is the game's default (`shortcut-bar-rows` in `config.ini`), not a fixed rule. The game's groups are:
   1. alt mode;
   2. blueprints: undo, redo, copy, cut, paste, import string, blueprint, book, deconstruction planner, upgrade planner;
   3. toggles: personal roboport, exoskeleton;
-  4. wires: copper, green, red;
+  4. wires: copper, green, red (orders `d[wires]-a[copper-wire]`, `-a[green-wire]`, `-b[red-wire]`: today's designer shows red before green);
   5. remotes: spidertron, discharge defense, artillery;
   6. tall-entity visibility;
   7. mods' buttons (in `toolbar.png`, the user's Factory Stats and Railnet Health).
 - **Looks:**
   - A plain button is grey.
   - The blueprint and book buttons are blue (`style: blue`), the deconstruction planner red, the upgrade planner green.
-  - A switch that is on is lit orange: alt mode and the roboport in `toolbar.png`.
-  - A button that can't act now is drawn faint: redo, with nothing to redo.
-- **Icons:** each prototype has an `icon` (56 px) and a `small_icon` (24 px), from `__base__/graphics/icons/shortcut-toolbar/`.
+  - A switch that is on is lit orange: alt mode and the roboport in `toolbar.png`. Which are lit comes from the game's own toggle actions; no built-in shortcut sets `toggleable`, which is for mods.
+  - A button that can't act now is drawn faint. The game has "unavailable" icons only for undo and redo.
+- **Icons:** each prototype has an `icon` of 56 px (`icon_size`) and a `small_icon` of 24 px, at `__base__/graphics/icons/shortcut-toolbar/mip/<name>-x56.png` and `-x24.png`. The bar draws the 56 px one; the small one is for the game's shortcut picker.
+- **Names and tooltips:** the names are the locale's `[shortcut]` section ("Toggle "Alt-mode"", "Make copper wire", "Upgrade planner", "Import string", ...); a tooltip with a key reads `__1__ (__2__)` (`inline-keybind-format`).
 
 ## 2. The designer's toolbar
 
 **Where and how it looks:**
-- The game's bar, drawn as the game draws it, at the bottom right of the canvas: two rows of square buttons, over the canvas.
+- The game's bar, drawn as the game draws it, at the bottom right of the canvas: two rows of square buttons, over the canvas (position: C5).
 - Each button carries the game's own icon, read from the user's install at run time, as the sprites are; nothing is shipped.
-- The look follows the game: grey buttons, the planners in their colours, switches lit orange while on, faint while they can't act.
-- **Tooltips** carry the game's name and the key, as the game's do ("Undo (Ctrl+Z)").
+- The look follows the game: grey buttons, the planners in their colours, switches lit orange while on, undo and redo faint while they can't act.
+- **Tooltips** carry the game's name from the locale and the key, in the game's format ("Undo (Ctrl+Z)").
 
 **The buttons, in the game's order, the user's list (2026-12-23):**
 
@@ -41,20 +46,20 @@ All three screenshots are in `C:\My\factorio\game-reference\toolbar`, never in t
 |---|---|---|---|
 | Alt mode | Shows each building's settings on the canvas, lit while on | Alt | the Alt mode button |
 | Undo | Undoes the last change to the blueprint; faint with nothing to undo | Ctrl+Z | the Undo button |
-| Redo | Redoes it; faint with nothing to redo | Ctrl+Y | the Redo button |
+| Redo | Redoes it; faint with nothing to redo | Ctrl+Y, Ctrl+Shift+Z | the Redo button |
 | Copy | Puts the copy tool in hand: drag a box, and what's in it goes in the hand as a blueprint | Ctrl+C | key only (M2 step 6) |
 | Cut | The same as copy; what's in the box is also removed, as one step of undo | Ctrl+X | key only |
-| Paste | Puts the last copy or cut back in the hand | Ctrl+V | key only |
-| Import string | Opens the game's "Import string" window: a text box and its check. A blueprint string pasted there goes in the hand, to place in the open blueprint (C2) | (C3) | none; today's "Paste" saves the clipboard into the library |
-| Deconstruction planner | The planner in hand: drag a box, and what's in it is removed, as one step of undo (§3) | (C3) | none; holding the right button removes one building at a time (M2 step 5) |
-| Upgrade planner | The planner in hand: drag a box, and what's in it is replaced by the planner's rules (§3) | (C3) | none |
-| Copper wire | Wire in hand, to join poles and a power switch's two sides | (C3) | not built (M4 plan step 9) |
-| Green wire | Wire in hand, as today | (C3) | the Green wire button |
-| Red wire | Wire in hand, as today | (C3) | the Red wire button |
+| Paste | Puts the string on the Windows clipboard in the hand: the last copy or cut, or a string copied in the game; a book gives its active blueprint | Ctrl+V | key only (`PasteIntoHand`) |
+| Deconstruction planner | An empty planner in hand: drag a box, and what's in it is removed, as one step of undo (§3) | Alt+D | none; holding the right button removes one building at a time (M2 step 5) |
+| Upgrade planner | An empty planner in hand: drag a box, and what's in it is replaced by the planner's rules (§3) | Alt+U | none |
+| Copper wire | Wire in hand, to join poles and a power switch's two sides | Alt+C | the Copper wire button (M4 step 6b) |
+| Green wire | Wire in hand, as today | Alt+G | the Green wire button |
+| Red wire | Wire in hand, as today | Alt+R | the Red wire button |
 
 The buttons are drawn the game's way, which is not the order of this table:
-- **Column by column**, in the game's `order`: alt mode and undo; redo and copy; cut and paste; import string and the deconstruction planner; the upgrade planner and copper wire; green wire and red wire. That gives two rows of six, with the colours above.
+- **Column by column**, in the game's `order`, top then bottom: alt mode over undo; redo over copy; cut over paste; the deconstruction planner over the upgrade planner; copper wire over green wire; red wire alone at the top of the last column. That gives a top row of six and a bottom row of five, as the game fills a bar with those buttons.
 - **The game's buttons the designer has no use for are left out:**
+  - import string: Ctrl+V over the canvas already puts a string from the Windows clipboard in the hand, from the designer or the game (the user, 2026-12-23: no button needed);
   - blueprint and book, which the library makes;
   - the roboport and exoskeleton switches and the remotes, which belong to a player;
   - tall-entity visibility, until elevated rails (M5);
@@ -63,25 +68,38 @@ The buttons are drawn the game's way, which is not the order of this table:
 **A wire, a planner or a tool in hand:**
 - Its button is lit while it is in hand, as the game lights the wire you hold.
 - A second click on the same button, Q or Esc empties the hand, as in the game.
-- Only one is in hand at a time: picking another drops the first, as today's red and green wire buttons already work.
+- Only one thing is in hand at a time: a wire, a planner, the copy or cut tool, a building or tile from the palette, a module, a blueprint, or copied settings (m4-design-step6 §2.1). Picking another drops the first, as today's wire buttons already do.
+- **The cursor shows what is in hand,** as the game's: a wire's or a planner's item icon beside the cursor, the way a module from the palette or copied settings show today (`CursorItem`). Today's Copper, Red and Green wire buttons don't yet (raised by the user, 2026-12-23, after 6b's test).
+
+**Paste's other strings:** a book gives its active blueprint, as today. A deconstruction or upgrade planner goes in the hand as that planner, with its rules, once §3 is built; until then it is refused with a message.
 
 ## 3. The planners
 
+The settings below are the API's (`LuaItemCommon` and its concepts). How the game writes them in a string isn't in the docs: one export of each planner, with every setting changed, confirms the keys before they are built.
+
 **Deconstruction planner:**
-- **The box:** a drag over the canvas removes every building, and every tile, inside the box, as one step of undo. The game's red box and the red marks on what will go are drawn as the drag goes.
-- **Its window** (`deconstruction-planner.png`): Entities and Tiles tabs, each with Whitelist ◯ Blacklist and its filter slots; Trees/rocks only; the tile selection mode (Normal, Never, Always, Only). The filters decide what the box takes.
+- **The box:** a drag over the canvas removes the buildings inside the box, as one step of undo. Tiles follow `tile_selection_mode`: in the default, normal, tiles come only in a box with no buildings, as the copy tool already does. The game's red box and the red marks on what will go are drawn as the drag goes.
+- **Its window** (`deconstruction-planner.png`): Entities and Tiles tabs, each with Whitelist ◯ Blacklist and its filter slots; Trees/rocks only; the tile selection mode (Normal, Always, Never, Only). The filters decide what the box takes. The window also has the planner's name, icons and description, which a planner saved to the library needs.
+- **Settings:** `entity_filter_mode` (whitelist 0, blacklist 1); `entity_filters`, each an item filter `{index, name, quality, comparator}`; `tile_filter_mode` and `tile_filters`; `tile_selection_mode` (normal 0, always 1, never 2, only 3); `trees_and_rocks_only`; and the item's `label`, `icons` and `description`. With whitelist and no filters it takes everything, as the game's fresh planner does.
+- **Trees/rocks only:** a blueprint holds no trees or rocks, so with it on the box takes nothing. Kept for round trips.
+- **Not in the designer:** the game's Alt drag cancels deconstruction and its super-forced drag also marks what's in the way; the designer removes at once, so there is nothing to cancel.
 - **Built in two parts** (C4):
-  1. the box with no filters, which removes everything;
+  1. the box with no filters, which removes all buildings (tiles by the rule above);
   2. the window.
 
 **Upgrade planner:**
-- **Its window** (`upgrade-planner.png`): rows of From and To slots, four pairs to a row. Each pair names a building (or module) and what replaces it, at a quality.
-- **The box:** a drag over the canvas replaces each From with its To, as one step of undo. Each replacement keeps the building's position, direction and settings, as fast replace does (M3); the green marks are drawn as the drag goes.
-- **Where its rules come from:** the window opens on the first click of the button. With no rules, the box does nothing and says so.
+- **Its window** (`upgrade-planner.png`): rows of From and To slots, four pairs to a row (slot count to confirm with the export). Each pair names a building or module and what replaces it.
+- **Settings:** each mapper's From `{type: item or entity, name, quality, comparator, module_filter}` and To `{type, name, quality, module_limit, module_slots}`, with the item's `label`, `icons` and `description`. `module_filter`, `module_limit` and `module_slots` are kept for round trips until a later step shows them.
+- **Which To is allowed:** a building that can fast-replace the From (the same `fast_replaceable_group` and footprint, M3's fast replace) or the same building at another quality. To confirm in game with the export run.
+- **The box:** a drag over the canvas replaces each From with its To, as one step of undo. Each replacement keeps the building's position, direction and settings, as fast replace does (M3); the green marks are drawn as the drag goes. **Shift+drag** (the game's `reverse_select`) downgrades: each To back to its From. The game's Alt drag cancels upgrades; the designer has none waiting, so it does nothing.
+- **Where its rules come from:** the game's button hands out a fresh, empty planner and opens no window (`action: spawn-item`). With no rules, the box does nothing and says so. How the designer opens the window is C6.
 
-**In the library.** The library already keeps planners as items (`Library.Kinds`); the user's library holds none today.
-- A planner in the library opens in its window.
-- A planner made in the designer can be saved to the library and copied as a string for the game, as blueprints are.
+**In the library: saved planners** (the user, 2026-12-23: "no one wants to rebuild planners every time"). The library already keeps planners as items (`Library.Kinds`), shown today as "nothing to draw"; the user's library holds none. Planners are kept there as the game's library keeps them:
+- **Their own folder:** a **Planners** folder at the top of the library tree, always first (above the folders sorted by name), holds the user's planners (the user, 2026-12-23). It is a plain folder, `Planners`, in the library folder, made when the first planner is saved. A planner elsewhere, such as one in a book pasted from the game, stays where it is.
+- **Made:** "New deconstruction planner" and "New upgrade planner" on the library's right-click menu, beside New blueprint, make one in the Planners folder; "Save to library" in a planner's window saves the one in hand there.
+- **Used:** selecting a saved planner shows its window in place of the canvas; "Use" there (or a double click in the tree) puts it in hand, with its rules, to drag over the open blueprint.
+- **Changed:** its window's edits save as a blueprint's do (auto-save), each one a step of undo.
+- **Shared:** Copy string and Paste here work on planners as on blueprints, so a planner moves to and from the game.
 - **Round trips stay sacred:** a planner's fields the designer doesn't understand are kept.
 
 ## 4. The designer's own buttons
@@ -93,39 +111,48 @@ These aren't in the game's bar, and they move off it:
 | Fit (Home) | A small button at the canvas's corner, with the zoom; Home stays its key |
 | Palette (E) | Kept on the bar, after the game's buttons, behind a separator: the game opens its inventory with E and has no button for it, but the designer's palette is how buildings are picked, so a button helps those who don't know E |
 | Surface | Moves into the blueprint's header above the canvas, beside its name: it is a property of the blueprint being edited, not a tool |
-| Paste (clipboard into the library) | Becomes the library's: Ctrl+V over the library tree, and "Import string" on a folder's right-click menu |
-| Copy (the selected blueprint as a string) | Becomes the library's: Ctrl+C over the library tree, and "Copy string" on its right-click menu |
+| Paste (clipboard into the library) | Becomes the library's: Ctrl+V over the library tree and "Paste here" on its right-click menu, both there today |
+| Copy (the selected blueprint as a string) | Becomes the library's: Ctrl+C over the library tree and "Copy string" on its right-click menu, both there today |
 | Library folder…, About your Factorio | A slim menu bar along the top of the window, with the app's commands |
 | Generate 20k, Benchmark | Development only: shown only when the app is started with `--dev` |
 
+**The menu bar and Alt:** a WPF menu bar takes the focus on a bare Alt and uses Alt+letter for its access keys, and both are the game's: Alt for alt mode, Alt+C, Alt+G, Alt+R, Alt+D and Alt+U for the wires and planners. The menu has no access keys, and the window handles Alt before the menu sees it.
+
 ## 5. Keys
 
-The game's keys, kept or added:
-- Alt;
-- Ctrl+Z, Ctrl+Y;
-- Ctrl+C, Ctrl+X, Ctrl+V over the canvas;
-- Q, E, Home.
+The game's defaults (every binding in the user's `config.ini` is left at its default, so these are the user's keys):
 
-The game's own key for import string, the deconstruction and upgrade planners and the wires is asked in C3. Keys that mean one thing over the library and another over the canvas follow where the mouse is, as Ctrl+C and Ctrl+V already do.
+| Control | Key |
+|---|---|
+| Alt mode (`show-info`) | left Alt |
+| Undo | Ctrl+Z |
+| Redo | Ctrl+Y, and Ctrl+Shift+Z (the app has both today) |
+| Copy, cut, paste over the canvas | Ctrl+C, Ctrl+X, Ctrl+V |
+| Deconstruction planner (`give-deconstruction-planner`) | Alt+D |
+| Upgrade planner (`give-upgrade-planner`) | Alt+U |
+| Copper, green, red wire (`give-copper-wire`, `-green-`, `-red-`) | Alt+C, Alt+G, Alt+R |
+| Pipette, palette, fit | Q, E, Home |
+
+Import string has no control in the game (its shortcut has no `associated_control_input`), so it has no key. Keys that mean one thing over the library and another over the canvas follow where the mouse is, as Ctrl+C and Ctrl+V already do.
 
 ## 6. Order of work
 
 1. **The bar:**
-   - the game's look and icons, the buttons that already work (alt mode, undo, redo, copy, cut, paste, red and green wire);
-   - the designer's own buttons moved (§4).
-2. **Import string** (its window, a blueprint in hand).
-3. **The deconstruction planner:** the box (C4), then its window.
-4. **The upgrade planner:** its window, then the box.
-5. **Copper wire by hand,** as M4 plan step 9 already says.
+   - the game's look and icons, the buttons that already work (alt mode, undo, redo, copy, cut, paste, copper, green and red wire), and the cursor icon for a wire in hand;
+   - the designer's own buttons moved (§4);
+   - the wire keys Alt+C, Alt+G and Alt+R.
+2. **One export run:** a deconstruction and an upgrade planner with every setting changed, to confirm §3's keys, the slot counts and the upgrade planner's allowed To.
+3. **The deconstruction planner's box** with no filters, as the game's fresh planner (C4); Alt+D.
+4. **Saved planners:** the Planners folder, New and Save to library, a planner's window in place of the canvas, Use; with the deconstruction planner's window and filters.
+5. **The upgrade planner:** its window (saved as in step 4), then the box and the Shift+drag downgrade; Alt+U.
 
 Where these go in the milestones is C1.
 
 ## 7. To decide with the user
 
-1. **When:**
-   - **Option A:** the bar (§6 step 1) between M4's steps, as a small step of its own; import string, the planners and copper wire in a later milestone.
-   - **Option B:** all of it after M4.
-2. **Import string's target:** the game puts the blueprint in the hand. Proposed: the same in the designer, with the library's own import (§4) for saving a string as a new blueprint. Or should it open as a new blueprint in the library?
-3. **The game's keys** for import string, the planners and the wires on the user's machine. The game lists them under Settings, Controls. Only those set are used; a key the game leaves unset stays unset.
-4. **The deconstruction planner in two parts:** the box first, with no filters, then the window. Or the window from the start?
-5. **Position:** at the bottom right of the canvas, as the game's, or kept along the top of the window?
+1. ~~**When**~~ **Answered** (the user, 2026-12-23: "sooner the better, it would make these tests easier"): the bar (§6 step 1) right after 6b, before 6c; the rest after it, when its turn comes.
+2. ~~**Import string**~~ **Answered** (the user, 2026-12-23): no button. Ctrl+V keeps reading the Windows clipboard into the hand, which is what the game's import does.
+3. ~~**The game's keys**~~ Answered from the user's `config.ini`: every control is at the game's default (§5). Import string has no key in the game.
+4. ~~**The deconstruction planner in two parts**~~ **Left to the designer** (the user, 2026-12-23): the box first, then the window with saved planners (§6 steps 3 and 4).
+5. ~~**Position**~~ **Answered** (the user, 2026-12-23): as the game's, at the bottom right of the canvas. The floating palette and building windows go over it, as the game's windows do.
+6. **Opening a planner's window** (the user asked for saved planners, now in §3 "In the library"; this question is only about the button's fresh planner): the game's button gives an empty planner and opens nothing; its window opens from the planner itself. Proposed: the button gives an empty planner, as the game's, and a right click on its button (or opening the planner in the library) opens its window; a left click on the lit button still empties the hand. To approve with the spec.
