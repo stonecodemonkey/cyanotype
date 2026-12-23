@@ -90,6 +90,14 @@ public sealed partial class FactorioInstall
         return source?.Open(relative);
     }
 
+    /// <summary>The files directly in a game folder ("__mod__/locale/en"), as game paths; none when it or its mod is missing.</summary>
+    public IReadOnlyList<string> ListFiles(string gameFolder)
+    {
+        gameFolder = gameFolder.TrimEnd('/');
+        if (!TrySplit(gameFolder, out string mod, out string relative) || FindMod(mod) is not { } source) return [];
+        return source.List(relative).Select(name => gameFolder + "/" + name).ToList();
+    }
+
     /// <summary>The file on disk for a game path, or null when it is missing or inside a zip.</summary>
     public string? ResolveFile(string gamePath)
     {
@@ -149,6 +157,25 @@ public sealed partial class FactorioInstall
         private string? _zipRoot;
 
         public string? Folder { get; } = folder;
+
+        /// <summary>The names of the files directly in a folder of the mod.</summary>
+        public IEnumerable<string> List(string relative)
+        {
+            if (Folder is not null)
+            {
+                string dir = Path.Combine(Folder, relative);
+                return Directory.Exists(dir) ? Directory.EnumerateFiles(dir).Select(f => Path.GetFileName(f)).OrderBy(n => n, StringComparer.Ordinal).ToList() : [];
+            }
+            Open("info.json")?.Dispose(); // opens the archive and finds its top folder
+            lock (this)
+            {
+                if (_archive is null) return [];
+                string prefix = _zipRoot + relative.Replace(Path.DirectorySeparatorChar, '/') + "/";
+                return _archive.Entries.Select(e => e.FullName)
+                    .Where(n => n.StartsWith(prefix, StringComparison.Ordinal) && n.Length > prefix.Length && !n[prefix.Length..].Contains('/'))
+                    .Select(n => n[prefix.Length..]).OrderBy(n => n, StringComparer.Ordinal).ToList();
+            }
+        }
 
         public Stream? Open(string relative)
         {

@@ -49,6 +49,45 @@ public sealed class NameDialog : Window
     }
 }
 
+/// <summary>A question with two answers, as buttons: true for the first, false for the second, null when closed unanswered.</summary>
+public sealed class ChoiceDialog : Window
+{
+    private bool? _answer;
+
+    private ChoiceDialog(Window owner, string title, string prompt, string first, string second)
+    {
+        Owner = owner;
+        Title = title;
+        SetResourceReference(StyleProperty, typeof(Window)); // the theme's window style (WPF applies it only to plain Window)
+        DarkTitleBar.Use(this);
+        Width = 420;
+        SizeToContent = SizeToContent.Height;
+        ResizeMode = ResizeMode.NoResize;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        ShowInTaskbar = false;
+
+        var one = new Button { Content = first, IsDefault = true, MinWidth = 80, Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(0, 0, 8, 0) };
+        one.Click += (_, _) => { _answer = true; Close(); };
+        var two = new Button { Content = second, MinWidth = 80, Padding = new Thickness(10, 2, 10, 2) };
+        two.Click += (_, _) => { _answer = false; Close(); };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        buttons.Children.Add(one);
+        buttons.Children.Add(two);
+        var panel = new StackPanel { Margin = new Thickness(12) };
+        panel.Children.Add(new TextBlock { Text = prompt, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) });
+        panel.Children.Add(buttons);
+        Content = panel;
+        PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
+    }
+
+    public static bool? Ask(Window owner, string title, string prompt, string first, string second)
+    {
+        var dialog = new ChoiceDialog(owner, title, prompt, first, second);
+        dialog.ShowDialog();
+        return dialog._answer;
+    }
+}
+
 /// <summary>A blueprint's JSON, indented and read-only, with a copy button.</summary>
 public sealed class JsonWindow : Window
 {
