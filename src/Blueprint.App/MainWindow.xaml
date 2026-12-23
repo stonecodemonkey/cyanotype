@@ -17,7 +17,14 @@
     <DockPanel>
         <!-- The app's commands (toolbar-design §4). No access keys: Alt and Alt+letter are the game's (alt mode, wires, planners). -->
         <Menu DockPanel.Dock="Top" Focusable="False">
-            <MenuItem Header="Library folder…" Click="ChooseLibrary_Click" ToolTip="Choose the folder your blueprint library lives in" />
+            <MenuItem Header="Library">
+                <MenuItem Header="Library folder…" Click="ChooseLibrary_Click" ToolTip="Choose the folder your blueprint library lives in" />
+                <Separator />
+                <MenuItem Header="Import from Factorio…" Click="ImportFromFactorio_Click" FontWeight="SemiBold"
+                          ToolTip="Starts Factorio, has it export your blueprint library, closes it, and shows what's new: nothing is deleted or overwritten" />
+                <MenuItem Header="Import from a file…" Click="ImportFromFile_Click"
+                          ToolTip="Blueprint strings, one a line (such as an export of the game's library), merged in: nothing is deleted or overwritten" />
+            </MenuItem>
             <MenuItem Header="About your Factorio" Click="AboutFactorio_Click" ToolTip="The Factorio, game data and library the designer is using" />
             <MenuItem x:Name="GenerateButton" Header="Generate 20k" Click="Generate_Click" IsEnabled="False" Visibility="Collapsed"
                       ToolTip="Dev: a 20,000-entity blueprint of random entities" />
@@ -112,6 +119,11 @@
                                           ToolTip="A blueprint of the platform a starter pack makes in the game: the hub on its foundation" />
                                 <MenuItem Header="New book" Click="NewBook_Click" />
                                 <MenuItem Header="New folder" Click="NewFolder_Click" />
+                                <Separator />
+                                <MenuItem Header="Import from Factorio…" Click="ImportFromFactorio_Click"
+                                          ToolTip="Starts Factorio, has it export your blueprint library, closes it, and shows what's new: nothing is deleted or overwritten" />
+                                <MenuItem Header="Import from a file…" Click="ImportFromFile_Click"
+                                          ToolTip="Blueprint strings, one a line (such as an export of the game's library), merged in: nothing is deleted or overwritten" />
                                 <Separator />
                                 <MenuItem x:Name="ShowEmptySlotsItem" Header="Show empty slots" IsCheckable="True" Click="ShowEmptySlots_Click" />
                                 <Separator />

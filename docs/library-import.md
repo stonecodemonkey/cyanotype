@@ -23,6 +23,7 @@ Two ways, both on the library's menu and its right-click menu.
 The designer has the game export its own library:
 
 1. **Factorio must be closed.** If it is running, the designer says so and stops; it never closes the game itself.
+   **It asks first** (the user, 2026-12-23): it says it will start Factorio with the user's mods, export the library and close the game, that nothing changes before the review, and asks to start. Only OK goes on.
 2. **The scenario:** the designer clears its own output folder, `script-output\blueprint-designer-export`, if a previous run left one. It then writes its export scenario, its own code, to `%APPDATA%\Factorio\scenarios\blueprint-designer-export\control.lua`.
    - The scenario carries a run token, a new random value each time. `done.txt` writes the token back, so output left by an earlier run can never be taken for this one.
    - These two folders are the only ones the designer ever deletes, and both are its own.
