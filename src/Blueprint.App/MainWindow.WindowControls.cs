@@ -55,10 +55,10 @@ public partial class MainWindow
     private UIElement QualityIcon(IconLayer? icon, string? quality, double size = PickerGrid.SlotIcon)
     {
         var grid = new Grid { Width = size, Height = size };
-        if (icon is { } i) grid.Children.Add(Icon(i, size));
+        if (icon is { } i) grid.Children.Add(LayerIcon(i, size));
         if (quality is not null and not "normal" && _prototypes?.QualityIcon(quality) is { } q)
         {
-            var mark = Icon(q, size / 2);
+            var mark = LayerIcon(q, size / 2);
             mark.HorizontalAlignment = HorizontalAlignment.Left;
             mark.VerticalAlignment = VerticalAlignment.Bottom;
             grid.Children.Add(mark);
@@ -252,7 +252,7 @@ public partial class MainWindow
         return row;
     }
 
-    private Image Icon(IconLayer layer, double size)
+    private Image LayerIcon(IconLayer layer, double size)
     {
         var image = new Image { Width = size, Height = size, VerticalAlignment = VerticalAlignment.Center };
         RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);

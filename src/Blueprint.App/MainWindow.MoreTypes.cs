@@ -32,7 +32,7 @@ public partial class MainWindow
                 row.Children.Add(new Border
                 {
                     Style = (Style)FindResource("PickerEmptySlot"), ToolTip = Pretty(pack),
-                    Child = _prototypes?.SignalIcon("item", pack) is { } icon ? new ContentControl { Content = Icon(icon, PickerGrid.SlotIcon), Opacity = 0.5 } : null,
+                    Child = _prototypes?.SignalIcon("item", pack) is { } icon ? new ContentControl { Content = LayerIcon(icon, PickerGrid.SlotIcon), Opacity = 0.5 } : null,
                 });
             column.Children.Add(row);
         }
@@ -271,7 +271,7 @@ public partial class MainWindow
         middle.Children.Add(Picture(entity, info));
         string recipe = entity.Recipe ?? "rocket-part";
         var part = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 4) };
-        if (_prototypes?.SignalIcon("recipe", recipe) is { } icon) part.Children.Add(Icon(icon, PickerGrid.SlotIcon));
+        if (_prototypes?.SignalIcon("recipe", recipe) is { } icon) part.Children.Add(LayerIcon(icon, PickerGrid.SlotIcon));
         part.Children.Add(new TextBlock { Text = Pretty(recipe), FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0), Foreground = (Brush)FindResource("TextBrush") });
         middle.Children.Add(part);
         middle.Children.Add(Rule());

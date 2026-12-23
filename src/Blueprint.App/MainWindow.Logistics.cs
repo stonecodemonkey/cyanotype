@@ -469,7 +469,7 @@ public partial class MainWindow
         foreach (var surface in _prototypes.Surfaces.Where(s => !s.Platform))
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal, Background = Brushes.Transparent, Cursor = Cursors.Hand };
-            if (_prototypes.SignalIcon("space-location", surface.Name) is { } icon) row.Children.Add(Icon(icon, 24));
+            if (_prototypes.SignalIcon("space-location", surface.Name) is { } icon) row.Children.Add(LayerIcon(icon, 24));
             row.Children.Add(new TextBlock { Text = surface.Title, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
             string name = surface.Name;
             row.MouseLeftButtonUp += (_, _) => { popup.IsOpen = false; pick(name); };
@@ -620,7 +620,7 @@ public partial class MainWindow
             if (m.Index > at) block.Inlines.Add(new Run(text[at..m.Index]));
             string type = m.Groups[1].Value switch { "virtual-signal" => "virtual", "planet" => "space-location", var t => t };
             if (_prototypes?.SignalIcon(type, m.Groups[2].Value) is { } icon)
-                block.Inlines.Add(new InlineUIContainer(Icon(icon, 16)) { BaselineAlignment = BaselineAlignment.Center });
+                block.Inlines.Add(new InlineUIContainer(LayerIcon(icon, 16)) { BaselineAlignment = BaselineAlignment.Center });
             else block.Inlines.Add(new Run(m.Value));
             at = m.Index + m.Length;
         }

@@ -164,7 +164,7 @@ public partial class MainWindow
         DockPanel.SetDock(unload, Dock.Right);
         bar.Children.Add(unload);
         var place = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        if (station is not null && _prototypes?.SignalIcon("space-location", station) is { } icon) place.Children.Add(Icon(icon, 20));
+        if (station is not null && _prototypes?.SignalIcon("space-location", station) is { } icon) place.Children.Add(LayerIcon(icon, 20));
         place.Children.Add(new TextBlock
         {
             Text = station is null ? "" : _prototypes?.FindSurface(station)?.Title ?? Pretty(station),

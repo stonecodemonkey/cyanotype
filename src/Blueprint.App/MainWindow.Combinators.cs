@@ -596,7 +596,7 @@ public partial class MainWindow
         foreach (var q in _prototypes?.Settings.Qualities ?? [])
         {
             var button = new ToggleButton { Style = (Style)FindResource("PickerSlot"), IsChecked = q.Name == chosen, ToolTip = Pretty(q.Name), Width = 30, Height = 30 };
-            if (q.Icon is { } icon) button.Content = Icon(icon, 20);
+            if (q.Icon is { } icon) button.Content = LayerIcon(icon, 20);
             string name = q.Name;
             button.Click += (_, _) =>
             {
