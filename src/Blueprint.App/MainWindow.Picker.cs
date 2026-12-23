@@ -32,16 +32,19 @@ public partial class MainWindow
     /// Opens a picker. <paramref name="current"/> is the slot's choice, shown highlighted; <paramref name="pick"/>
     /// writes a choice at a quality; <paramref name="clickedCurrent"/> runs on a click on the current choice at its
     /// own quality (null: close unchanged). A <paramref name="constant"/> adds the "Or set a constant" panel.
+    /// <paramref name="tinted"/> marks entries already taken (a turret's listed targets); <paramref name="quality"/>
+    /// false hides the quality row (targets, chunks and technologies have none).
     /// </summary>
     private void OpenPicker(string title, IReadOnlyList<PickerGroup> groups, (string Type, string Name, string Quality)? current,
         string? qualityLabel, Action<PickerEntry, string> pick, Action? clickedCurrent = null, int? constant = null, Action<int>? setConstant = null,
-        bool selectFirst = false)
+        bool selectFirst = false, Func<PickerEntry, bool>? tinted = null, bool quality = true)
     {
         _pickerIcons.Clear();
         var grid = new PickerGrid((icon, size) => PaletteIcon(icon, size, _pickerIcons), ResolvePaletteIcons, PickerGridRows,
-            _prototypes?.Settings.Qualities ?? [], check: true, qualityLabel)
+            quality ? _prototypes?.Settings.Qualities ?? [] : [], check: true, qualityLabel)
         {
             Current = current is { } c ? (c.Type, c.Name) : null,
+            Tinted = tinted,
         };
         // Takes an entry at a quality: the current one at its own quality runs clickedCurrent (or closes unchanged).
         void Take(string type, string name, string quality)

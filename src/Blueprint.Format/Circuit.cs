@@ -132,6 +132,13 @@ public static class ControlBehavior
         else Set(entity, key, value);
     }
 
+    /// <summary>Sets any field as it is (a list: the lab's research conditions), or takes it away (null).</summary>
+    public static void SetNode(BlueprintEntity entity, string key, JsonNode? value)
+    {
+        if (value is null) Remove(entity, key);
+        else Set(entity, key, value);
+    }
+
     /// <summary>Whether the field is written at all.</summary>
     public static bool Has(BlueprintEntity entity, string key) => Of(entity)?.ContainsKey(key) == true;
 

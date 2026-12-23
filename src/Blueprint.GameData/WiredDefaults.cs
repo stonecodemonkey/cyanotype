@@ -25,6 +25,7 @@ public static class WiredDefaults
         // Step 4a's types, from the game's own exports (tools/m4-probe-4a, 2026-12-23: each built, exported, wired,
         // exported again). Types not listed add nothing: furnaces, splitters, the power switch, boilers, reactors,
         // pumps, the artillery turret, the land mine, the roboport (the checklist's five signals weren't written).
+        // Step 4b's: the same run found nothing written by the radar, agricultural tower, turrets, asteroid collector or silo.
         "mining-drill" => [("circuit_read_resources", true), ("circuit_resource_read_mode", 0)],
         "train-stop" => [("train_stopped_signal", Virtual("signal-T"))],
         "rail-signal" =>

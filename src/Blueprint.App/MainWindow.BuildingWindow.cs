@@ -193,6 +193,28 @@ public partial class MainWindow
                 column.Children.Add(Picture(entity, info));
                 ChestSections(column, entity, info);
                 break;
+            case WindowKind.Lab:
+                column.Children.Add(Picture(entity, info));
+                LabSections(column, entity, info);
+                break;
+            case WindowKind.Radar:
+                column.Children.Add(Picture(entity, info));
+                break;
+            case WindowKind.AgriculturalTower:
+                column.Children.Add(Picture(entity, info));
+                TowerSections(column, info);
+                break;
+            case WindowKind.Turret:
+                column.Children.Add(Picture(entity, info));
+                TurretSections(column, entity, info);
+                break;
+            case WindowKind.AsteroidCollector:
+                column.Children.Add(Picture(entity, info));
+                CollectorSections(column, entity, info);
+                break;
+            case WindowKind.Silo:
+                SiloColumns(entity, info);
+                break;
             case WindowKind.Roboport when info.Logistic is { } robots:
                 column.Children.Add(Picture(entity, info));
                 RoboportSections(column, entity, robots);

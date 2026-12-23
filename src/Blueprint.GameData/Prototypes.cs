@@ -134,9 +134,12 @@ public sealed record LogisticInfo(string? Mode, int TrashSlots, int FilterSlots,
 /// <summary>
 /// The still inventories a building's window draws (m4-design §5): a burner's fuel and burnt-result slots
 /// (<c>energy_source.fuel_inventory_size</c>, <c>burnt_inventory_size</c>), a furnace's source and result slots,
-/// and the rocket silo's rocket cargo (its <c>rocket_entity</c>'s <c>inventory_size</c>). Null when it has none.
+/// and the rocket silo's rocket cargo (its <c>rocket_entity</c>'s <c>inventory_size</c>) and trash slots
+/// (<c>logistic_trash_inventory_size</c>); the agricultural tower's input and output slots; a lab's science packs
+/// (<c>inputs</c>). Null when it has none.
 /// </summary>
-public sealed record SlotCounts(int Fuel, int Burnt, int Source, int Result, int Rocket)
+public sealed record SlotCounts(int Fuel, int Burnt, int Source, int Result, int Rocket, int Input = 0, int Output = 0, int Trash = 0,
+    IReadOnlyList<string>? Packs = null)
 {
     internal static SlotCounts? Read(JsonElement raw, JsonElement p)
     {
@@ -153,10 +156,21 @@ public sealed record SlotCounts(int Fuel, int Burnt, int Source, int Result, int
             && raw.TryGetProperty("rocket-silo-rocket", out var rockets) && rockets.ValueKind == JsonValueKind.Object
             && rockets.TryGetProperty(re.GetString()!, out var r) && r.ValueKind == JsonValueKind.Object)
             rocket = Int(r, "inventory_size");
-        var counts = new SlotCounts(fuel, burnt, Int(p, "source_inventory_size"), Int(p, "result_inventory_size"), rocket);
-        return counts == new SlotCounts(0, 0, 0, 0, 0) ? null : counts;
+        string type = p.TryGetProperty("type", out var ty) && ty.ValueKind == JsonValueKind.String ? ty.GetString()! : "";
+        int input = Int(p, "input_inventory_size");
+        // The tower's window shows two output slots where its prototype leaves the size out (the game's screenshot).
+        int output = type == "agricultural-tower" && !p.TryGetProperty("output_inventory_size", out _) ? 2 : Int(p, "output_inventory_size");
+        List<string>? packs = null;
+        if (type == "lab" && p.TryGetProperty("inputs", out var ins) && ins.ValueKind == JsonValueKind.Array)
+            packs = ins.EnumerateArray().Where(i => i.ValueKind == JsonValueKind.String).Select(i => i.GetString()!).ToList();
+        var counts = new SlotCounts(fuel, burnt, Int(p, "source_inventory_size"), Int(p, "result_inventory_size"), rocket,
+            input, output, Int(p, "logistic_trash_inventory_size"), packs);
+        return fuel + burnt + counts.Source + counts.Result + rocket + input + output + counts.Trash == 0 && packs is not { Count: > 0 } ? null : counts;
     }
 }
+
+/// <summary>A technology: its name, its icon, and whether it goes on forever (<c>max_level = "infinite"</c>), so a research condition sets its level.</summary>
+public sealed record TechnologyInfo(string Name, IReadOnlyList<IconLayer> Icon, bool Infinite);
 
 public sealed record PaletteItem(string Item, string Entity, IReadOnlyList<IconLayer> Icon, TilePlacement? Tile = null, bool Module = false);
 
@@ -266,6 +280,30 @@ public sealed class Prototypes
 
     /// <summary>Recipes, modules and qualities, and what goes in what (<see cref="MachineSettings"/>).</summary>
     public MachineSettings Settings { get; private set; } = null!;
+
+    /// <summary>Every technology that isn't hidden, in the game's order: a lab's research conditions pick one.</summary>
+    public IReadOnlyList<TechnologyInfo> Technologies { get; private set; } = [];
+
+    /// <summary>A technology by name; null when the game data has none.</summary>
+    public TechnologyInfo? Technology(string name) => Technologies.FirstOrDefault(t => t.Name == name);
+
+    private static List<TechnologyInfo> ReadTechnologies(JsonElement raw)
+    {
+        var list = new List<(string Order, TechnologyInfo Tech)>();
+        if (!raw.TryGetProperty("technology", out var techs) || techs.ValueKind != JsonValueKind.Object) return [];
+        foreach (var t in techs.EnumerateObject())
+        {
+            var p = t.Value;
+            if (p.ValueKind != JsonValueKind.Object) continue;
+            if (p.TryGetProperty("hidden", out var h) && h.ValueKind == JsonValueKind.True) continue;
+            var icon = ReadIcon(p);
+            if (icon.Count == 0) continue;
+            bool infinite = p.TryGetProperty("max_level", out var max) && max.ValueKind == JsonValueKind.String && max.GetString() == "infinite";
+            string order = p.TryGetProperty("order", out var o) && o.ValueKind == JsonValueKind.String ? o.GetString()! : "";
+            list.Add((order, new TechnologyInfo(t.Name, icon, infinite)));
+        }
+        return list.OrderBy(x => x.Order, StringComparer.Ordinal).ThenBy(x => x.Tech.Name, StringComparer.Ordinal).Select(x => x.Tech).ToList();
+    }
 
     /// <summary>Every signal the game's signal picker offers, by its tabs.</summary>
     public SignalCatalog Signals { get; private set; } = null!;
@@ -524,6 +562,7 @@ public sealed class Prototypes
         ReadSignalIcons(raw, entities, result._signalIcons);
         result.Settings = MachineSettings.Read(raw, ReadIcon);
         result.Signals = SignalCatalog.Read(raw, ReadIcon);
+        result.Technologies = ReadTechnologies(raw);
         result.Palette = ReadPalette(raw, entities, collisionLayers);
         return result;
     }

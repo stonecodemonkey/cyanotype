@@ -65,6 +65,31 @@ public sealed class LogisticTests
     }
 
     [TestMethod]
+    public void StepFourBsStillSlotsAreTheGameDatas()
+    {
+        var data = Load();
+        var tower = data.Find("agricultural-tower")!.Slots!;
+        Assert.AreEqual((3, 2), (tower.Input, tower.Output)); // as the game's window shows them
+        var silo = data.Find("rocket-silo")!.Slots!;
+        Assert.AreEqual((20, 20), (silo.Trash, silo.Rocket));
+        var packs = data.Find("lab")!.Slots!.Packs!;
+        Assert.AreEqual("automation-science-pack", packs[0]);
+        Assert.AreEqual(12, packs.Count); // the lab-set-research screenshot's row
+        Assert.AreEqual(39, data.Find("asteroid-collector")!.InventorySize);
+        Assert.AreEqual(1, data.Find("gun-turret")!.InventorySize);
+    }
+
+    [TestMethod]
+    public void TechnologiesComeInTheGamesOrderWithTheInfiniteOnesMarked()
+    {
+        var data = Load();
+        Assert.IsTrue(data.Technologies.Count > 100);
+        Assert.IsTrue(data.Technology("automation")!.Icon.Count > 0);
+        Assert.IsFalse(data.Technology("automation")!.Infinite);
+        Assert.IsTrue(data.Technology("mining-productivity-3")!.Infinite);
+    }
+
+    [TestMethod]
     [DataRow("artificial-yumako-soil", "gleba")]
     [DataRow("ice-platform", "aquilo")]
     [DataRow("tesla-ammo", "fulgora")]

@@ -463,7 +463,8 @@ public partial class MainWindow
             case WindowKind.Wall when !wires.Red && !wires.Green && ControlBehavior.Of(entity) is null:
                 return null; // a wall takes a wire only beside a gate (§5.9): no panel until it has one
             default:
-                if (!OtherCircuit(kind, panel, entity, info, wires, on)) return null; // the rest come with their windows (§9 steps 4b, 5)
+                if (!OtherCircuit(kind, panel, entity, info, wires, on) && !MoreCircuit(kind, panel, entity, info, wires, on))
+                    return null; // the rest come with their windows (§9 step 5)
                 break;
         }
         return panel;
@@ -555,7 +556,8 @@ public partial class MainWindow
     {
         if (info.Circuit is null || kind is not (WindowKind.Crafting or WindowKind.Inserter or WindowKind.Belt or WindowKind.Lamp
             or WindowKind.Furnace or WindowKind.TrainStop or WindowKind.PowerSwitch or WindowKind.Boiler or WindowKind.Pump
-            or WindowKind.OffshorePump or WindowKind.Drill or WindowKind.ArtilleryTurret or WindowKind.LandMine)) return null;
+            or WindowKind.OffshorePump or WindowKind.Drill or WindowKind.ArtilleryTurret or WindowKind.LandMine
+            or WindowKind.AgriculturalTower or WindowKind.Turret or WindowKind.AsteroidCollector)) return null;
         bool connected = ControlBehavior.GetBool(entity, "connect_to_logistic_network");
         var panel = new StackPanel { Margin = new Thickness(10, 0, 10, 8) };
         panel.Children.Add(CheckRow("Connect to logistic network", connected, true,
