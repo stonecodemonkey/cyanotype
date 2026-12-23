@@ -113,7 +113,7 @@ public partial class MainWindow
     {
         if (_wireFrom is not { } from || _mouseWorld is not { } at || _history is null) return null;
         if (_history.Blueprint.Entities.FirstOrDefault(e => e.EntityNumber == from.Entity) is not { } start) return null;
-        var p = Scene.WirePointOf(start, from.Connector, _prototypes);
+        var p = Scene.WirePointOf(start, from.Connector, _prototypes, Canvas.Scene?.Conveyors);
         return new Ghost([], false, Wires: [(p, at, _tool == Tool.RedWire ? WireColor.Red : WireColor.Green)], Places: false); // shown, not placed: clicks go on
     }
 }

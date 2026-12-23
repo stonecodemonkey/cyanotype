@@ -55,6 +55,20 @@ local layouts = {
   { "splitter-ends", { { B, 0, 0, E }, { B, 1, 0, E }, { B, 2, 0, E }, { "splitter", 3, 0.5, E }, { B, 4, 0, E }, { B, 5, 0, E } }, 2, HOLD_ALL },
   { "sideload", { { B, 0, 0, E }, { B, 1, 0, E }, { B, 2, 0, E }, { B, 3, 0, E }, { B, 4, 0, E },
                   { B, 2, -2, S }, { B, 2, -1, S } }, 1, HOLD_ALL },
+  -- The wired belt's frame (connector_frame_sprites): a reader on each of the eight turns, and straight belts
+  -- wired only, set to enable or disable, and both.
+  { "turn-east-south", { { B, 0, 0, E }, { B, 1, 0, S }, { B, 1, 1, S } }, 2, HOLD },
+  { "turn-east-north", { { B, 0, 0, E }, { B, 1, 0, N }, { B, 1, -1, N } }, 2, HOLD },
+  { "turn-west-south", { { B, 1, 0, W }, { B, 0, 0, S }, { B, 0, 1, S } }, 2, HOLD },
+  { "turn-west-north", { { B, 1, 0, W }, { B, 0, 0, N }, { B, 0, -1, N } }, 2, HOLD },
+  { "turn-south-east", { { B, 0, 0, S }, { B, 0, 1, E }, { B, 1, 1, E } }, 2, HOLD },
+  { "turn-south-west", { { B, 1, 0, S }, { B, 1, 1, W }, { B, 0, 1, W } }, 2, HOLD },
+  { "turn-north-east", { { B, 0, 1, N }, { B, 0, 0, E }, { B, 1, 0, E } }, 2, HOLD },
+  { "turn-north-west", { { B, 1, 1, N }, { B, 1, 0, W }, { B, 0, 0, W } }, 2, HOLD },
+  { "wired-only-east", { { B, 0, 0, E }, { B, 1, 0, E }, { B, 2, 0, E } }, 2, nil },
+  { "enable-east", { { B, 0, 0, E }, { B, 1, 0, E }, { B, 2, 0, E } }, 2, nil, true },
+  { "enable-and-read-east", { { B, 0, 0, E }, { B, 1, 0, E }, { B, 2, 0, E } }, 2, HOLD, true },
+  { "wired-only-north", { { B, 0, 0, N }, { B, 0, -1, N }, { B, 0, -2, N } }, 2, nil },
   { "fast-and-express", { { "fast-transport-belt", 0, 0, E }, { "fast-transport-belt", 1, 0, S }, { "express-transport-belt", 1, 1, S },
                           { "express-transport-belt", 1, 2, W }, { "turbo-transport-belt", 0, 2, W } }, 1, HOLD_ALL },
 }
@@ -90,8 +104,14 @@ local function build(s)
         maxx, maxy = math.max(maxx, spec.position[1]), math.max(maxy, spec.position[2])
       end
       local cb = entities[ri].get_or_create_control_behavior()
-      cb.read_contents = true
-      cb.read_contents_mode = mode
+      if mode then
+        cb.read_contents = true
+        cb.read_contents_mode = mode
+      end
+      if l[5] then
+        cb.circuit_enable_disable = true
+        cb.circuit_condition = { first_signal = { type = "virtual", name = "signal-A" }, comparator = ">", constant = 0 }
+      end
       -- The game draws the rails only on a wired reader: a red wire to a combinator below the layout.
       local cc = s.create_entity({ name = "constant-combinator", position = { minx, maxy + 3 }, force = "player" })
       entities[ri].get_wire_connector(defines.wire_connector_id.circuit_red, true)

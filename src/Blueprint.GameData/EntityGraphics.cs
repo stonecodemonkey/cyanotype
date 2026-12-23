@@ -340,7 +340,7 @@ public static class EntityGraphics
             Hatches(station);
     }
 
-    private static (double, double) ReadVector(JsonElement v) => v.ValueKind switch
+    internal static (double, double) ReadVector(JsonElement v) => v.ValueKind switch
     {
         JsonValueKind.Array when v.GetArrayLength() >= 2 => (v[0].GetDouble(), v[1].GetDouble()),
         JsonValueKind.Object when v.TryGetProperty("x", out var x) && v.TryGetProperty("y", out var y) => (x.GetDouble(), y.GetDouble()),

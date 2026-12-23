@@ -263,7 +263,8 @@ public sealed class Scene
         for (int i = 0; i < items.Length; i++)
             items[i] = Layout(entities[i], prototypes, onPlatform, circuitWired.Contains(entities[i].EntityNumber), at, ports.Contains, pipeAt, wallAt);
         AddConnections(items, entities, prototypes, onPlatform);
-        return new Scene(items, tiles ?? BuildTiles(blueprint, prototypes), BuildWires(blueprint, items, prototypes))
+        AddBeltReaders(items, entities, prototypes, circuitWired, at);
+        return new Scene(items, tiles ?? BuildTiles(blueprint, prototypes), BuildWires(blueprint, items, prototypes, at))
         {
             Conveyors = conveyors,
             Ports = ports,
@@ -669,6 +670,58 @@ public sealed class Scene
         return item;
     }
 
+    /// <summary>
+    /// What the game draws on wired belts (<see cref="BeltReaders"/>): the frame on every belt with a red or green wire,
+    /// by its shape and state; the reader's box on one that reads its contents; and, for Hold (all belts), the rails
+    /// along its line. Added to the belts' pictures, each in its own render layer.
+    /// </summary>
+    private static void AddBeltReaders(SceneItem[] items, IReadOnlyList<Format.BlueprintEntity> entities, Prototypes? prototypes,
+        HashSet<int> circuitWired, Func<int, int, Conveyor?> at)
+    {
+        if (prototypes is null) return;
+        static bool Flag(System.Text.Json.Nodes.JsonObject? cb, string key) =>
+            cb?[key] is System.Text.Json.Nodes.JsonValue v && v.TryGetValue(out bool b) && b;
+        var readers = new HashSet<(int X, int Y)>();
+        var line = new HashSet<(int X, int Y)>();
+        var wired = new List<int>();
+        for (int i = 0; i < entities.Count; i++)
+        {
+            var e = entities[i];
+            if (!circuitWired.Contains(e.EntityNumber) || prototypes.Find(e.Name)?.Belt is null) continue;
+            wired.Add(i);
+            var cb = e.Json["control_behavior"] as System.Text.Json.Nodes.JsonObject;
+            if (!Flag(cb, "circuit_read_hand_contents")) continue;
+            int x = (int)Math.Floor(e.X), y = (int)Math.Floor(e.Y);
+            readers.Add((x, y));
+            int mode = cb!["circuit_contents_read_mode"] is System.Text.Json.Nodes.JsonValue m && m.TryGetValue(out int mv) ? mv : 0;
+            if (mode == 2) line.UnionWith(BeltReaders.Line(at, x, y));
+        }
+        if (wired.Count == 0) return;
+        for (int i = 0; i < entities.Count; i++)
+        {
+            var e = entities[i];
+            if (prototypes.Find(e.Name)?.Belt is not { } belt || items[i].Sprites is not { } sprites) continue;
+            int x = (int)Math.Floor(e.X), y = (int)Math.Floor(e.Y), way = BeltShapes.Way(e.Direction);
+            bool isWired = circuitWired.Contains(e.EntityNumber);
+            if (!isWired && !line.Contains((x, y))) continue;
+            var added = new List<SpriteLayer>(sprites);
+            if (belt.HasReader)
+                foreach (var (piece, dx, dy) in BeltReaders.Pieces(at, line, readers, x, y, way))
+                    foreach (var layer in belt.Reader(piece))
+                        added.Add(layer with { ShiftX = layer.ShiftX + dx, ShiftY = layer.ShiftY + dy });
+            if (isWired)
+            {
+                var cb = e.Json["control_behavior"] as System.Text.Json.Nodes.JsonObject;
+                int state = (Flag(cb, "circuit_enabled") ? 1 : 0) + (Flag(cb, "circuit_read_hand_contents") ? 2 : 0);
+                added.AddRange(belt.Frame(BeltReaders.FrameVariation(at, x, y, way), state));
+            }
+            items[i].Sprites = added;
+            var bounds = items[i].Bounds;
+            foreach (var layer in added) bounds.Union(SpriteBounds(e.X, e.Y, layer));
+            items[i].Bounds = bounds;
+        }
+    }
+
     /// <summary>The entity numbers with a red or green wire attached (connectors 1 to 4).</summary>
     private static HashSet<int> CircuitWired(Format.Blueprint blueprint)
     {
@@ -689,15 +742,27 @@ public sealed class Scene
     /// no point), sagging a little as the game's do; shadows run straight between the shadow points.
     /// </summary>
     /// <summary>Where a wire on this connector attaches (5 copper, 1 red, 2 green), else the building's centre; in world tiles.</summary>
-    public static Point WirePointOf(Format.BlueprintEntity e, int connector, Prototypes? prototypes)
+    /// <param name="conveyors">The belts around it, which give a belt its shape and so its wire points.</param>
+    public static Point WirePointOf(Format.BlueprintEntity e, int connector, Prototypes? prototypes,
+        IReadOnlyDictionary<(int X, int Y), Conveyor>? conveyors = null)
     {
         var info = prototypes?.Find(e.Name);
-        if (info?.WirePoints?[SpriteReader.Direction4(e.Direction)] is { } points && points.TryGetValue(connector, out var p))
+        if (WirePointsOf(e, info, conveyors is null ? null : Lookup(conveyors)) is { } points && points.TryGetValue(connector, out var p))
             return new Point(p.X + e.X, p.Y + e.Y);
         return new Point(e.X, e.Y);
     }
 
-    private static IReadOnlyList<WireShape> BuildWires(Format.Blueprint blueprint, SceneItem[] items, Prototypes? prototypes)
+    /// <summary>A building's wire points as it stands: a belt's by its shape (<see cref="BeltReaders.FrameVariation"/>), else by direction.</summary>
+    private static IReadOnlyDictionary<int, WirePoint>? WirePointsOf(Format.BlueprintEntity e, EntityInfo? info, Func<int, int, Conveyor?>? at)
+    {
+        if (info?.Belt?.WirePoints(BeltReaders.FrameVariation(at ?? ((_, _) => null), (int)Math.Floor(e.X), (int)Math.Floor(e.Y),
+                BeltShapes.Way(e.Direction))) is { } belt)
+            return belt;
+        return info?.WirePoints?[SpriteReader.Direction4(e.Direction)];
+    }
+
+    private static IReadOnlyList<WireShape> BuildWires(Format.Blueprint blueprint, SceneItem[] items, Prototypes? prototypes,
+        Func<int, int, Conveyor?>? at = null)
     {
         var wires = blueprint.Wires;
         if (wires.Count == 0) return [];
@@ -708,7 +773,7 @@ public sealed class Scene
         WirePoint PointOf(int i, int connector)
         {
             var e = entities[i];
-            var points = prototypes?.Find(e.Name)?.WirePoints?[SpriteReader.Direction4(e.Direction)];
+            var points = WirePointsOf(e, prototypes?.Find(e.Name), at);
             if (points is not null && (points.TryGetValue(connector, out var p)
                 || (connector is 3 or 4 && points.TryGetValue(connector - 2, out p))
                 || (connector == 6 && points.TryGetValue(5, out p))))

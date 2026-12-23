@@ -86,8 +86,8 @@ public partial class MainWindow
         if (_history is null || PoleWiresAt(inHand, int.MinValue, gone) is not { Count: > 0 } wires) return null;
         var byNumber = _history.Blueprint.Entities.GroupBy(e => e.EntityNumber).ToDictionary(g => g.Key, g => g.First());
         return wires.Where(w => byNumber.ContainsKey(w.Entity2)).Select(w => (
-            Scene.WirePointOf(inHand, w.Connector1, _prototypes),
-            Scene.WirePointOf(byNumber[w.Entity2], w.Connector2, _prototypes),
+            Scene.WirePointOf(inHand, w.Connector1, _prototypes, Canvas.Scene?.Conveyors),
+            Scene.WirePointOf(byNumber[w.Entity2], w.Connector2, _prototypes, Canvas.Scene?.Conveyors),
             w.Connector1 switch { 1 => WireColor.Red, 2 => WireColor.Green, _ => WireColor.Copper })).ToList();
     }
 
