@@ -170,7 +170,79 @@ public sealed class LibraryNode : INotifyPropertyChanged
         _ => "\uE783",                              // error
     };
 
-    public string ToolTip => Mod switch
+    // ---- The library's search (docs/library-search.md) ----
+
+    private bool _isShown = true;
+    private IReadOnlyList<LibrarySearch.Span> _matchSpans = [];
+    private string? _matchNote;
+    private IReadOnlyList<string> _innerMatches = [];
+    private LibrarySearch.Folded? _foldedName;
+
+    /// <summary>A book folder's description, from its book.json (files' descriptions are in the library index).</summary>
+    public string? Description { get; private set; }
+
+    /// <summary>The name folded for the search, once.</summary>
+    public LibrarySearch.Folded FoldedName => _foldedName ??= LibrarySearch.Folded.Of(Name);
+
+    /// <summary>The folded description and, for a book string, its items: filled in by the window from the index, once.</summary>
+    public LibrarySearch.Folded? FoldedDescription { get; set; }
+    public IReadOnlyList<LibrarySearch.InnerItem>? InnerItems { get; set; }
+    public bool SearchPrepared { get; set; }
+
+    /// <summary>Whether the search shows this row (always, with no search).</summary>
+    public bool IsShown
+    {
+        get => _isShown;
+        set
+        {
+            if (_isShown == value) return;
+            _isShown = value;
+            Changed(nameof(IsShown));
+        }
+    }
+
+    /// <summary>The places in <see cref="Name"/> the search found its words, highlighted.</summary>
+    public IReadOnlyList<LibrarySearch.Span> MatchSpans
+    {
+        get => _matchSpans;
+        set
+        {
+            if (_matchSpans.SequenceEqual(value)) return;
+            _matchSpans = value;
+            Changed(nameof(MatchSpans));
+        }
+    }
+
+    /// <summary>A muted note after the name: "in description", "holds 3 matches"; null for none.</summary>
+    public string? MatchNote
+    {
+        get => _matchNote;
+        set
+        {
+            if (_matchNote == value) return;
+            _matchNote = value;
+            Changed(nameof(MatchNote));
+        }
+    }
+
+    /// <summary>A book string's items the search found, listed in its tooltip.</summary>
+    public IReadOnlyList<string> InnerMatches
+    {
+        get => _innerMatches;
+        set
+        {
+            if (_innerMatches.SequenceEqual(value)) return;
+            _innerMatches = value;
+            Changed(nameof(InnerMatches));
+            Changed(nameof(ToolTip));
+        }
+    }
+
+    private void Changed(string property) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(property));
+
+    public string ToolTip => InnerMatches.Count > 0 ? BaseToolTip + "\nFound inside:\n" + string.Join("\n", InnerMatches) : BaseToolTip;
+
+    private string BaseToolTip => Mod switch
     {
         ModRow.Folder => "Your enabled mods' buildings, from the game data (nothing on disk here)",
         ModRow.Mod => $"{ModInfo?.Name} {ModInfo?.Version}\n{ModInfo?.Location}\nClick or Enter: what the designer knows of it",
@@ -226,8 +298,12 @@ public sealed class LibraryNode : INotifyPropertyChanged
         bool book = LibraryOperations.IsBook(folder);
         try
         {
+            var bookFile = book ? LibraryOperations.ReadBookFile(folder) : null;
+            // the search reads a book folder's description (docs/library-search.md §3.1)
+            if (parent is not null && bookFile?["book"]?["description"] is System.Text.Json.Nodes.JsonValue d
+                && d.GetValueKind() == System.Text.Json.JsonValueKind.String) parent.Description = d.GetValue<string>();
             children = book
-                ? Library.Library.Slots(folder, LibraryOperations.ReadBookFile(folder))
+                ? Library.Library.Slots(folder, bookFile!)
                     .Select(s => ((int?)s.Index, System.IO.Path.Combine(folder, s.Name))).ToList()
                 : Library.Library.Children(folder).Select(p => ((int?)null, p)).ToList();
         }

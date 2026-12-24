@@ -411,4 +411,10 @@
         </Style.Triggers>
     </Style>
 
+    <!-- The library's search box (docs/library-search.md §2.1): the theme's text box, room on the right for its clear button. -->
+    <Style x:Key="LibrarySearchBox" TargetType="{x:Type TextBox}" BasedOn="{StaticResource {x:Type TextBox}}">
+        <Setter Property="Padding" Value="4,3,24,3"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+
 </ResourceDictionary>

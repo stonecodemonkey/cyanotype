@@ -12,7 +12,7 @@ A visual Factorio blueprint designer that runs outside the game: open a blueprin
 
 ## Working with the user
 
-- **Local-only repo** until the app is fully functional: no remote, no push, no GitHub. Work on branches (M0 is on `m0-speed-spike`). Commit only when asked. Ask before any batch of subagent or `claude -p` runs, with a count.
+- **Local-only repo** until the app is fully functional: no remote, no push, no GitHub. Work on branches (M0 is on `m0-speed-spike`). Commit only when asked. Up to 3 subagents at once without asking (the user, 2026-12-24), spec reviews capped at 3 rounds; more than that, or `claude -p` batches, ask with a count.
 - If a suggestion would break the design, say so and why; otherwise go ahead.
 - When the user has to do something (run the app, paste a blueprint, test in game), give numbered "your turn" steps.
 - The user tests in game in fresh saves and runs Factorio 2.1 with Space Age.
@@ -32,7 +32,7 @@ A visual Factorio blueprint designer that runs outside the game: open a blueprin
 
 ```
 blueprint-designer/
-  docs/        proposal.md, research.md, m0-plan.md, m0-results.md, m1-plan.md, m1-results.md, m2-plan.md, m3-plan.md, m4-plan.md, m4-design.md, toolbar-design.md (the toolbar, awaiting review), mod-support.md (a concept, not scheduled)
+  docs/        proposal.md, research.md, m0-plan.md, m0-results.md, m1-plan.md, m1-results.md, m2-plan.md, m3-plan.md, m4-plan.md, m4-design.md, toolbar-design.md (the toolbar, awaiting review), mod-support.md (a concept, not scheduled), backlog.md (wishes not yet scheduled)
   src/         BlueprintDesigner.sln: Blueprint.Format, .GameData, .Render, .Library, .App
   tests/       Blueprint.Format.Tests, .GameData.Tests, .Library.Tests (MSTest, dev only)
   tools/       dev-only scripts (game-capture: the game's own screenshots of a blueprint;

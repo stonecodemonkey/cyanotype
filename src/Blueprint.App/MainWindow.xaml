@@ -7,6 +7,9 @@
         WindowStartupLocation="CenterScreen"
         Style="{StaticResource {x:Type Window}}"
         PreviewKeyDown="Window_PreviewKeyDown" PreviewKeyUp="Window_PreviewKeyUp" PreviewMouseDown="Window_PreviewMouseDown">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="ShownToVisibility" />
+    </Window.Resources>
     <Window.CommandBindings>
         <CommandBinding Command="ApplicationCommands.Paste" Executed="Paste_Executed" />
         <CommandBinding Command="ApplicationCommands.Copy" Executed="Copy_Executed" CanExecute="HasBlueprint" />
@@ -54,8 +57,25 @@
             <Grid Grid.Column="0" Grid.RowSpan="2">
                 <!-- The library: books are folders, blueprints files. -->
                 <DockPanel>
-                    <TextBlock x:Name="LibraryTitle" DockPanel.Dock="Top" FontWeight="SemiBold" Margin="8,6"
-                               TextTrimming="CharacterEllipsis" Text="Library" />
+                    <DockPanel DockPanel.Dock="Top" Margin="8,4,8,4">
+                        <!-- The search (docs/library-search.md): a magnifier opens a box that filters the tree. -->
+                        <ToggleButton x:Name="LibrarySearchButton" DockPanel.Dock="Right" Style="{StaticResource PaletteTitleToggle}" Content="&#xE721;"
+                                      Click="LibrarySearchButton_Click" ToolTip="Search the library (Ctrl+F)" />
+                        <TextBlock x:Name="LibraryTitle" FontWeight="SemiBold" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" Text="Library" />
+                    </DockPanel>
+                    <StackPanel x:Name="LibrarySearchPanel" DockPanel.Dock="Top" Margin="8,0,8,4" Visibility="Collapsed">
+                        <Grid>
+                            <TextBox x:Name="LibrarySearchBox" Style="{StaticResource LibrarySearchBox}"
+                                     TextChanged="LibrarySearchBox_TextChanged" PreviewKeyDown="LibrarySearchBox_PreviewKeyDown" />
+                            <TextBlock x:Name="LibrarySearchPlaceholder" Text="Search the library" IsHitTestVisible="False"
+                                       Foreground="{DynamicResource MutedForegroundBrush}" VerticalAlignment="Center" Margin="7,0,0,0" />
+                            <Button x:Name="LibrarySearchClear" Style="{StaticResource PaletteTitleButton}" Content="&#xE711;" Visibility="Collapsed"
+                                    HorizontalAlignment="Right" Width="20" Height="20" Margin="0,0,2,0" FontSize="10"
+                                    Click="LibrarySearchClear_Click" ToolTip="Clear" />
+                        </Grid>
+                        <TextBlock x:Name="LibrarySearchCount" Foreground="{DynamicResource MutedForegroundBrush}" Margin="2,3,0,0" Visibility="Collapsed" />
+                    </StackPanel>
                     <TreeView x:Name="LibraryTree" BorderThickness="0" AllowDrop="True"
                               SelectedItemChanged="LibraryTree_SelectedItemChanged"
                               PreviewMouseLeftButtonUp="LibraryTree_PreviewMouseLeftButtonUp"
@@ -69,6 +89,7 @@
                             <Style TargetType="TreeViewItem" BasedOn="{StaticResource {x:Type TreeViewItem}}">
                                 <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
                                 <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}" />
+                                <Setter Property="Visibility" Value="{Binding IsShown, Converter={StaticResource ShownToVisibility}}" />
                                 <Setter Property="Padding" Value="2,1" />
                             </Style>
                         </TreeView.ItemContainerStyle>
@@ -88,11 +109,16 @@
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
-                                    <TextBlock x:Name="RowName" Text="{Binding Name}" VerticalAlignment="Center" Margin="4,0,0,0" />
+                                    <TextBlock x:Name="RowName" local:LibraryHighlight.Node="{Binding}" VerticalAlignment="Center" Margin="4,0,0,0" />
+                                    <TextBlock x:Name="RowNote" Text="{Binding MatchNote}" VerticalAlignment="Center" Margin="6,0,0,0"
+                                               Foreground="{DynamicResource MutedForegroundBrush}" />
                                 </StackPanel>
                                 <HierarchicalDataTemplate.Triggers>
                                     <DataTrigger Binding="{Binding IsActive}" Value="True">
                                         <Setter TargetName="RowName" Property="FontWeight" Value="Bold" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding MatchNote}" Value="{x:Null}">
+                                        <Setter TargetName="RowNote" Property="Visibility" Value="Collapsed" />
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding IsEmptySlot}" Value="True">
                                         <Setter TargetName="Row" Property="Opacity" Value="0.45" />
@@ -106,15 +132,15 @@
                                 <!-- On a mod in the Mods folder (mod-support §4): what the designer knows of it. -->
                                 <MenuItem x:Name="AboutModItem" Header="About this mod" InputGestureText="Enter" Click="AboutMod_Click" FontWeight="SemiBold" />
                                 <Separator x:Name="AboutModSeparator" />
-                                <MenuItem Header="Copy string" InputGestureText="Ctrl+C" Command="ApplicationCommands.Copy" />
+                                <MenuItem x:Name="CopyStringItem" Header="Copy string" InputGestureText="Ctrl+C" Command="ApplicationCommands.Copy" />
                                 <MenuItem Header="Paste here" InputGestureText="Ctrl+V" Command="ApplicationCommands.Paste" />
-                                <MenuItem Header="Reveal in File Explorer" Click="ShowInExplorer_Click"
+                                <MenuItem x:Name="RevealItem" Header="Reveal in File Explorer" Click="ShowInExplorer_Click"
                                           ToolTip="Opens its folder in File Explorer with it selected" />
                                 <Separator />
                                 <MenuItem x:Name="SetActiveItem" Header="Set as active blueprint" Click="SetActive_Click"
                                           ToolTip="The book shows this one, and the game hands it to you when you pick the book up" />
-                                <MenuItem Header="Rename" InputGestureText="F2" Click="Rename_Click" />
-                                <MenuItem Header="Delete" InputGestureText="Del" Click="Delete_Click" />
+                                <MenuItem x:Name="RenameItem" Header="Rename" InputGestureText="F2" Click="Rename_Click" />
+                                <MenuItem x:Name="DeleteItem" Header="Delete" InputGestureText="Del" Click="Delete_Click" />
                                 <Separator />
                                 <MenuItem Header="New blueprint" Click="NewBlueprint_Click" />
                                 <MenuItem x:Name="NewPlatformItem" Header="New space platform" Click="NewPlatform_Click"
@@ -133,7 +159,7 @@
                                 <Separator />
                                 <MenuItem x:Name="ShowEmptySlotsItem" Header="Show empty slots" IsCheckable="True" Click="ShowEmptySlots_Click" />
                                 <Separator />
-                                <MenuItem Header="View JSON" Click="ViewJson_Click" />
+                                <MenuItem x:Name="ViewJsonItem" Header="View JSON" Click="ViewJson_Click" />
                             </ContextMenu>
                         </TreeView.ContextMenu>
                     </TreeView>

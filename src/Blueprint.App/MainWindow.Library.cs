@@ -32,10 +32,11 @@ public partial class MainWindow
 
     // The toolbar asks whether Copy is available while the window is still being built, before the tree exists.
     /// <summary>The selected file or folder; null when nothing is, or an empty slot is.</summary>
-    private LibraryNode? SelectedNode => LibraryTree?.SelectedItem is LibraryNode { IsEmptySlot: false, IsVirtual: false } node ? node : null;
+    /// A row the search hides counts as no selection (docs/library-search.md §5.2).
+    private LibraryNode? SelectedNode => LibraryTree?.SelectedItem is LibraryNode { IsEmptySlot: false, IsVirtual: false, IsShown: true } node ? node : null;
 
-    /// <summary>The selected row, an empty slot included.</summary>
-    private LibraryNode? SelectedRow => LibraryTree?.SelectedItem as LibraryNode;
+    /// <summary>The selected row, an empty slot included; null when the search hides it.</summary>
+    private LibraryNode? SelectedRow => LibraryTree?.SelectedItem is LibraryNode { IsShown: true } node ? node : null;
 
     private IEnumerable<LibraryNode> AllNodes =>
         LibraryTree?.ItemsSource is IEnumerable<LibraryNode> roots ? roots.SelectMany(n => n.SelfAndDescendants()) : [];
@@ -73,6 +74,10 @@ public partial class MainWindow
         AboutModItem.Visibility = AboutModSeparator.Visibility = SelectedRow is { Mod: ModRow.Mod } ? Visibility.Visible : Visibility.Collapsed;
         SetActiveItem.IsEnabled = SelectedNode is { Slot: not null, IsActive: false };
         NewPlatformItem.Visibility = _prototypes?.Starter is not null ? Visibility.Visible : Visibility.Collapsed;
+        // a selection the search hides: the row's own commands are off (docs/library-search.md §5.2)
+        bool hidden = LibraryTree.SelectedItem is LibraryNode { IsShown: false };
+        foreach (var item in new[] { CopyStringItem, RevealItem, RenameItem, DeleteItem, ViewJsonItem }) item.IsEnabled = !hidden;
+        if (hidden) SetActiveItem.IsEnabled = false;
     }
 
     /// <summary>The selected item becomes its book's active blueprint (what the game hands you when you pick the book up).</summary>
@@ -161,8 +166,11 @@ public partial class MainWindow
     private async Task RefreshLibraryAsync(string? select = null, bool show = false)
     {
         if (_libraryFolder is not { } root) return;
+        NoteHandExpansion();
         var expanded = AllNodes.Where(n => n.IsExpanded).Select(n => n.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        string? selected = select ?? SelectedRow?.Path;
+        // the selection from the model: a row the search hides keeps it (docs/library-search.md §5.2)
+        string? selected = select ?? _selectedPath ?? SelectedRow?.Path;
+        if (select is not null && Searching) _keptShown.Add(select); // made or moved while searching: shown until the text changes
         bool emptySlots = _settings.ShowEmptySlots;
         var load = Task.Run(() => LibraryNode.Load(root, emptySlots));
         var learn = RefreshLearnedAsync(root); // mod-support §5.1: the whole library, read again only where it changed
@@ -183,15 +191,25 @@ public partial class MainWindow
         {
             LibraryTree.ItemsSource = nodes;
             LibraryNode? hit = null;
+            var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var node in nodes.SelectMany(n => n.SelfAndDescendants()))
             {
-                if (expanded.Contains(node.Path)) node.IsExpanded = true;
+                paths.Add(node.Path);
+                if (!Searching && expanded.Contains(node.Path)) node.IsExpanded = true;
                 if (selected is not null && string.Equals(node.Path, selected, StringComparison.OrdinalIgnoreCase)) hit = node;
+            }
+            if (Searching)
+            {
+                // the search's text as it is now (it may have changed during the awaits); the saved expansion loses rows gone
+                _searchQuery = LibrarySearch.Query.Parse(LibrarySearchBox.Text);
+                _savedExpansion?.RemoveWhere(p => !paths.Contains(p));
+                if (Searching) ApplySearch();
             }
             if (hit is not null)
             {
                 for (var p = hit.Parent; p is not null; p = p.Parent) p.IsExpanded = true;
                 hit.IsSelected = true;
+                NoteSelection(hit);
             }
         }
         finally
@@ -248,7 +266,9 @@ public partial class MainWindow
 
     private async void LibraryTree_SelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
     {
-        if (_restoring || e.NewValue is not LibraryNode node) return;
+        if (e.NewValue is not LibraryNode node) return;
+        NoteSelection(node); // before any return: the selection is kept in the model (docs/library-search.md §5.2)
+        if (_restoring) return;
         if (node.IsVirtual) return; // a Mods row: the canvas stays as it is (mod-support §4)
         // A refresh (after an auto-save, say) selects the same item again once the tree is built,
         // later than _restoring covers: showing it again would read the file afresh and lose the undo.
@@ -471,14 +491,15 @@ public partial class MainWindow
         if (SelectedNode is not { } node) return;
         if (node.IsDirectory)
         {
-            int files = node.SelfAndDescendants().Count(n => !n.IsDirectory);
+            int files = node.SelfAndDescendants().Count(n => !n.IsDirectory && !n.IsEmptySlot);
             string what = node.Kind == ItemKind.Book ? "book" : "folder";
             if (MessageBox.Show(this, $"Delete the {what} \"{node.Name}\" and the {files} blueprint{(files == 1 ? "" : "s")} in it? It goes to the Recycle Bin.",
                     "Delete", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
         }
         FlushSave();
         // Select a neighbour, so the tree doesn't jump to the top.
-        var siblings = node.Parent?.Children ?? (LibraryTree.ItemsSource as IList<LibraryNode>);
+        // only rows the search shows (docs/library-search.md §5.2)
+        var siblings = (node.Parent?.Children ?? (LibraryTree.ItemsSource as IList<LibraryNode>))?.Where(n => n.IsShown || n == node).ToList();
         int at = siblings?.IndexOf(node) ?? -1;
         string? next = siblings is not null && siblings.Count > 1 ? siblings[at + 1 < siblings.Count ? at + 1 : at - 1].Path : node.Parent?.Path;
         try
@@ -668,6 +689,11 @@ public partial class MainWindow
             return;
         }
         _altAlone = false;
+        if (SearchKey(e)) // Ctrl+F: a search box (docs/library-search.md §2.2)
+        {
+            e.Handled = true;
+            return;
+        }
         if (BarKey(e))
         {
             e.Handled = true;

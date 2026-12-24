@@ -565,6 +565,7 @@ public partial class MainWindow
     private bool EditorKey(KeyEventArgs e)
     {
         var modifiers = Keyboard.Modifiers;
+        if (LibrarySearchEscape(e)) return true; // the library's search box (docs/library-search.md §2.2)
         // Esc in the palette's search box closes the search first; a second Esc acts as usual (m4-design §3).
         if (e.Key == Key.Escape && SearchOpen && Keyboard.FocusedElement == PaletteSearch)
         {

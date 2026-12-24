@@ -6,20 +6,34 @@ namespace Blueprint.Library;
 
 /// <summary>
 /// What the library holds, read in the background (docs/mod-support.md §5.1): for every blueprint file, how many of each
-/// building it has and every building with <c>tags</c>, in full. Kept in <c>learned.json</c> with each file's write time,
+/// building it has and every building with <c>tags</c>, in full; and for the library's search (docs/library-search.md
+/// §8), its description and, in a book string, the label and description of every item inside it. Kept in <c>learned.json</c> with each file's write time,
 /// so the library is read in full only once; a refresh reads again only what changed. An index is a snapshot: a
 /// refresh returns a new one, so the window can keep using the old one meanwhile.
 /// </summary>
 public sealed class LibraryIndex
 {
-    /// <summary>The index's format. An index of another format is thrown away and rebuilt.</summary>
-    public const int Format = 1;
+    /// <summary>The index's format. An index of another format is thrown away and rebuilt (2: descriptions and books' items).</summary>
+    public const int Format = 2;
 
     /// <summary>One building with tags: its name and its <c>tags</c>.</summary>
     public sealed record Tagged(string Name, JsonObject Tags);
 
-    /// <summary>One file: its write time (UTC ticks), its buildings by name, those of them with tags.</summary>
-    public sealed record FileEntry(long WriteTime, IReadOnlyDictionary<string, int> Names, IReadOnlyList<Tagged> Tagged);
+    /// <summary>
+    /// One item inside a book string: its place as the chain of slot indexes from the outer book, the labels of the
+    /// books it sits in below the outer one (<paramref name="Trail"/>), its own label and description.
+    /// </summary>
+    public sealed record InnerEntry(IReadOnlyList<int> Place, IReadOnlyList<string> Trail, string? Label, string? Description);
+
+    /// <summary>
+    /// One file: its write time (UTC ticks), its buildings by name, those of them with tags, its description, and for a
+    /// book string the items inside it, depth first.
+    /// </summary>
+    public sealed record FileEntry(long WriteTime, IReadOnlyDictionary<string, int> Names, IReadOnlyList<Tagged> Tagged,
+        string? Description = null, IReadOnlyList<InnerEntry>? Inner = null)
+    {
+        public IReadOnlyList<InnerEntry> Items => Inner ?? [];
+    }
 
     public IReadOnlyDictionary<string, FileEntry> Files { get; }
 
@@ -95,7 +109,56 @@ public sealed class LibraryIndex
             }
         }
         Walk(root);
-        return new FileEntry(time, names, tagged);
+        var (description, inner) = Described(root);
+        return new FileEntry(time, names, tagged, description, inner);
+    }
+
+    /// <summary>The kinds of library item a string can hold, by their key.</summary>
+    private static readonly string[] Kinds = ["blueprint", "blueprint_book", "deconstruction_planner", "upgrade_planner"];
+
+    /// <summary>
+    /// The item an object holds (its kind's key and object) and that item's label and description. A planner keeps its
+    /// description in <c>settings</c>; the others at the top of the item.
+    /// </summary>
+    private static (string? Kind, JsonObject? Item, string? Label, string? Description) ItemOf(JsonNode? node)
+    {
+        if (node is not JsonObject o) return (null, null, null, null);
+        foreach (string kind in Kinds)
+        {
+            if (o[kind] is not JsonObject item) continue;
+            string? label = Text(item["label"]);
+            string? description = kind.EndsWith("_planner") ? Text(item["settings"]?["description"]) ?? Text(item["description"]) : Text(item["description"]);
+            return (kind, item, label, description);
+        }
+        return (null, null, null, null);
+    }
+
+    private static string? Text(JsonNode? node) =>
+        node is JsonValue v && v.GetValueKind() == JsonValueKind.String && v.GetValue<string>() is { Length: > 0 } s ? s : null;
+
+    /// <summary>A string's description, and for a book every item inside it, depth first, nested books included.</summary>
+    public static (string? Description, IReadOnlyList<InnerEntry>? Inner) Described(JsonNode? root)
+    {
+        var (kind, item, _, description) = ItemOf(root);
+        if (kind != "blueprint_book") return (description, null);
+        var inner = new List<InnerEntry>();
+        void Walk(JsonObject book, List<int> place, List<string> trail)
+        {
+            if (book["blueprints"] is not JsonArray slots) return;
+            int position = 0;
+            foreach (var slot in slots)
+            {
+                int index = slot is JsonObject so && so["index"] is JsonValue iv && iv.GetValueKind() == JsonValueKind.Number ? iv.GetValue<int>() : position;
+                position++;
+                var (k, it, label, desc) = ItemOf(slot);
+                if (k is null) continue;
+                List<int> at = [.. place, index];
+                inner.Add(new InnerEntry(at, trail.ToList(), label, desc));
+                if (k == "blueprint_book") Walk(it!, at, [.. trail, label ?? ""]);
+            }
+        }
+        Walk(item!, [], []);
+        return (description, inner);
     }
 
     // ---- learned.json ----
@@ -119,7 +182,19 @@ public sealed class LibraryIndex
                     foreach (var item in t)
                         if (item?["name"]?.GetValue<string>() is { } name && item["tags"] is JsonObject tags)
                             tagged.Add(new Tagged(name, (JsonObject)tags.DeepClone()));
-                files[file] = new FileEntry(f["time"]!.GetValue<long>(), names, tagged);
+                List<InnerEntry>? inner = null;
+                if (f["inner"] is JsonArray items)
+                {
+                    inner = [];
+                    foreach (var item in items)
+                    {
+                        if (item is not JsonObject i) continue;
+                        var place = (i["place"] as JsonArray ?? []).Select(x => x!.GetValue<int>()).ToList();
+                        var trail = (i["trail"] as JsonArray ?? []).Select(x => x!.GetValue<string>()).ToList();
+                        inner.Add(new InnerEntry(place, trail, i["label"]?.GetValue<string>(), i["description"]?.GetValue<string>()));
+                    }
+                }
+                files[file] = new FileEntry(f["time"]!.GetValue<long>(), names, tagged, f["description"]?.GetValue<string>(), inner);
             }
             return new LibraryIndex(files);
         }
@@ -138,7 +213,21 @@ public sealed class LibraryIndex
             foreach (var (name, count) in entry.Names.OrderBy(n => n.Key, StringComparer.Ordinal)) names[name] = count;
             var tagged = new JsonArray();
             foreach (var t in entry.Tagged) tagged.Add(new JsonObject { ["name"] = t.Name, ["tags"] = t.Tags.DeepClone() });
-            list[file] = new JsonObject { ["time"] = entry.WriteTime, ["names"] = names, ["tagged"] = tagged };
+            var item = new JsonObject { ["time"] = entry.WriteTime, ["names"] = names, ["tagged"] = tagged };
+            if (entry.Description is { } description) item["description"] = description;
+            if (entry.Inner is { } inner)
+            {
+                var items = new JsonArray();
+                foreach (var i in inner)
+                {
+                    var o = new JsonObject { ["place"] = new JsonArray([.. i.Place.Select(p => (JsonNode)p)]), ["trail"] = new JsonArray([.. i.Trail.Select(t => (JsonNode)t)]) };
+                    if (i.Label is { } label) o["label"] = label;
+                    if (i.Description is { } d) o["description"] = d;
+                    items.Add(o);
+                }
+                item["inner"] = items;
+            }
+            list[file] = item;
         }
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         Library.WriteAllTextSafely(path, new JsonObject { ["format"] = Format, ["files"] = list }.ToJsonString());

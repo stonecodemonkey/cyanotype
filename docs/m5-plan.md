@@ -96,7 +96,7 @@ The results are in `C:\My\factorio\game-reference\rails\results.txt`, with its s
   | crossing, diagonal crossing, curve over straight | yes | yes |
   | parallel at +2 and +4, next along | yes | yes |
   | a duplicate piece | no | no |
-  | elevated over ground, elevated crossing ground | no | yes |
+  | elevated over ground, elevated crossing ground | no (the reach rule: the piece had no support; §7 D3) | yes |
   | ground under elevated | yes | yes |
   | signal on a crossing | yes | yes |
   | gate across straight | yes | yes |
@@ -105,7 +105,7 @@ The results are in `C:\My\factorio\game-reference\rails\results.txt`, with its s
   | pole beside rail | yes | yes |
 
 - **Stops** fit beside straight track along the grid only: none beside diagonal, half-diagonal or elevated track.
-- **Supports:** from a ramp, elevated pieces 1 to 4 (6 tiles along) are allowed by hand and refused from piece 5 (8 tiles along); as ghosts every piece is allowed. `can_place_entity` lets a rail support stand almost anywhere, so it does not test the rule for where supports go: that is stage D's to work out (§10, item 5).
+- **Supports:** from a ramp, elevated pieces 1 to 4 (starting up to 6 tiles along, ending up to 8) are allowed by hand and refused from piece 5 (8 tiles along); as ghosts every piece is allowed. `can_place_entity` lets a rail support stand almost anywhere, so it does not test the rule for where supports go: that is stage D's to work out (§10, item 5).
 - **Legacy rails:** a 1.1 blueprint imports as `legacy-straight-rail` (directions doubled to 16-way) and `legacy-curved-rail`.
 - **Trains in a blueprint:** `stock_connections` and `schedules` are top-level arrays of the blueprint. Positions stay in world coordinates on export. A locomotive made by script on straight track snaps to the track's centre line and orientation, keeping its place along the track.
 - **Windows:** the locomotive, cargo wagon and artillery wagon windows were shot; the fluid wagon's did not open by script (stage B's spec, by hand).
@@ -564,21 +564,113 @@ Placing by hand is held to the session's readings (`SignalPlacementTests`: ALONE
 
 ## 7. Stage D: elevated
 
-- **Drawn:** elevated rails 3 tiles up, with their deck, shadow and fences; ramps in two halves; supports; elevated signals; trains on ramps (`sloped`) and on elevated track.
-- **The planner across layers:**
-  - the game's Toggle rail layer control ("When a rail planner is used, changes if the rails should end on ground or elevated") makes a plan end elevated or on the ground, with ramps placed in the path, and the ramp's `extra_planner_penalty` (0.5) in the search;
-  - its key is confirmed in the user's Controls (§10, item 4);
-  - **supports:** where the game's planner puts supports is not documented and no script can run the planner. The reference is the user's own planner-made raised track (table below). The rule is worked out from it and confirmed by a drag (§10, item 5).
-- **The Rail ramp item** places ramps on their own.
-- **The Rail support item** places a support on its own, snapping to a support spot under elevated track within `snap_to_spots_distance` (3) (flag `snap-to-rail-support-spot`). Elsewhere it is refused with "__1__ must be built on a designated position under bridge".
-- **Placement:** elevated track only within reach of a support or ramp (§3.1 item 11), refused with "Too far from ramp or rail support"; and the ramp's ground rule (already checked by M2 step 4).
+Draft 9 of the stage's spec (2026-12-24; review rounds 1 to 8 folded in), **approved by the user (2026-12-24)**, from the dump, the API docs, the probe (§3.3), the probe's shots (`game-reference\rails`: `elevated-run.png`, `geo-elevated.png`, `geo-ramps.png`, `supports.png`, `ramp-train.png`) and the user's raised blueprints. What these leave open goes to a session of focused checks (D7), one question per scenario, as stage C's were.
 
-| Blueprint | Elevated straight | Elevated curved (A + B) | Supports |
-|---|---|---|---|
-| `Raise Section` | 20 | 0 | 4 |
-| `Unnamed blueprint` | 64 | 0 | 8 |
-| `Raised 90` | 60 | 8 | 14 |
-| `Raised Round-about` | 140 | 32 | 32 |
+### D1. What is in a blueprint (from the library)
+
+- **Elevated pieces** are the four `elevated-*` types, in the ground pieces' directions and on their grid (§3.3: the same shapes, on their own layer). No extra fields.
+- **Ramps** (`rail-ramp`): directions 0, 4, 8 and 12; the end in the ramp's own direction is elevated (as `Rails` already has it). `Ramp` holds two, each with an elevated straight at its top.
+- **Supports** (`rail-support`):
+  - 56 of the library's 58 stand on a joint of the elevated track above them (a point where two pieces meet, or a piece's end), facing along the track: direction 0 under north–south track, 4 under east–west, 2 and 6 under the diagonals (`Raised 90`, `Raised Round-about`), so the track's direction mod 8.
+  - The other two, (927, 528) and (935, 536) in `Raised 90`, stand one tile off the curve-A/curve-B joints at (928, 527) and (936, 535), which head in directions 1 and 9, and face 0. Supports follow their direction's grid parity: direction 0 at (odd, even), 4 at (even, odd), 2 and 6 at (odd, odd). A heading-1 joint at (928, 527) has no direction-0 spot of that parity, which would explain (927, 528). This is the working hypothesis; D7 item 2 settles it, with these two as known answers.
+  - The prototype is `building-direction-16-way`; its picture has 8 directions with `back_equals_front`.
+- **Elevated signals**: `rail_layer: "elevated"` (§6 C1).
+- **Spacing** in the user's planner-made runs (the table below): supports every 20 tiles along straight track (`Unnamed blueprint`: −922, −902, −882, −862 on track from −924 to −860; `Raise Section`: −192 and −172). `Raised 90` is less regular around its curves (8 to 18 tiles). Every elevated piece in the library has its farther end at most 10 tiles along the track from the nearest support. The blueprints are cuts of longer track, so they show the spacing but not where a plan starts counting.
+
+  | Blueprint | Elevated straight | Elevated curved (A + B) | Supports |
+  |---|---|---|---|
+  | `Raise Section` | 20 | 0 | 4 |
+  | `Unnamed blueprint` | 64 | 0 | 8 |
+  | `Raised 90` | 60 | 8 | 14 |
+  | `Raised Round-about` | 140 | 32 | 32 |
+
+### D2. Drawn
+
+- **Elevated pieces**: their own `pictures` (a `RailPictureSet` like the ground's, read by `RailArt`). The height is in the data: the track layers' `shift` is (0, −3), the shadows' (3.87, −0.25), and the endings' (0, −2.92) with shadow (4.45, 0.23). Parts go on the `elevated-rail-*` render layers that `render_layers` names. Endings (`rail_endings`) are drawn at open ends, as on the ground.
+- **Fences**: `fence_pictures`, sides A and B, each with `fence` and `fence_upper` by picture direction, and `ends` and `ends_upper`, each a set of four direction sets. `segment_count` is 2 for straight, 4 for the others. `RailFenceGraphicsSet` splits the back fence (`back_fence_render_layer`, default `elevated-lower-object`) from the front fence (`front_fence_render_layer`, default `elevated-higher-object`, over trains on the elevated track). Which side and which part (`fence` or `fence_upper`) counts as front is not documented and is fitted to the shots (D7 item 4). Which segments and which of the four end sets show is not documented; the rule is fitted to the shots (D7 item 4). The first guess: both sides' fence on every piece, an end where a side's fence stops (an open end, or a joint where the other piece turns away).
+- **Ramps**: `pictures` in north, east, south and west. The ramp is drawn in two parts, split where `slice_origin` says (north (−10, −8), east (−9, −1.75), west (9, −1.75); east and west mirror each other). South is not given and is fitted to a shot (D7 item 4 shoots all four directions). The part toward the ground end goes on the ramp's `render_layers`; the part toward the elevated end on `secondary_render_layers`, above ground trains. (`dice`/`dice_y` only say how the game packs the sheet, and are ignored.) `fog_mask`, `shadow_mask`, `shadow_subtract_mask`, the reflection and the underwater picture are lighting and water effects the designer leaves out. Fences: `fence_pictures` with `segment_count` 2 (`forced_fence_segment_count` is only on the dummy ramp), on the four layers the prototype names: back `lower-object-above-shadow`, front `object`, and for the secondary part back `elevated-lower-object`, front `elevated-higher-object`. Endings: the ramp has no `rail_endings`, but `back_rail_endings` (the elevated sheet, shift (0, −2.92)) at its elevated end and `front_rail_endings` (the ground sheet) at its ground end, drawn where no track continues. Checked against `geo-ramps.png`.
+- **Supports**: `graphics_set.structure`, 8 frames over half a turn (`back_equals_front`), so the frame is the 16-way direction mod 8. `elevated_selection_boxes` is indexed the same way. The underwater structure and reflection are only drawn over water (not in M5).
+- **Elevated signals**: `elevated_picture_set`, read as C2 reads the ground set (the same slot tables, the elevated piece's slots), and written with `rail_layer: "elevated"`. The chain signal's elevated set has one more part, `upper_rail_piece`, on `elevated-rail-screw`.
+- **Signals on ramps**: a ramp has signal spots at both ends (`RailTable`). A signal at the ramp's ground end is a ground signal, and one at its elevated end an elevated one: the spot's layer decides the picture set and `rail_layer`. Confirmed by D7 item 4.
+- **Trains on elevated track**: drawn 3 tiles up. The shadow moves by `utility-constants.train_on_elevated_rail_shadow_shift_multiplier` (1.414, 1) times the height. Fitted to D7 item 5's shots (the probe has none of a train on elevated track).
+- **Trains on a ramp**: the `sloped` pictures (`slope_angle_between_frames` 1.25): 160 frames for the locomotive and the artillery wagon; 80 with `slope_back_equals_front` for the cargo and fluid wagons. How the frame is chosen from heading and slope, and how high the vehicle stands along the ramp, are fitted to `ramp-train.png` (one train) and confirmed by D7 item 5.
+- **Zoomed out**: elevated track is drawn as its centre line, like the ground's (`Scene.RailLines`), in a lighter shade so the two layers can be told apart. This is the designer's own choice; the game's map shows both alike.
+- **Order**: ground rails, then ground objects (supports among them, on `object`, the `RailSupportGraphicsSet` default) and ground trains, then elevated track, its back fence, trains on elevated track, then the front fence, as the render layers say. A ground train under a bridge is hidden by the deck, as in the game.
+
+### D3. Placement rules
+
+- **Support reach** ("Too far from ramp or rail support"): an elevated piece can be built by hand only when it is within reach, measured along the track, of a support or a ramp. The reach is the holder's `support_range`: 11 tiles from the joint a support stands on, 9 from a ramp's elevated end. "Along" here means to the piece's farther end. Three readings fit what is known; D7 item 1 decides between them:
+  - (a) **one holder**: some one support or ramp reaches the piece's farther end. With supports 22 apart, the middle piece (10 to 12) would end 12 from one and 12 from the other, so (a) explains the user's 20-tile spacing;
+  - (b) **any holder**: each end is reached by a support or a ramp, not necessarily the same one. At 22 tiles the middle piece passes (each end 10 from its support), so (b) leaves the 20-tile spacing a choice of the planner's.
+  - (c) **the centre, strictly**: the piece's centre (the midpoint along the track, not the entity's position, which on a curve is off the centre line) is less than the reach from some holder. On straight track it gives (a)'s answers (centres are odd distances), so only curves, where piece lengths aren't even, tell it from (a). ("Centre at most the reach" is out: the probe's piece 5 had its centre 9 from the ramp's end and was refused.)
+
+  All three fit the probe's ramp readings (pieces ending 2 to 8 tiles from the ramp allowed, 10 refused); the probe's 2-tile steps place the ramp's reach origin only to within a tile of its elevated end, which D7 item 1's pieces off a ramp narrow somewhat. The probe's "from support" readings were all refused with the support off a joint and off its direction's parity (x 21; direction 4 needs even x), which suggests a support off a spot holds nothing.
+- **Supports off a joint**: the two `Raised 90` supports beside the curve-A/curve-B joints (D1) stand on no joint, but on their direction's parity. The working rule: a support off a joint but on its direction's parity counts its reach from the nearest joint above it; one off parity holds nothing (the probe's x 21 support, which had joints a tile away). D7 item 1 tests one on parity.
+- **Measured along the track**: through joints and switches, on the elevated layer. On straight track along and straight-line are the same; D7 item 1's side track tells them apart.
+- **As ghosts** the game allows elevated pieces anywhere (§3.3). The designer refuses by hand, as the game does, and pastes anything. Whether unsupported pieces are marked after a paste is the user's call (§10, item 10).
+- **Supports**: `RailSupportPrototype.not_buildable_if_no_rails` defaults to false and the support doesn't set it, so a support alone on open ground is probably allowed (the probe saw it "stand almost anywhere"). The message "__1__ must be built on a designated position under bridge" probably applies when elevated track is above but the support is off a spot. Both are left open until D7 item 2.
+- **Collisions between layers**: elevated pieces carry only the `elevated_rail` layer, so they do not collide with ground buildings or ground track. §3.3's "elevated over ground: refused by hand" was the reach rule (the probe's piece had no support), not a collision: as a ghost it was allowed. D7 item 1 checks a supported piece over ground track. A support has the default `rail-support` collision mask, `object`, `rail` and `rail_support` only (no `water_tile`, so it stands on water): it collides with ground track, with ramps, with other supports and with ground buildings. Deep oil ocean (`collision_mask_allow_on_deep_oil_ocean`, the technology modifier `rail-support-on-deep-oil-ocean`) is not in M5: the default masks are used.
+- **Ramps**: the collision box is the engine's 3.2 × 15.2 (`RailRampPrototype::collision_box` in the API docs; m5-research §1, as for A1), not the dump's. Its mask holds `rail` and `elevated_rail`: elevated pieces over a ramp collide with it, except the one joined at its top. Its mask also holds `rail_support` and `object`, so supports and ground buildings collide with it; the ground piece joined at its foot is exempt as the elevated one at its top is. Signals at a ramp's ends stand inside its box (the spots are at ±1.5 across); whether the game exempts them is checked in D7 item 1, and until then signals on a ramp's spots are not refused by the ramp. Their `tile_buildability_rules` (a 3.6 × 3.6 area at the ground end must be ground tiles, not water) are already checked (M2 step 4). Against rails, `Rails.CollisionHits` as for other buildings.
+
+### D4. In hand
+
+- **Rail** (the planner): **G** toggles the rail layer while rail is in hand. The status bar shows "Rail layer switched." (the game's own message) and which layer is set. The layer decides where a plan ends: on the ground or elevated.
+  - A lone click on open ground lays one piece of the set layer: elevated, it is refused for reach unless a support or ramp is near.
+  - Over track on both layers, the elevated piece wins: its `selection_priority` is 55, the ground's 45. The same holds for the arrowheads, the right button and Q.
+  - Planning from an end of the other layer: the plan starts on the end's layer and ends on the set layer, with a ramp in the path where the two differ (D5).
+  - What the game does in each of these is confirmed in D7 item 6.
+- **Rail ramp**: the item is a `rail-planner` (it lists every rail type in `rails` and names `support: "rail-support"`), so in the game it may plan like rail. M5 places it as a building: R turns it to 0, 4, 8 and 12; it snaps to the 2-tile grid. Near an end of track lined up with it (the same position and facing, as `Rails.Extensions` finds them, within 1 tile of the cursor), it snaps onto that end. D7 item 6 asks what the game does with a ramp in hand over track.
+- **Rail support**: it snaps to the nearest support spot within `snap_to_spots_distance` (3), facing along the track above, on its direction's grid parity (D1). Under odd-heading track (half-diagonals, heading-1 joints of curves) it faces the even direction that one of the joint's two pieces heads at its other end (at a curve-A/curve-B joint, curve A's: its far end heads 0), and takes, of the four spots 1.41 from the joint on that direction's parity (directions 0 and 4), or the two spots 1 from it for the diagonal parity, the one nearest that piece's centre line (no ties: at every joint of the defined kinds the nearest is 0.60 and the next 1.29, or 0.91 and 1.0 at curve-B/half-diagonal joints). That gives both `Raised 90` answers: (927, 528), 0.60 from curve A's centre line (every other direction-0 spot is 1.29 or more from it), facing 0; and (935, 536) the same way. (Nearest to either piece's line would pick (929, 526), 0.42 from curve B, and is not the rule.) The rule is defined where exactly one piece's far end heads even, or at a curve-A/curve-B joint (curve A is taken): curve A to curve B, curve A to half-diagonal, curve B to half-diagonal. At the other odd-heading joints (curve A to curve A in an S-bend, curve B to curve B, half-diagonal to half-diagonal, and switches where three or more pieces meet) the designer offers no spot until D7 item 2 answers them: a support there is treated as off a spot. It holds until D7 item 2 says otherwise, and a test holds it to both. Elsewhere it follows D3's answer.
+- **Elevated signals**: a signal in hand over elevated track takes the elevated spots, and writes `rail_layer: "elevated"`. When the cursor is near both layers, the elevated spots are offered first (by the same priority), unless D7 item 6 shows otherwise.
+- **The right button**: an elevated piece is picked by its own selection box, which stands 3 tiles up (as drawn). A support's `elevated_selection_boxes` (8, by direction mod 8) work the same way; each carries an orientation, so they are turned boxes (index 4 is the plain east box); turned about their own centre is the working reading, not documented, and D7 item 6 checks it. A support's `selection_priority` is the default 50, between the elevated pieces' 55 and the ground's 45. Where the elevated piece's box stands is checked in D7 item 6.
+
+### D5. The planner across layers
+
+- **Ramps in the search**: `Rails.Extensions` already offers a ramp where one fits. The search allows a ramp only when the plan's start and goal are on different layers. Its cost is its length plus `extra_planner_penalty` (0.5). Elevated pieces carry the ground pieces' penalties and the goal penalty (−4 for elevated straight and half-diagonal, as on the ground).
+- **Supports with the plan**: when a plan lays elevated pieces, it adds supports of the type the rail item names (`support: "rail-support"`), so that every new piece is within reach (D3). They are laid with the plan as one undo step. Where the game puts them is not documented and no script can run the planner. The first guess, from D1: walking out from the start, the next support goes on the farthest joint that keeps every piece in reach, which gives one every 20 tiles on straight track. D7 item 3 settles it.
+- **Existing supports** count: a plan beside or across supported track adds none where the old ones already reach.
+
+### D6. Trains
+
+- A vehicle on elevated track stands on its centre line as on the ground (`TrainTrack` with the elevated pieces). The hand's snap takes the layer of the piece under the cursor (elevated first, by priority). Placing a vehicle on a ramp is allowed, as in the game (`ramp-train.png`).
+- **Collisions**: a vehicle's layer is `train` on the ground and `elevated_train` on elevated track. On a ramp it takes the `transition` mask, which holds both layers, so it collides with ground and elevated vehicles alike: there is no third layer. A ground vehicle under an elevated one is allowed. Two vehicles overlapping on one ramp collide. Confirmed by D7 item 5.
+- A train that runs from the ground over a ramp onto elevated track is one train (`stock_connections`), as in the probe's train on a ramp.
+
+### D7. The session (`tools/m5-elevated`), focused checks
+
+Built like `tools/m5-focus`: one question per scenario, with a panel stating what is tested, the steps and what to expect. The results are recorded by script. Items 1, 4 and 5 run unattended (scripts and screenshots); items 2, 3 and 6 need the user.
+
+1. **Support reach, by script** (`can_place_entity`, `build_check_type` manual). Every piece between a holder and the tested piece is built as a real entity (`create_entity`), not a ghost, and supports stand on joints taken from `RailTable` (the probe's x 21 is why). Cases:
+   - one support, pieces at growing distances along straight, diagonal and curved track;
+   - two supports 20, 22 and 24 tiles apart, testing the middle pieces: decides D3's (a) or (b);
+   - a support beside a curve-A/curve-B joint, off the joint but on its direction's parity as in `Raised 90`, and pieces at growing distances from it: where an off-joint support counts from;
+   - curved pieces at growing distances from a support, each recorded with its centre's and its farther end's distance along the track: (a) against (c);
+   - a second elevated track 4 tiles beside the supported one, built as real entities and joined to it only far away (or not at all), testing the piece beside the support: along or straight-line (a U-turn can't, its smallest one returns about 26 tiles away);
+   - a ramp, as the probe did, to confirm 9; then, run after the support cases have settled (a), (b) or (c), pieces off the ramp's top whose distances fall near 9, to place the ramp's reach origin to within about a tile: ramp, curve-A, half-diagonal (end 9.60, centre 7.37); ramp, curve-A, curve-B (end 10.21, centre 7.67); ramp, k straights, curve-A (end 2k + 5.13, centre 2k + 2.57) for k = 1 to 4;
+   - a supported elevated piece over ground track, and over a ground building: collisions between layers;
+   - an elevated piece over a ramp, not joined to it: the ramp's `elevated_rail` layer;
+   - rail and chain signals at both ends of a ramp: whether the ramp's box lets them stand.
+2. **Supports by hand, by the user**: with a Rail support in hand, click where the panel says. The script records where each support landed and its direction, or that nothing was built (the game raises no event for a refused build); the user notes the message shown with a button on the panel. Spots: open ground with no track; under a bridge on a joint, near a joint, and under a piece's middle; under the diagonal; at the curve-A/curve-B joint (the `Raised 90` pair); under elevated half-diagonal track, at a joint and at a middle (the library has none); at an S-bend's curve-A/curve-A joint, a curve-B/curve-B joint, a half-diagonal/half-diagonal joint, and a switch.
+3. **Supports from the planner, by the user**: press G (elevated) first. The player is given rail, rail ramps and rail supports, and the script records how many supports each drag used, so "no supports" can't be confused with "none in the inventory". Each drag is its own scenario, made by clicks in steps within the planner's reach (`manual_length_limit` 22.5), as a player lays a long run:
+   - 60 tiles straight from a ramp;
+   - 60 tiles straight from the end of elevated track;
+   - a 90° turn;
+   - a diagonal run;
+   - a run that ends on the ground (G back, with a ramp down);
+   - the first straight run again with Shift (ghosts), to see whether a ghost plan gets supports.
+   The script exports what each built, in the order built.
+4. **Pictures, by script**: screenshots of a lone piece of each shape, a short run, a run meeting a curve, a switch, an open end, ramps in all four directions, each with a locomotive placed to overlap on screen the ramp's raised part (so the split between its two render layers shows): for north and south ramps, on ground track crossing just beyond the elevated end, under the elevated straight joined there; for east and west ramps, on parallel ground track 4 tiles to the north (screen-up) side (at 2 tiles the ground rail's box would overlap the ramp's), supports in each direction, and signals at both ends of a ramp and on elevated track.
+5. **Trains, by script**: shots of a locomotive and a wagon at several points along a ramp (up and down), and on elevated straight, diagonal and curve; and `can_place_entity` for a ground vehicle under an elevated one, and for two vehicles on one ramp.
+6. **Two layers in hand, by the user**: where elevated track crosses ground track, with rail in hand (which track's arrowheads show; G on and off; a lone click on open ground with G on), with a signal in hand (which layer's marks show, where a click puts it), and with a Rail ramp in hand over the end of ground track (does it plan, or place alone). Also where an elevated piece's and a diagonal support's selection boxes stand (the right button over the deck and over its foot, and around a support turned to 2).
+
+### D8. Order of building
+
+1. The session's script checks (D7 items 1, 4 and 5), then the user's items (2, 3 and 6) in one sitting.
+2. Drawing: elevated pieces with fences, supports, ramps, elevated and ramp signals (D2).
+3. Placement rules and the items in hand: reach, supports, the ramp and support items, G (D3, D4).
+4. The planner across layers, with supports (D5).
+5. Trains on elevated track and ramps (D2, D6).
+6. The stage D check.
 
 ### Stage D check
 
@@ -602,12 +694,13 @@ The game's schedule editor (records, wait conditions, interrupts, train groups) 
    - on open ground, which end of the first piece planning starts from;
    - whether one Q both stops planning and empties the hand.
 3. **A3, the user's session:** what the normal planner and the ghost planner do with a cursor beyond their reach.
-4. **Stage D:** the default key of Toggle rail layer.
-5. **Stage D:** where the planner puts supports, worked out from the table in §7 and checked by one drag.
+4. ~~**Stage D:** the default key of Toggle rail layer.~~ Answered (2026-12-24): G, from the game's `config.ini` (`; toggle-rail-layer=G`, the default left commented).
+5. **Stage D:** where the planner puts supports: a first guess from the user's raised blueprints (§7 D1, D5), fitted to the drags of D7 item 3.
 6. ~~**A4, the drag session:** the goal's position and direction at the cursor.~~ Answered (2026-12-24): the end nearest the cursor, among those within reach; no direction (§4 A4, the drag session's results).
 7. **Stage C:** what a signal shows in a blueprint or as a ghost (§3.1 item 5), and how the rail block colours are chosen. To the stage C session (§6 C8, items 1 and 13).
 8. ~~**Stage B:** the shapes of `stock_connections` and `schedules` for trains, and how turning and flipping write `orientation` (§3.1 item 7).~~ Answered 2026-12-24 by the probe (§5 B1); the flips of a diagonal and a curved train wait for B7, item 12.
 9. ~~**The user, before A4:** whether the curves in `Train Stuff` were laid with the game's planner.~~ Answered (2026-12-23): every rail blueprint there was designed in the game.
+10. **Stage D, the user:** after a paste, mark elevated pieces no support or ramp reaches (the game takes them as ghosts, but robots cannot build them)? (D3)
 
 ## 11. Not in M5
 
