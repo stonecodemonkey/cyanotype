@@ -176,6 +176,12 @@ public sealed class Scene
     /// <summary>Every piece of track's centre line, one shape: what is drawn zoomed out, as the game's map draws track.</summary>
     public Geometry? RailLines { get; private init; }
 
+    /// <summary>
+    /// Elevated track's centre lines, drawn zoomed out over the ground's in a lighter shade so the two layers can be told
+    /// apart (D2: the designer's own choice; the game's map draws both alike). At the track's own position, as a map does.
+    /// </summary>
+    public Geometry? ElevatedRailLines { get; private init; }
+
     /// <summary>A piece's centre line, as a figure in <paramref name="ctx"/>; false when it has none.</summary>
     public static bool AddRailLine(StreamGeometryContext ctx, RailPiece piece)
     {
@@ -248,6 +254,15 @@ public sealed class Scene
     {
         if (info.Rail is not { } art || RailOf(e, info) is not { } piece || art.Picture(e.Direction, e.X, e.Y) is not { } picture) return null;
         var layers = new List<SpriteLayer>(picture);
+        if (piece.Elevated || piece.Shape == RailShape.Ramp)
+        {
+            // fences (D2, fitted to the game's shots): railings on curves and half-diagonals; on a straight, a section where
+            // its back end joins another piece
+            if (piece.Shape != RailShape.Straight) { if (art.Railings(e.Direction) is { } railings) layers.AddRange(railings); }
+            else if (railEnds is not null && art.Section(e.Direction) is { } section
+                && Rails.Ends(piece).FirstOrDefault(end => end.Direction == (e.Direction + 8) % 16) is var backEnd && railEnds(backEnd) > 1)
+                layers.AddRange(section);
+        }
         if (railEnds is not null)
             foreach (var end in Rails.Ends(piece))
                 if (railEnds(end) <= 1 && art.Ending(end.Direction) is { } ending)
@@ -383,19 +398,26 @@ public sealed class Scene
         TrainTrack? track = entities.Any(e => e.Orientation is not null)
             ? new TrainTrack(entities.Select(e => RailOf(e, prototypes?.Find(e.Name))).OfType<RailPiece>())
             : null;
-        StreamGeometry? railLines = null;
+        StreamGeometry? railLines = null, elevatedLines = null;
         if (railEnds.Count > 0)
         {
             railLines = new StreamGeometry();
+            var raised = new StreamGeometry();
+            bool anyRaised = false;
             using (var ctx = railLines.Open())
+            using (var high = raised.Open())
                 foreach (var e in entities)
-                    if (RailOf(e, prototypes?.Find(e.Name)) is { } piece) AddRailLine(ctx, piece);
+                    if (RailOf(e, prototypes?.Find(e.Name)) is { } piece)
+                        if (piece.Elevated) anyRaised |= AddRailLine(high, piece);
+                        else AddRailLine(ctx, piece);
             railLines.Freeze();
+            raised.Freeze();
+            if (anyRaised) elevatedLines = raised;
         }
         var signalSpots = railEnds.Count > 0
             ? SignalArt.SpotTurns(entities.Select(e => RailOf(e, prototypes?.Find(e.Name))).OfType<RailPiece>())
             : new Dictionary<(long, long, int), int>();
-        Func<double, double, int, int?> signalTurn = (x, y, d) => signalSpots.TryGetValue(SignalArt.SpotKey(x, y, d), out int t) ? t : null;
+        Func<double, double, int, int?> signalTurn = (x, y, d) => signalSpots.TryGetValue(SignalArt.SpotKey(x, y, d % 16, d >= 16), out int t) ? t : null;
         Func<int, int, EntityInfo?> pipeAt = (x, y) => pipes.TryGetValue((x, y), out var p) ? p.Info : null;
         Func<int, int, WallAt?> wallAt = (x, y) => walls.TryGetValue((x, y), out var w) ? w : null;
         var facings = FacingsOf(blueprint, prototypes);
@@ -415,6 +437,7 @@ public sealed class Scene
             RailEnds = railEnds,
             SignalSpots = signalSpots,
             RailLines = railLines,
+            ElevatedRailLines = elevatedLines,
         };
     }
 
@@ -715,8 +738,8 @@ public sealed class Scene
         var handSignals = SignalArt.SpotTurns(entities.Select(e => RailOf(e, prototypes?.Find(e.Name))).OfType<RailPiece>());
         var placedSignals = scene?.SignalSpots;
         Func<double, double, int, int?> signalTurn = (x, y, d) =>
-            handSignals.TryGetValue(SignalArt.SpotKey(x, y, d), out int t) ? t
-            : placedSignals is not null && placedSignals.TryGetValue(SignalArt.SpotKey(x, y, d), out t) ? t : null;
+            handSignals.TryGetValue(SignalArt.SpotKey(x, y, d % 16, d >= 16), out int t) ? t
+            : placedSignals is not null && placedSignals.TryGetValue(SignalArt.SpotKey(x, y, d % 16, d >= 16), out t) ? t : null;
 
         var parts = new List<GhostPart>();
         foreach (var e in entities)
@@ -856,6 +879,7 @@ public sealed class Scene
             // a wired wall shows its circuit connector, as the game draws it (the stage C check's Safe Crossing)
             item.Sprites = wired && circuitConnector?[0] is { Count: > 0 } wallPlug ? [.. wallLayers, .. wallPlug] : wallLayers;
         if (info?.Rail is not null && RailSprites(e, info, railEnds) is { } railLayers) item.Sprites = railLayers;
+        if (info?.Support is { } support) item.Sprites = [.. support.Picture(e.Direction)];
         if (RailOf(e, info) is { } railPiece)
         {
             item.Rail = true;
@@ -867,11 +891,12 @@ public sealed class Scene
                 item.SelectAngle = middle.Angle - 90;
             }
         }
-        if (info?.Signal is { } signal && !IsElevated(e))
+        if (info?.Signal is { } groundSignal && (IsElevated(e) ? groundSignal.Elevated : groundSignal) is { } signal)
         {
             // On ground track a signal draws as the game's ground_picture_set: the post, its plate when it stands at a
             // rail's spot, and its connector when wired (m5-plan C2). The selection box moves by the slot's shift.
-            int? turn = signalTurn?.Invoke(e.X, e.Y, e.Direction);
+            // (on elevated track, the elevated_picture_set and the elevated spots, D2: the signal's own rail_layer decides)
+            int? turn = signalTurn?.Invoke(e.X, e.Y, IsElevated(e) ? e.Direction + 16 : e.Direction);
             item.Sprites = signal.Layers(e.Direction, e.X, e.Y, turn, wired);
             var (dx, dy) = signal.SelectionShift(SignalArt.Slot(e.Direction, e.X, e.Y, turn ?? SignalArt.Straight));
             item.Select = new Rect(item.Select.X + dx, item.Select.Y + dy, item.Select.Width, item.Select.Height);
@@ -1075,7 +1100,7 @@ public sealed class Scene
         if (info?.Belt?.WirePoints(BeltReaders.FrameVariation(at ?? ((_, _) => null), (int)Math.Floor(e.X), (int)Math.Floor(e.Y),
                 BeltShapes.Way(e.Direction))) is { } belt)
             return belt;
-        if (info?.Signal?.WirePoints(e.Direction) is { Count: > 0 } signal && !IsElevated(e)) return signal;
+        if ((IsElevated(e) ? info?.Signal?.Elevated : info?.Signal)?.WirePoints(e.Direction) is { Count: > 0 } signal) return signal;
         return info?.WirePoints?[SpriteReader.Direction4(e.Direction)];
     }
 

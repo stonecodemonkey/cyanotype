@@ -447,6 +447,7 @@ public sealed class BlueprintCanvas : FrameworkElement
 
         // Where sprites aren't drawn, track is its centre line, as on the game's map, under the trains and buildings.
         if (!sprites && scene.RailLines is { } railLines) dc.DrawGeometry(null, RailLinePen(s), railLines);
+        if (!sprites && scene.ElevatedRailLines is { } raisedLines) dc.DrawGeometry(null, ElevatedRailLinePen(s), raisedLines);
         DrawFootprints(dc, scene, view, outlines: s >= OutlineMinScale, iconsOnly: sprites);
 
         if (s < IconMinScale)
@@ -874,7 +875,16 @@ public sealed class BlueprintCanvas : FrameworkElement
 
     /// <summary>Every cell's footprints as one shape per style; outlined when zoomed in enough. Drawn in world tiles.</summary>
     private static readonly Brush RailLineBrush = Frozen(new SolidColorBrush(Color.FromRgb(0x8A, 0x74, 0x5C)));
-    private Pen? _railLinePen;
+    private static readonly Brush ElevatedRailLineBrush = Frozen(new SolidColorBrush(Color.FromRgb(0xC8, 0xB4, 0x9A)));
+    private Pen? _railLinePen, _elevatedRailLinePen;
+
+    private Pen ElevatedRailLinePen(double scale)
+    {
+        if (_elevatedRailLinePen is { } pen && pen.Thickness == RailLineWidth(scale)) return pen;
+        pen = new Pen(ElevatedRailLineBrush, RailLineWidth(scale)) { StartLineCap = PenLineCap.Flat, EndLineCap = PenLineCap.Flat };
+        pen.Freeze();
+        return _elevatedRailLinePen = pen;
+    }
 
     /// <summary>Track's width zoomed out: its 2 tiles of stone, but never thinner than 2 pixels.</summary>
     private static double RailLineWidth(double scale) => Math.Max(1.5, 2 / scale);

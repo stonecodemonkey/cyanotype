@@ -68,7 +68,7 @@ public sealed record EntityInfo(string Name, string Type, Box CollisionBox, IRea
     WallArt? Wall = null, GateArt? Gate = null, string? FastReplace = null, InserterArt? Inserter = null, AltIcons? Alt = null, MachineRules? Machine = null,
     CircuitWiring? Circuit = null, int InventorySize = 0, int FilterCount = 0, LogisticInfo? Logistic = null, int InventoryBonus = 0, SlotCounts? Slots = null, double SwitchReach = 0,
     bool AllowCopyPaste = true, RailArt? Rail = null, RollingStockArt? Train = null, (int Width, int Height)? Tiles = null,
-    SignalArt? Signal = null)
+    SignalArt? Signal = null, RailSupportArt? Support = null)
 {
     /// <summary>
     /// The grid a blueprint holding it moves by, in tiles: 2 for rails (their pieces sit on a
@@ -636,10 +636,11 @@ public sealed class Prototypes
                     type.Name == "power-switch" && p.TryGetProperty("wire_max_distance", out var wmd) && wmd.ValueKind == JsonValueKind.Number ? wmd.GetDouble() : 0,
                     // The game's own paste refuses a prototype that sets this false (mod-support §7).
                     !(p.TryGetProperty("allow_copy_paste", out var acp) && acp.ValueKind == JsonValueKind.False),
-                    placeable && Rails.ShapeOf(type.Name) is { Shape: not RailShape.Ramp } ? RailArt.Read(p) : null,
+                    placeable && Rails.ShapeOf(type.Name) is not null ? RailArt.Read(p) : null,
                     RollingStockArt.Read(type.Name, p),
                     type.Name == "train-stop" ? TilesOf(p) : null,
-                    placeable && type.Name is "rail-signal" or "rail-chain-signal" ? SignalArt.Read(p) : null));
+                    placeable && type.Name is "rail-signal" or "rail-chain-signal" ? SignalArt.Read(p) : null,
+                    placeable && type.Name == "rail-support" ? RailSupportArt.Read(p) : null));
             }
         }
         var tileColors = new Dictionary<string, (byte, byte, byte)>(StringComparer.Ordinal);

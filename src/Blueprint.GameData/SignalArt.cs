@@ -18,13 +18,21 @@ public sealed class SignalArt
     public const int Left = 0, Straight = 1, Right = 2;
 
     private readonly IReadOnlyList<SpriteLayer>[] _posts; // by animation index (16 directions), in the colour of empty track
-    private readonly SpriteLayer?[] _plates;              // by plate frame
+    private readonly IReadOnlyList<SpriteLayer>?[] _plates; // by plate frame (a frame's layers: metal, and a shadow on elevated sets)
     private readonly int[] _animation, _plateFrame;       // by slot
     private readonly (double X, double Y)[] _shift;       // by slot
     private readonly IReadOnlyList<SpriteLayer>[]? _connectors; // by direction
     private readonly IReadOnlyDictionary<int, WirePoint>[]? _points; // by direction
+    private IReadOnlyList<SpriteLayer>?[] _uppers = [];    // the chain signal's elevated upper_rail_piece, by frame
+    private int[]? _upperFrame;                            // by slot
 
-    private SignalArt(IReadOnlyList<SpriteLayer>[] posts, SpriteLayer?[] plates, int[] animation, int[] plateFrame,
+    /// <summary>
+    /// The same signal on elevated track, from its <c>elevated_picture_set</c> (D2: read as the ground set is; the chain
+    /// signal's set adds <c>upper_rail_piece</c> on <c>elevated-rail-screw</c>); null when the prototype has none.
+    /// </summary>
+    public SignalArt? Elevated { get; private set; }
+
+    private SignalArt(IReadOnlyList<SpriteLayer>[] posts, IReadOnlyList<SpriteLayer>?[] plates, int[] animation, int[] plateFrame,
         (double, double)[] shift, IReadOnlyList<SpriteLayer>[]? connectors, IReadOnlyDictionary<int, WirePoint>[]? points)
     {
         _posts = posts;
@@ -59,7 +67,9 @@ public sealed class SignalArt
     {
         int slot = Slot(direction, x, y, turn ?? Straight);
         var layers = new List<SpriteLayer>();
-        if (turn is not null && _plates[_plateFrame[slot]] is { } plate) layers.Add(plate);
+        if (turn is not null && _plates[_plateFrame[slot]] is { } plate) layers.AddRange(plate);
+        if (turn is not null && _upperFrame is { } upper && _uppers.Length > 0 && _uppers[Math.Clamp(upper[slot], 0, _uppers.Length - 1)] is { } top)
+            layers.AddRange(top);
         layers.AddRange(_posts[_animation[slot] % _posts.Length]);
         if (wired && _connectors is { Length: > 0 } c) layers.AddRange(c[((direction % c.Length) + c.Length) % c.Length]);
         return layers;
@@ -84,22 +94,23 @@ public sealed class SignalArt
     }
 
     /// <summary>
-    /// Every signal spot of the ground pieces given (elevated track and ramps are stage D), keyed by position in half
-    /// tiles and direction, with the spot's turn. A spot two pieces share takes a curve's turn: the neighbour beyond it
-    /// doesn't change the plate (C2).
+    /// Every signal spot of the pieces given on one layer, keyed by position in half tiles and direction, with the
+    /// spot's turn. A spot two pieces share takes a curve's turn: the neighbour beyond it doesn't change the plate (C2).
+    /// Both layers are kept, an elevated spot's key taking its direction plus 16 (<see cref="SpotKey"/>). A ramp's spots
+    /// go by the end's layer: its elevated end's spots are elevated ones, its foot's ground ones (D2).
     /// </summary>
     public static Dictionary<(long X, long Y, int Direction), int> SpotTurns(IEnumerable<RailPiece> pieces)
     {
         var spots = new Dictionary<(long, long, int), int>();
         foreach (var piece in pieces)
         {
-            if (piece.Elevated || piece.Shape == RailShape.Ramp) continue;
-            for (int end = 0; end < 2; end++)
+            var ends = Rails.Ends(piece);
+            for (int end = 0; end < 2 && end < ends.Length; end++)
             {
                 int turn = Turn(piece, end);
                 foreach (var spot in Rails.SignalSpots(piece, end))
                 {
-                    var key = SpotKey(spot.X, spot.Y, spot.Direction);
+                    var key = SpotKey(spot.X, spot.Y, spot.Direction, ends[end].Elevated);
                     if (!spots.TryGetValue(key, out int had) || had == Straight) spots[key] = turn;
                 }
             }
@@ -107,13 +118,40 @@ public sealed class SignalArt
         return spots;
     }
 
-    /// <summary>A spot's key in <see cref="SpotTurns"/>.</summary>
-    public static (long X, long Y, int Direction) SpotKey(double x, double y, int direction) =>
-        ((long)Math.Round(x * 2), (long)Math.Round(y * 2), ((direction % 16) + 16) % 16);
+    /// <summary>A spot's key in <see cref="SpotTurns"/>: an elevated spot's direction counts from 16.</summary>
+    public static (long X, long Y, int Direction) SpotKey(double x, double y, int direction, bool elevated = false) =>
+        ((long)Math.Round(x * 2), (long)Math.Round(y * 2), ((direction % 16) + 16) % 16 + (elevated ? 16 : 0));
 
     public static SignalArt? Read(JsonElement prototype)
     {
-        if (!prototype.TryGetProperty("ground_picture_set", out var set) || set.ValueKind != JsonValueKind.Object) return null;
+        if (ReadSet(prototype, "ground_picture_set") is not { } art) return null;
+        art.Elevated = ReadSet(prototype, "elevated_picture_set")?.Raised(Height);
+        return art;
+    }
+
+    /// <summary>How high elevated track stands, in tiles: the elevated set's sprites leave it out and the game adds it (D2).</summary>
+    public const double Height = 3;
+
+    /// <summary>This set drawn <paramref name="height"/> tiles up: every layer, the selection box and the wire points.</summary>
+    private SignalArt Raised(double height)
+    {
+        static IReadOnlyList<SpriteLayer>? Up(IReadOnlyList<SpriteLayer>? layers, double h) =>
+            layers?.Select(l => l with { ShiftY = l.ShiftY - h }).ToList();
+        var art = new SignalArt(
+            _posts.Select(p => Up(p, height)!).ToArray(),
+            _plates.Select(p => Up(p, height)).ToArray(),
+            _animation, _plateFrame,
+            _shift.Select(s => (s.X, s.Y - height)).ToArray(),
+            _connectors?.Select(c => Up(c, height)!).ToArray(),
+            _points?.Select(d => (IReadOnlyDictionary<int, WirePoint>)d.ToDictionary(kv => kv.Key, kv => kv.Value with { Y = kv.Value.Y - height })).ToArray());
+        art._uppers = _uppers.Select(u => Up(u, height)).ToArray();
+        art._upperFrame = _upperFrame;
+        return art;
+    }
+
+    private static SignalArt? ReadSet(JsonElement prototype, string setName)
+    {
+        if (!prototype.TryGetProperty(setName, out var set) || set.ValueKind != JsonValueKind.Object) return null;
         if (!set.TryGetProperty("structure", out var structure) || structure.ValueKind != JsonValueKind.Object) return null;
         var animation = Table(set, "structure_align_to_animation_index");
         if (animation is null) return null;
@@ -141,16 +179,13 @@ public sealed class SignalArt
         }
 
         var plateFrame = new int[Slots];
-        SpriteLayer?[] plates = [];
+        IReadOnlyList<SpriteLayer>?[] plates = [];
         if (set.TryGetProperty("rail_piece", out var piece) && piece.ValueKind == JsonValueKind.Object
             && piece.TryGetProperty("sprites", out var sprites) && sprites.ValueKind == JsonValueKind.Object)
         {
             plateFrame = Table(piece, "align_to_frame_index") ?? plateFrame;
-            int frames = sprites.TryGetProperty("frame_count", out var fc) && fc.ValueKind == JsonValueKind.Number ? Math.Max(1, fc.GetInt32()) : 1;
             int plateLayer = RenderLayers.Of(Str(piece, "render_layer") ?? "rail-chain-signal-metal");
-            plates = new SpriteLayer?[frames];
-            for (int f = 0; f < frames; f++)
-                plates[f] = SpriteReader.ReadLayer(sprites, f) is { } l ? l with { Layer = plateLayer } : null;
+            plates = Frames(sprites, plateLayer);
         }
         for (int i = 0; i < Slots; i++) plateFrame[i] = plates.Length == 0 ? 0 : Math.Clamp(plateFrame[i], 0, plates.Length - 1);
         if (plates.Length == 0) plates = [null];
@@ -174,7 +209,31 @@ public sealed class SignalArt
             connectors = list.Select(c => (IReadOnlyList<SpriteLayer>)EntityGraphics.ReadConnectorSprites(c)).ToArray();
             points = list.Select(c => (IReadOnlyDictionary<int, WirePoint>)EntityGraphics.ReadConnectorPoints(c)).ToArray();
         }
-        return new SignalArt(posts, plates, animation, plateFrame, shift, connectors, points);
+        var art = new SignalArt(posts, plates, animation, plateFrame, shift, connectors, points);
+        if (set.TryGetProperty("upper_rail_piece", out var upper) && upper.ValueKind == JsonValueKind.Object
+            && upper.TryGetProperty("sprites", out var upperSprites) && upperSprites.ValueKind == JsonValueKind.Object)
+        {
+            art._upperFrame = Table(upper, "align_to_frame_index");
+            int layer = RenderLayers.Of(Str(upper, "render_layer") ?? "elevated-rail-screw");
+            art._uppers = Frames(upperSprites, layer);
+        }
+        return art;
+    }
+
+    /// <summary>Each frame of a picture (its layers alike, frame_count frames), on <paramref name="layer"/>; null where none reads.</summary>
+    private static IReadOnlyList<SpriteLayer>?[] Frames(JsonElement sprites, int layer)
+    {
+        var parts = sprites.TryGetProperty("layers", out var ls) && ls.ValueKind == JsonValueKind.Array ? ls.EnumerateArray().ToList() : [sprites];
+        int frames = parts[0].TryGetProperty("frame_count", out var fc) && fc.ValueKind == JsonValueKind.Number ? Math.Max(1, fc.GetInt32()) : 1;
+        var result = new IReadOnlyList<SpriteLayer>?[frames];
+        for (int f = 0; f < frames; f++)
+        {
+            var layers = new List<SpriteLayer>();
+            foreach (var part in parts)
+                if (SpriteReader.ReadLayer(part, f) is { } l) layers.Add(l with { Layer = layer });
+            result[f] = layers.Count > 0 ? layers : null;
+        }
+        return result;
     }
 
     private static int[]? Table(JsonElement owner, string name)

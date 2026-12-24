@@ -600,6 +600,12 @@ Draft 9 of the stage's spec (2026-12-24; review rounds 1 to 8 folded in), **appr
 - **Order**: ground rails, then ground objects (supports among them, on `object`, the `RailSupportGraphicsSet` default) and ground trains, then elevated track, its back fence, trains on elevated track, then the front fence, as the render layers say. A ground train under a bridge is hidden by the deck, as in the game.
 
 - **Shot (2026-12-24, D7 item 4, `-Case pictures`, `game-reference\rails\elevated\pictures`, with `views.json` for each shot's centre and scale):** lone pieces (straight both ways, both diagonals, half-diagonal, curves A and B), a short run, an open end, a run meeting a curve, a switch, the four ramps (south too) with trains on them, ramp signals, elevated signals, supports alone in all 16 directions (8 to 15 come out as 0 to 7, direction mod 8) and supports under track. The fences, endings, the south slice and the train's shadow are fitted to these shots during drawing (D8 step 2).
+- **Drawn (2026-12-24, D8 step 2), compared with those shots:**
+  - Supports: `structure`, frame = direction mod 8 (`RailSupportArt`). Match.
+  - Fences (`RailArt.Railings`, `RailArt.Section`), fitted: each picture direction is a row of variations. Curves, half-diagonals and ramps draw `fence` and `fence_upper`, every variation, both sides. Straights draw `ends[1]` and `ends_upper[1]` (an arch with its bar) on both sides, and only when the piece's back end (direction + 8) joins another piece, so a lone straight has none. Straight runs match. Known differences: curves lack the small posts the game draws at their joints; a lone half-diagonal's railing runs a little long; railing shadows show more than the game's. Which side is the front fence (over trains) is a guess (`FrontSide = "side_B"`), fitted with trains in step 5.
+  - Ramps: `RailArt` reads them as any rail; picture and railings match. Not done: the `slice_origin` split into two layers (it only matters with a train under the raised part, step 5).
+  - Elevated signals: `elevated_picture_set` raised 3 tiles (pictures, selection, wire points), the chain signal's `upper_rail_piece` included. Spots are keyed by layer, a ramp's by its end's layer. Match.
+  - Zoomed out: elevated centre lines in a lighter shade (`#C8B49A`) over the ground's (`#8A745C`).
 
 ### D3. Placement rules
 
@@ -680,7 +686,7 @@ Built like `tools/m5-focus`: one question per scenario, with a panel stating wha
 ### D8. Order of building
 
 1. The session's script checks (D7 items 1, 4 and 5), then the user's items (2, 3 and 6) in one sitting. **Done (2026-12-24):** reach, pictures, trains, support-spots, plan-ramp, plan-end, plan-turn, plan-diagonal, plan-down, plan-rotate (added for Shift+R) and two-layers; plan-ghost was answered by plan-rotate (a Shift+click plan lays support ghosts). Results under each section above.
-2. Drawing: elevated pieces with fences, supports, ramps, elevated and ramp signals (D2).
+2. Drawing: elevated pieces with fences, supports, ramps, elevated and ramp signals (D2). **Built (2026-12-24)**; fence front side and ramp slicing wait for step 5.
 3. Placement rules and the items in hand: reach, supports, the ramp and support items, G (D3, D4).
 4. The planner across layers, with supports (D5).
 5. Trains on elevated track and ramps (D2, D6).
