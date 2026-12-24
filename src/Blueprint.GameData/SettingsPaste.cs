@@ -119,6 +119,7 @@ public static class SettingsPaste
             takes = true;
             foreach (var key in OwnFields(group, target)) Copy(source, target, key);
             if (source["control_behavior"] is JsonObject behavior) target["control_behavior"] = behavior.DeepClone();
+            if (group == "signal") FitSignalKind(target, b);
         }
         // Another kind: only an enable condition, and only onto a target with circuit settings.
         else if (HasEnable(from) && HasEnable(to) && source["control_behavior"] is JsonObject sb && sb["circuit_condition"] is JsonObject condition
@@ -129,6 +130,19 @@ public static class SettingsPaste
             SetEnable(tb, to, EnableOf(sb, from));
         }
         return new(takes, recipeChanged);
+    }
+
+    /// <summary>
+    /// Fits a signal's circuit settings to its kind, as the game does on fast replace and settings paste between the two
+    /// (m5-plan C8 item 15): a chain signal has a blue output, given its default (<c>signal-blue</c>) where missing; a rail
+    /// signal has none. A signal with no circuit settings is left as it is.
+    /// </summary>
+    public static void FitSignalKind(JsonObject signal, string type)
+    {
+        if (signal["control_behavior"] is not JsonObject behavior) return;
+        if (type == "rail-chain-signal" && !behavior.ContainsKey("blue_output_signal"))
+            behavior["blue_output_signal"] = new JsonObject { ["type"] = "virtual", ["name"] = "signal-blue" };
+        else if (type == "rail-signal") behavior.Remove("blue_output_signal");
     }
 
     /// <summary>A vehicle's field, written where the game writes it: in place if it is there, else before its inventory and items.</summary>
@@ -162,6 +176,7 @@ public static class SettingsPaste
             or "constant-combinator" or "arithmetic-combinator" or "decider-combinator" or "selector-combinator"
             or "programmable-speaker" or "display-panel" or "lamp" or "train-stop" or "artillery-turret" or "rocket-silo" => info.Type,
         "storage-tank" or "pipe" or "pipe-to-ground" or "infinity-pipe" => "fluid",
+        "rail-signal" or "rail-chain-signal" => "signal", // between and within the two kinds (m5-plan C8 item 15)
         "ammo-turret" or "electric-turret" or "fluid-turret" or "turret" => "turret",
         _ => null,
     };
@@ -181,6 +196,7 @@ public static class SettingsPaste
         "lamp" => ["color", "always_on"],
         "train-stop" => ["station", "manual_trains_limit", "color"],
         "turret" => ["priority-list", "ignore-unprioritised"],
+        "signal" => [],
         "artillery-turret" => ["artillery_auto_targeting"],
         "rocket-silo" => ["launch_to_orbit_automatically"],
         _ => [],

@@ -415,6 +415,13 @@ From `ground_picture_set`. `elevated_picture_set` is stage D: until then, a sign
 - **Paste:** a held blueprint's signals paste as written. A signal pasted where no track (already there or pasted with it, as B4 says for vehicles) gives it a spot is refused as the game refuses a ghost; the session confirms the message (C8, item 6). The too-close and invalid rules apply to pasted signals as the game applies them to ghosts (C8, item 4, with `blueprint_ghost`); a signal pasted onto the same signal already there, the same way round, is left be. Whether it takes the blueprint's settings waits on the session (C8, item 15): `SettingsPaste` has no signal row today (m4-design-step6 §2.2), so nothing pastes between signals.
 - **Track under signals and stops.** Stage B settled a rail with a vehicle on it (B4); a rail with a signal on its spot, or a stop beside it, is not settled. The session (C8, item 16) answers what the game does when such a rail is removed (right button, cut, the deconstruction planner, super-forced build), and whether new track may be laid through a signal, since the signal's default collision mask includes the `rail` layer and the planner's overlap check skips signals today (`MainWindow.Rails.cs`). Until then, the rail goes and the signal or stop stays where it was, drawn without its plate or overlay, as a blueprint with no track draws them.
 
+- **Built (2026-12-24, `SignalPlacement`, `MainWindow.Signals.cs`), with the session's answers.** The hand takes the tile under the cursor and no other: a signal there takes the spot's facing (the first spot the rules allow), and R does nothing. The rules, fitted to the session's readings and held to every one of them by `SignalPlacementTests`:
+  - **invalid alone:** another piece not meeting at the spot's joint passes within 1 tile of the joint (a switch's pieces, a crossing's run), but not exactly through it (a crossing at the joint); or the signal would stand within 0.8 tiles of any track's centre line (alternative spots of half-diagonal ends and curved-a backs, spots in a crossing). All 152 `ALONE` readings and the 24 `ALT` ones;
+  - **too close:** facing the same way, under 1.9 tiles apart or at the same joint; facing about the other way (7 to 9 sixteenths round), at the same joint unless they are its in and out spots (directly across the track), or within 4.3 tiles with their joints one or two pieces apart along the same track; two on one tile, whichever way. 1,929 of the 1,930 `CLOSE` pairs whose spots are valid alone: the one left the game answers differently each way round (a curve's signal at (565.5, 19.5) against the straight's at (562.5, 22.5)), and the designer refuses it. A signal the script stood on a spot the game refuses guards nothing, and is left out;
+  - a drag places one on every free spot along its line; a signal on the very spot of another is a fast replace (or nothing). Placing writes `position` and `direction` only.
+
+  Rail no longer passes through a signal: the planner reports "Rail signal is in the way", and Ctrl+Shift lays it, removing the signal (C8 item 16). Removing track leaves its signals and stops. Fast replace and settings paste between and within the two kinds keep what they share and the wires; `SettingsPaste.FitSignalKind` adds or drops the blue output.
+
 ### C4. Train stops drawn
 
 Today the body (`animations`) and the top (`top_animations`) are drawn. Stage C adds:
@@ -443,6 +450,8 @@ Today the body (`animations`) and the top (`top_animations`) are drawn. Stage C 
 - **Overlaps:** the stop's collision box (1 by 1) against buildings, as any building's.
 - **Paste:** a held blueprint's stops paste as written. A stop pasted with no straight track (already there or pasted with it) beside its spot, or beside a switch, is refused as the game refuses its ghost; the session gives the messages (C8, item 6).
 
+- **Built (2026-12-24, `MainWindow.Signals.cs`):** the stop goes at the cursor's point on the 2-tile grid, facing the way that puts straight ground track 2 tiles to its left (both ways open: the hand's facing first); none beside: "Train stop must be built next to rails". A rail in its box refuses it as any building in the way (the intersection case). R does nothing; placing writes no `station`.
+
 ### C6. Gates across track drawn
 
 Placement is done (stage B: `GateCrosses`, tested by the user). Stage C draws what the game draws for a gate across straight track, in place of its plain pictures:
@@ -451,6 +460,8 @@ Placement is done (stage B: `GateCrosses`, tested by the user). Stage C draws wh
 
 The base goes under the rails and the animation over them; their exact render layers are set against the session's close-up. Each gate takes frame 0, closed, as gates are drawn today. Which tile takes `_left` and which `_right` (likely the gate tile on each side of the track's centre line, since straight track is 2 tiles wide) is settled by the session's close-up (C8, item 10): `gates.png` is too far out to tell. So the gates' rail pictures are built after the session. `Safe Crossing` gets track laid under its gates for the check.
 
+- **Built (2026-12-24, `GateArt.OnRail`, `RailBase`), against `gates-ew.png` and `gates-ns.png`:** the tile on the track's west or north half takes `_left` and draws the base once, centred on the track; the other `_right`. The base lies under the rails; an upright gate's pieces stand over them, a lying gate's lie under them. A gate in hand still draws its plain picture over track.
+
 ### C7. A locomotive near a stop
 
 - **Snap.** A locomotive in hand within `max_snap_to_train_stop_distance` of a stop's spot snaps to it. The distance is 3 by the API's default; the dump leaves it out, so 3 is used, read from the dump if a mod sets it. The spot is the stop's position less 2 tiles to the right and 3 tiles back along its direction, facing the stop's way, so the locomotive's front edge is level with the stop.
@@ -458,6 +469,8 @@ The base goes under the rails and the animation over them; their exact render la
   - Whether "within 3" is measured from that spot or from the stop is confirmed in the session (C8, item 11).
 - **Copy colour.** The game's tooltip (`use-train-stop-color-tooltip`): "The train will copy its color from the destination train stop, updated each time the train leaves a station." So the colour comes from the next destination, not the stop a train stands at, and only once a train runs. The designer draws a locomotive in its own `color` (else the prototype's), copy colour or not, and writes nothing for it. Whether placing a locomotive at a stop writes `color` all the same is confirmed in the session (C8, item 12); if it does, placing writes it as the game does.
 - **Which snap wins.** When a locomotive in hand could both snap to a stop and join a vehicle (B5), the join wins, since a train is built from its end; a locomotive facing against the stop does not snap to it. Both are interim, confirmed in the session (C8, item 11).
+
+- **Built (2026-12-24, `StopSnap`):** with no join near, a locomotive in hand facing within a quarter turn of a stop's way snaps to its spot when the cursor's point on the track is under 3 tiles from it. Checked in the app: snapped from 1.6 tiles behind, stayed from 3.1.
 
 ### C8. The session, in a prepared scenario (`tools/m5-signals`)
 

@@ -141,11 +141,16 @@ public partial class MainWindow
 
     /// <summary>
     /// Whether a building other than track is in a piece's way: its ends, its middle and its centre are
-    /// tried (rails cross rails; signals and supports stand on track, a gate across straight track).
+    /// tried (rails cross rails; supports stand on track, a gate across straight track). A signal on the
+    /// way is in it: the game refuses rail through a signal (m5-plan C8 item 16).
     /// </summary>
-    private bool RailBlocked(BlueprintEntity rail)
+    private bool RailBlocked(BlueprintEntity rail) => RailBlockers(rail).Count > 0;
+
+    /// <summary>The buildings in a piece's way, by index (see <see cref="RailBlocked"/>).</summary>
+    private List<int> RailBlockers(BlueprintEntity rail)
     {
-        if (Canvas.Scene is not { } scene || _history is null || RailPieceOf(rail) is not { } piece) return false;
+        var found = new List<int>();
+        if (Canvas.Scene is not { } scene || _history is null || RailPieceOf(rail) is not { } piece) return found;
         var ends = Rails.Ends(piece);
         var points = new List<Point> { new(piece.X, piece.Y) };
         foreach (var end in ends)
@@ -161,12 +166,38 @@ public partial class MainWindow
             var other = _history.Blueprint.Entities[i];
             var type = _prototypes?.Find(other.Name)?.Type;
             if (type is null || Rails.ShapeOf(type) is not null) continue;
-            if (type is "rail-signal" or "rail-chain-signal" or "rail-support") continue;
+            if (type == "rail-support") continue;
             // A gate stands across straight track along the grid, not along it, nor on a curve or a diagonal (the probe, m5-plan §3.3).
             if (type == "gate" && GateCrosses(other, rail)) continue;
+            if (!found.Contains(i)) found.Add(i);
+        }
+        return found;
+    }
+
+    /// <summary>
+    /// Lays pieces unless something is in their way: then, with Ctrl+Shift (the game's super-forced build), what is in the
+    /// way goes with them where it can be removed (a signal; the game marks it for deconstruction); else the game's message.
+    /// </summary>
+    private bool LayClear(List<BlueprintEntity> pieces)
+    {
+        var blockers = pieces.SelectMany(RailBlockers).Distinct().ToList();
+        if (blockers.Count == 0)
+        {
+            Lay(pieces);
             return true;
         }
-        return false;
+        var blueprint = _history!.Blueprint;
+        var first = blueprint.Entities[blockers[0]];
+        if (!SuperForceBuild || blockers.Any(i => _prototypes!.Find(blueprint.Entities[i].Name) is not { MiningTime: not null }))
+        {
+            Message($"{Pretty(first.Name)} is in the way.");
+            return false;
+        }
+        var removed = blockers.Select(i => blueprint.Entities[i]).ToList();
+        var add = new AddEntities(blueprint, new Fragment(pieces.Select(p => p.Json).ToList(), []));
+        _history.Apply(new CombinedEdit($"{add.Description}, removing {(removed.Count == 1 ? Pretty(removed[0].Name) : $"{removed.Count} buildings")} in the way",
+            [new RemoveEntities(removed), add]));
+        return true;
     }
 
     /// <summary>
@@ -213,12 +244,7 @@ public partial class MainWindow
                 UpdateGhost();
                 return;
             }
-            if (pieces.Any(RailBlocked))
-            {
-                Message("Something other than track is in the rail's way.");
-                return;
-            }
-            Lay(pieces);
+            if (!LayClear(pieces)) return;
             _railFrom = plan.End;
             UpdateGhost();
             return;
@@ -231,13 +257,8 @@ public partial class MainWindow
             return;
         }
         var straight = RailHandAt(world);
-        if (RailBlocked(straight))
-        {
-            Message("Something other than track is in the rail's way.");
-            return;
-        }
         if (RailPieceOf(straight) is not { } piece) return;
-        if (!_history.Blueprint.Entities.Any(e => RailPieceOf(e) is { } p && PieceKey(p) == PieceKey(piece))) Lay([straight]);
+        if (!_history.Blueprint.Entities.Any(e => RailPieceOf(e) is { } p && PieceKey(p) == PieceKey(piece))) LayClear([straight]);
         UpdateGhost();
     }
 

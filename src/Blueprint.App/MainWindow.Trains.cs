@@ -126,10 +126,41 @@ public partial class MainWindow
                 if (d < best) (best, at) = (d, spot.Point);
             }
         }
-        if (track.Stand(at, TrainTrack.WayFor(at, _handFacing), train.JointDistance) is not { } stand)
+        double facing = _handFacing;
+        // With no join near, a locomotive snaps to a stop it faces the way of: its centre 2 tiles to the stop's right and
+        // 3 back, within 3 tiles of there (max_snap_to_train_stop_distance, exclusive; m5-plan C7, C8 item 11). The join wins.
+        if (best >= TrainJoinSnap && info.Type == "locomotive" && StopSnap(track, at, facing) is { } stopSpot)
+            (at, facing) = stopSpot;
+        if (track.Stand(at, TrainTrack.WayFor(at, facing), train.JointDistance) is not { } stand)
             return new VehiclePlan(NewVehicle(info, at.X, at.Y, _handFacing), new PlacementCheck(Verdict.Refused, offTrack), []);
         var entity = NewVehicle(info, stand.X, stand.Y, stand.Orientation);
         return new VehiclePlan(entity, CheckVehicle(info, train, entity), JoinsOf(track, entity, train));
+    }
+
+    /// <summary>How near a stop's locomotive spot a locomotive in hand snaps to it (the API's default; the dump sets none).</summary>
+    private const double StopSnapReach = 3;
+
+    /// <summary>The spot of the nearest stop a locomotive at <paramref name="at"/> facing <paramref name="facing"/> snaps to, with its facing; null for none.</summary>
+    private (TrackPoint Point, double Facing)? StopSnap(TrainTrack track, TrackPoint at, double facing)
+    {
+        (TrackPoint, double)? found = null;
+        double best = StopSnapReach;
+        foreach (var stop in _history!.Blueprint.Entities)
+        {
+            if (Math.Abs(stop.X - at.X) > 8 || Math.Abs(stop.Y - at.Y) > 8 || _prototypes!.Find(stop.Name)?.Type != "train-stop") continue;
+            int d = stop.Direction;
+            var (hx, hy) = Rails.Heading(d);
+            var (rx, ry) = Rails.Heading((d + 4) % 16);
+            double sx = stop.X - 2 * rx - 3 * hx, sy = stop.Y - 2 * ry - 3 * hy;
+            double gap = Distance(sx, sy, at.X, at.Y);
+            if (gap >= best) continue;
+            // facing against the stop it doesn't snap (11f)
+            double turn = Math.Abs(((facing - d / 16.0) % 1 + 1.5) % 1 - 0.5);
+            if (turn >= 0.25) continue;
+            if (track.Nearest(sx, sy, 0.5) is not { } point) continue;
+            (best, found) = (gap, (point, d / 16.0));
+        }
+        return found;
     }
 
     /// <summary>The placed vehicles a vehicle standing at its place would join: one whose joint stands just past either end.</summary>

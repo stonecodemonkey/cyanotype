@@ -399,9 +399,10 @@ public sealed class Scene
         Func<int, int, EntityInfo?> pipeAt = (x, y) => pipes.TryGetValue((x, y), out var p) ? p.Info : null;
         Func<int, int, WallAt?> wallAt = (x, y) => walls.TryGetValue((x, y), out var w) ? w : null;
         var facings = FacingsOf(blueprint, prototypes);
+        var straightAt = StraightAt(entities, prototypes);
         for (int i = 0; i < items.Length; i++)
             items[i] = Layout(entities[i], prototypes, onPlatform, circuitWired.Contains(entities[i].EntityNumber), at, ports.Contains, pipeAt, wallAt,
-                facings.TryGetValue(entities[i].EntityNumber, out int picture) ? picture : null, railAt, track, signalTurn);
+                facings.TryGetValue(entities[i].EntityNumber, out int picture) ? picture : null, railAt, track, signalTurn, straightAt);
         AddConnections(items, entities, prototypes, onPlatform);
         AddBeltReaders(items, entities, prototypes, circuitWired, at);
         return new Scene(items, tiles ?? BuildTiles(blueprint, prototypes), BuildWires(blueprint, items, prototypes, at, facings))
@@ -469,13 +470,26 @@ public sealed class Scene
     /// and a patch and a red light towards each gate it joins; a gate's picture for its line, and an upright
     /// gate's piece reaching down onto what it joins below.
     /// </summary>
-    private static List<SpriteLayer>? WallSprites(Format.BlueprintEntity e, EntityInfo info, Func<int, int, WallAt?> walls)
+    private static List<SpriteLayer>? WallSprites(Format.BlueprintEntity e, EntityInfo info, Func<int, int, WallAt?> walls,
+        Func<double, double, bool, RailPiece?>? straightAt = null)
     {
         int x = (int)Math.Floor(e.X), y = (int)Math.Floor(e.Y);
         var self = new WallAt(-1, info, e.Direction);
         if (info.Gate is { } gate)
         {
             bool upright = GateArt.Upright(e.Direction);
+            // Across straight track: the rail pictures, the half of the track it stands on picking left or right (m5-plan C6).
+            if (straightAt?.Invoke(e.X, e.Y, upright) is { } across && (upright ? e.Y < across.Y : e.X < across.X) is var left
+                && gate.OnRail[upright ? 1 : 0, left ? 0 : 1] is { } onRail)
+            {
+                var drawn = new List<SpriteLayer>();
+                // the west or north half draws the base, once, centred on the track
+                if (left && gate.RailBase[upright ? 1 : 0] is { } railBase)
+                    foreach (var l in railBase)
+                        drawn.Add(upright ? l with { ShiftY = l.ShiftY + across.Y - e.Y } : l with { ShiftX = l.ShiftX + across.X - e.X });
+                drawn.AddRange(onRail);
+                return drawn;
+            }
             var layers = new List<SpriteLayer>(upright ? gate.Vertical : gate.Horizontal);
             if (upright && gate.WallPatch is { } patch && WallJoins(self, 2, walls(x, y + 1))) layers.AddRange(patch);
             return layers;
@@ -793,7 +807,8 @@ public sealed class Scene
     private static SceneItem Layout(Format.BlueprintEntity e, Prototypes? prototypes, bool platform, bool wired,
         Func<int, int, Conveyor?>? conveyors = null, Func<(int X, int Y, int Way, string Category), bool>? joined = null,
         Func<int, int, EntityInfo?>? pipes = null, Func<int, int, WallAt?>? walls = null, int? picture = null,
-        Func<RailEnd, int>? railEnds = null, TrainTrack? track = null, Func<double, double, int, int?>? signalTurn = null)
+        Func<RailEnd, int>? railEnds = null, TrainTrack? track = null, Func<double, double, int, int?>? signalTurn = null,
+        Func<double, double, bool, RailPiece?>? straightAt = null)
     {
         EntityInfo? info = prototypes?.Find(e.Name);
         int dir4 = picture ?? SpriteReader.Direction4(e.Direction); // a pole's picture follows its wires
@@ -837,7 +852,7 @@ public sealed class Scene
             item.Sprites = stop.Select(l => l.Overlay ? l with { Tint = stopColour } : l).ToList();
         if (info is not null && ConveyorSprites(e, info, conveyors ?? ((_, _) => null)) is { } pieces) item.Sprites = pieces;
         if (info?.Pipe is not null && PipeSprites(e, info, joined ?? (_ => false), pipes ?? ((_, _) => null)) is { } pipe) item.Sprites = pipe;
-        if (info is { Wall: not null } or { Gate: not null } && WallSprites(e, info, walls ?? ((_, _) => null)) is { } wallLayers) item.Sprites = wallLayers;
+        if (info is { Wall: not null } or { Gate: not null } && WallSprites(e, info, walls ?? ((_, _) => null), straightAt) is { } wallLayers) item.Sprites = wallLayers;
         if (info?.Rail is not null && RailSprites(e, info, railEnds) is { } railLayers) item.Sprites = railLayers;
         if (RailOf(e, info) is { } railPiece)
         {
@@ -885,6 +900,27 @@ public sealed class Scene
     /// A locomotive or wagon (m5-plan §5 B3): its picture at its orientation, coloured, its wheels turned to the track
     /// under each joint; its collision box and its selection box turned with it.
     /// </summary>
+    /// <summary>
+    /// The straight ground piece across which a gate at (x, y) stands, if any: running east-west under an upright gate,
+    /// north-south under a lying one (pieces sit on odd coordinates, 2 tiles long).
+    /// </summary>
+    private static Func<double, double, bool, RailPiece?> StraightAt(IReadOnlyList<Format.BlueprintEntity> entities, Prototypes? prototypes)
+    {
+        Dictionary<(int X, int Y, bool EastWest), RailPiece>? straights = null;
+        return (x, y, upright) =>
+        {
+            if (straights is null)
+            {
+                straights = [];
+                foreach (var e in entities)
+                    if (RailOf(e, prototypes?.Find(e.Name)) is { Shape: RailShape.Straight, Elevated: false, Direction: 0 or 4 } p)
+                        straights[((int)p.X, (int)p.Y, p.Direction == 4)] = p;
+            }
+            static int Odd(double v) => (int)Math.Floor(v) is var f && (f % 2 + 2) % 2 == 1 ? f : f + 1;
+            return straights.TryGetValue((Odd(x), Odd(y), upright), out var piece) ? piece : null;
+        };
+    }
+
     /// <summary>A signal or stop on elevated track (<c>rail_layer: "elevated"</c>): drawn as before until stage D.</summary>
     private static bool IsElevated(Format.BlueprintEntity e) =>
         e.Json["rail_layer"] is System.Text.Json.Nodes.JsonValue v && v.TryGetValue(out string? layer) && layer == "elevated";

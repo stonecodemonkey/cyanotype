@@ -136,16 +136,36 @@ public sealed class WallArt
 /// wall running up and down (<c>vertical_animation</c>), one facing east or west in a wall running
 /// across (<c>horizontal_animation</c>). It joins walls and gates along that line only (the game's
 /// <c>wall_neighbours</c>). An upright gate with a wall or gate joined below it also draws the piece
-/// that reaches down onto it (<c>wall_patch</c>).
+/// that reaches down onto it (<c>wall_patch</c>). Across straight track (m5-plan §6 C6) a gate draws its rail pictures
+/// instead, an upright gate's on east–west track (<c>vertical_rail_*</c>), a lying gate's on north–south track
+/// (<c>horizontal_rail_*</c>): the tile on the track's west or north half takes the <c>_left</c> piece and draws the
+/// base once, centred on the track; the other takes <c>_right</c>. As the session's close-ups show (<c>gates-ew.png</c>,
+/// <c>gates-ns.png</c>): the base lies under the rails; an upright gate's pieces stand over them, a lying gate's under.
 /// </summary>
 public sealed record GateArt(IReadOnlyList<SpriteLayer> Vertical, IReadOnlyList<SpriteLayer> Horizontal, IReadOnlyList<SpriteLayer>? WallPatch)
 {
+    /// <summary>Across track: by upright (0 lying, 1 upright) and half (0 left, 1 right), the piece; null when the prototype has none.</summary>
+    public IReadOnlyList<SpriteLayer>?[,] OnRail { get; init; } = new IReadOnlyList<SpriteLayer>?[2, 2];
+
+    /// <summary>Across track: by upright (0 lying, 1 upright), the base, drawn once at the track's centre.</summary>
+    public IReadOnlyList<SpriteLayer>?[] RailBase { get; init; } = new IReadOnlyList<SpriteLayer>?[2];
+
     public static GateArt? Read(JsonElement prototype)
     {
         var vertical = Frame0(prototype, "vertical_animation");
         var horizontal = Frame0(prototype, "horizontal_animation");
         if (vertical is null || horizontal is null) return null;
-        return new GateArt(vertical, horizontal, Frame0(prototype, "wall_patch"));
+        var onRail = new IReadOnlyList<SpriteLayer>?[2, 2];
+        var railBase = new IReadOnlyList<SpriteLayer>?[2];
+        int baseLayer = RenderLayers.Of("ground-patch-higher"), underRails = RenderLayers.Of("ground-patch-higher2");
+        foreach (var (upright, line) in new[] { (0, "horizontal"), (1, "vertical") })
+        {
+            railBase[upright] = Frame0(prototype, line + "_rail_base")?.Select(l => l with { Layer = baseLayer }).ToList();
+            for (int half = 0; half < 2; half++)
+                if (Frame0(prototype, line + "_rail_animation_" + (half == 0 ? "left" : "right")) is { } piece)
+                    onRail[upright, half] = upright == 1 ? piece : piece.Select(l => l with { Layer = underRails }).ToList();
+        }
+        return new GateArt(vertical, horizontal, Frame0(prototype, "wall_patch")) { OnRail = onRail, RailBase = railBase };
     }
 
     /// <summary>Whether a gate facing this way (0 to 15) stands in a wall running up and down.</summary>

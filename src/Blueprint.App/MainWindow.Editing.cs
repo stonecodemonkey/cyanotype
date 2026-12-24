@@ -234,6 +234,7 @@ public partial class MainWindow
         entity.X = left + w / 2 - (box.Left + box.Right) / 2;
         entity.Y = top + h / 2 - (box.Top + box.Bottom) / 2;
         Pair(entity, info);
+        if (TakesTrackFacing(info)) FaceTrack(entity, info); // a signal or stop faces as the track where it stands says
         return entity;
     }
 
@@ -472,6 +473,7 @@ public partial class MainWindow
                 Y = _dragAxis == 2 ? _dragFrom.Y + j * step : _dragFrom.Y,
             };
             Pair(at, info); // where it stands, among those the drag has placed so far
+            if (TakesTrackFacing(info)) FaceTrack(at, info);
             var check = CheckPlacement(info, at, replace: true, clear: SuperForceBuild);
             if (check.Verdict != Verdict.Refused && (check.Missing is null || ForceBuild)) // what can't go is skipped quietly
                 Build(at, check);
@@ -501,7 +503,10 @@ public partial class MainWindow
         }
         var blueprint = _history!.Blueprint;
         BlueprintEntity? old = check.Replaces >= 0 && check.Replaces < blueprint.Entities.Count ? blueprint.Entities[check.Replaces] : null;
-        bool sameType = old is not null && _prototypes!.Find(old.Name)?.Type == _prototypes.Find(entity.Name)?.Type;
+        var oldType = old is null ? null : _prototypes!.Find(old.Name)?.Type;
+        var newType = _prototypes!.Find(entity.Name)?.Type;
+        // A rail signal and a chain signal replace each other keeping what they share and their wires (m5-plan C8 item 15).
+        bool sameType = old is not null && (oldType == newType || oldType is "rail-signal" or "rail-chain-signal" && newType is "rail-signal" or "rail-chain-signal");
         if (old is not null && sameType)
         {
             // Replacing one of its own type (a chest, a belt, a pole) keeps its settings and wires, as the game does.
@@ -509,6 +514,7 @@ public partial class MainWindow
             foreach (var (key, value) in old.Json)
                 if (!entity.Json.ContainsKey(key) && key is not ("entity_number" or "name" or "position" or "direction" or "mirror" or "quality" or "type"))
                     entity.Json[key] = value?.DeepClone();
+            if (oldType != newType && newType is not null) SettingsPaste.FitSignalKind(entity.Json, newType);
         }
         var add = new AddEntities(blueprint, new Fragment([entity.Json], []));
         var edits = new List<IEdit>();
@@ -718,7 +724,11 @@ public partial class MainWindow
         }
         if (_hand is not null)
         {
-            if (_prototypes.Find(_hand) is { } held) _handDirection = Turn(_handDirection, held.Directions, back);
+            if (_prototypes.Find(_hand) is { } held)
+            {
+                if (TakesTrackFacing(held)) return; // R does nothing with a signal or stop in hand: the track sets its facing (C8 items 5, 8)
+                _handDirection = Turn(_handDirection, held.Directions, back);
+            }
             UpdateGhost();
             return;
         }

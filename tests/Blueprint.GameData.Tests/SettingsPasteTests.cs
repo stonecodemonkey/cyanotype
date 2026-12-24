@@ -197,4 +197,27 @@ public sealed class SettingsPasteTests
         // Nothing between a locomotive and a cargo wagon.
         Assert.IsFalse(Paste("""{"name":"locomotive","orientation":0.25,"color":{"r":1,"g":0,"b":0,"a":1}}""", """{"name":"cargo-wagon","orientation":0.25,"inventory":null}""").Result.Takes);
     }
+
+    /// <summary>
+    /// Signals (m5-plan C8 item 15): between and within the two kinds, every circuit field they share; a chain signal
+    /// made from a rail signal gets its default blue output, a rail signal made from a chain signal drops it.
+    /// </summary>
+    [TestMethod]
+    public void SignalsPasteWhatTheKindsShare()
+    {
+        const string Rail = """{"name":"rail-signal","position":{"x":0.5,"y":0.5},"direction":4,"control_behavior":{"circuit_close_signal":true,"circuit_condition":{"first_signal":{"type":"virtual","name":"signal-A"},"constant":3,"comparator":">"},"circuit_read_signal":false,"red_output_signal":{"type":"virtual","name":"signal-R"},"orange_output_signal":{"type":"virtual","name":"signal-yellow"},"green_output_signal":{"type":"virtual","name":"signal-green"}}}""";
+        const string Chain = """{"name":"rail-chain-signal","position":{"x":2.5,"y":0.5},"direction":4,"control_behavior":{"circuit_close_signal":false,"circuit_read_signal":true,"red_output_signal":{"type":"virtual","name":"signal-red"},"orange_output_signal":{"type":"virtual","name":"signal-yellow"},"green_output_signal":{"type":"virtual","name":"signal-green"},"blue_output_signal":{"type":"virtual","name":"signal-B"}}}""";
+        var (result, chain) = Paste(Rail, Chain);
+        Assert.IsTrue(result.Takes);
+        AssertJson("""{"name":"rail-chain-signal","position":{"x":2.5,"y":0.5},"direction":4,"control_behavior":{"circuit_close_signal":true,"circuit_condition":{"first_signal":{"type":"virtual","name":"signal-A"},"constant":3,"comparator":">"},"circuit_read_signal":false,"red_output_signal":{"type":"virtual","name":"signal-R"},"orange_output_signal":{"type":"virtual","name":"signal-yellow"},"green_output_signal":{"type":"virtual","name":"signal-green"},"blue_output_signal":{"type":"virtual","name":"signal-blue"}}}""", chain);
+        var (_, rail) = Paste(Chain, Rail);
+        Assert.IsFalse(rail["control_behavior"]!.AsObject().ContainsKey("blue_output_signal"));
+        Assert.AreEqual("signal-red", rail["control_behavior"]!["red_output_signal"]!["name"]!.GetValue<string>());
+        var (_, same) = Paste(Chain, Chain.Replace("2.5", "4.5"));
+        Assert.AreEqual("signal-B", same["control_behavior"]!["blue_output_signal"]!["name"]!.GetValue<string>());
+        // a signal with no circuit settings takes none and gains none
+        var bare = JsonNode.Parse("""{"name":"rail-signal","direction":4}""")!.AsObject();
+        SettingsPaste.FitSignalKind(bare, "rail-chain-signal");
+        Assert.IsFalse(bare.ContainsKey("control_behavior"));
+    }
 }

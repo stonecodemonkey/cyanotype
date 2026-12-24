@@ -94,6 +94,8 @@ public partial class MainWindow
     /// </summary>
     private PlacementCheck CheckPlacement(EntityInfo info, BlueprintEntity entity, bool replace = false, bool clear = false)
     {
+        // By hand, a signal goes only on a spot the rules allow and a stop only beside straight track (m5-plan C3, C5).
+        if (replace && TakesTrackFacing(info) && TrackRefusal(info, entity) is { } offTrack) return new(Verdict.Refused, offTrack);
         var mask = info.Rules?.Mask;
         var blueprint = _history?.Blueprint;
         bool InTheWay(int i)
