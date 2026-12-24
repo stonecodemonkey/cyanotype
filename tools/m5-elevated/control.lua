@@ -889,10 +889,13 @@ local answers = {}    -- question id -> choice
 local state = { order = 0, prepared = {}, joints = {}, pending = {}, area = nil, counts0 = nil, last_cursor = nil }
 local CASES = {}
 
-local function ring(name, x, y, what, small)
+-- up: draw the ring that many tiles north of (x, y), where elevated track at (x, y) is drawn (3 tiles up); the
+-- ring is still recorded at (x, y), the position the game gives what is built there.
+local function ring(name, x, y, what, small, up)
+  local dy = up or 0
   rendering.draw_circle({ color = GOLD, radius = small and 0.25 or 0.4, width = small and 2 or 3, filled = false,
-    target = { x, y }, surface = surface })
-  rendering.draw_text({ text = name, surface = surface, target = { x, y + (small and 0.25 or 0.5) }, color = GOLD,
+    target = { x, y - dy }, surface = surface })
+  rendering.draw_text({ text = name, surface = surface, target = { x, y - dy + (small and 0.25 or 0.5) }, color = GOLD,
     scale = small and 0.8 or 1.5, alignment = "center" })
   local r = { name = name, x = x, y = y, what = what, result = "—" }
   rings[#rings + 1] = r
@@ -1091,8 +1094,10 @@ local function plan_case(t)
       end
       mark_prepared(ents)
       local E = high.joints[#high.joints].position
-      ring("start", E.x, E.y, "the start: the end to click first")
-      for i, r in ipairs(t.rings) do ring(tostring(i), E.x + r[1], E.y + r[2], "click " .. i) end
+      ring("start", E.x, E.y, "the start: the end to click first", false, 3)
+      for i, r in ipairs(t.rings) do
+        ring(tostring(i), E.x + r[1], E.y + r[2], "click " .. i .. (r[3] and " (ground)" or ""), false, (not r[3]) and 3 or nil)
+      end
       state.area = { { -40, -70 }, { 110, 40 } }
     end,
   }
@@ -1135,7 +1140,7 @@ CASES["plan-down"] = plan_case({ title = "Planner: an elevated run that ends on 
   steps = plan_steps({ "4. Left-click ring 1 (still elevated).",
     "5. Press G until the status line says the rail layer is ground. Left-click ring 2, then ring 3." }),
   expect = "A ramp down in the path; supports only on the elevated part.",
-  rings = { { 20, 0 }, { 40, 0 }, { 60, 0 } } })
+  rings = { { 20, 0 }, { 40, 0, "ground" }, { 60, 0, "ground" } } })
 CASES["plan-ghost"] = plan_case({ title = "Planner: the ramp run again as ghosts (Shift)", start = "ramp",
   tests = "Whether a plan placed as ghosts (Shift+click) gets support ghosts, and where.",
   steps = plan_steps({ "4. Shift+left-click ring 1, then ring 2, then ring 3 (Shift each time: ghosts)." }),
