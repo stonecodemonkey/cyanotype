@@ -94,4 +94,32 @@ public sealed class RollingStockProbeTests
         foreach (var l in report) TestContext.WriteLine(l);
         File.WriteAllLines(Path.Combine(Path.GetTempPath(), "bpd-rolling-stock-curves.txt"), report);
     }
+
+    /// <summary>The train session's blueprint (B7, items 1, 10 and 11), saved from the game into the library.</summary>
+    private const string Session = @"C:\My\factorio\blueprints\train-test.txt";
+
+    [TestMethod]
+    public void InTheSessionEveryVehicleStandsOnTheTrack()
+    {
+        if (!File.Exists(Session)) Assert.Inconclusive("No session blueprint at " + Session);
+        var blueprint = new Format.Blueprint((JsonObject)BlueprintString.Decode(File.ReadAllText(Session).Trim())["blueprint"]!);
+        var pieces = blueprint.Entities
+            .Select(e => Rails.ShapeOf(e.Name) is { } s ? new RailPiece(s.Shape, s.Elevated, e.Direction, e.X, e.Y) : (RailPiece?)null)
+            .OfType<RailPiece>().ToList();
+        double Track(double x, double y) => pieces.Min(p => Math.Abs(p.X - x) < 8 && Math.Abs(p.Y - y) < 8 ? Rails.DistanceTo(p, x, y) : double.PositiveInfinity);
+        var report = new List<string>();
+        double worstJoint = 0, worstCentre = 0;
+        foreach (var e in blueprint.Entities.Where(e => e.Json["orientation"] is not null))
+        {
+            double x = e.X, y = e.Y, o = (double)e.Json["orientation"]!;
+            double hx = Math.Sin(2 * Math.PI * o), hy = -Math.Cos(2 * Math.PI * o);
+            double j = Math.Max(Track(x + 2 * hx, y + 2 * hy), Track(x - 2 * hx, y - 2 * hy)), c = Track(x, y);
+            worstJoint = Math.Max(worstJoint, j);
+            worstCentre = Math.Max(worstCentre, c);
+            report.Add($"{e.Name,-16} ({x:0.###}, {y:0.###}) o {o:0.0000}: joints {j:0.000} off, centre {c:0.000} off");
+        }
+        report.Add($"worst: joints {worstJoint:0.000}, centre {worstCentre:0.000}");
+        foreach (var l in report) TestContext.WriteLine(l);
+        File.WriteAllLines(Path.Combine(Path.GetTempPath(), "bpd-rolling-stock-session.txt"), report);
+    }
 }
