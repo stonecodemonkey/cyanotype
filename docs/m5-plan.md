@@ -352,23 +352,162 @@ Items 12 and 13, and item 4's wagons, are done by script when the scenario start
 
 ## 6. Stage C: signals and stops
 
-- **Drawn:** a signal's structure, its alignment slot and the rail piece under it, as §3.1 item 5 shows. The stop's overlay, body, top and colour, on the layers from item 6.
-- **A signal in hand** snaps to the nearest signal spot (§3.1 item 1) within reach of the cursor, takes `rail_layer` from the rail there, and faces as the spot says. Away from any spot it is refused with the game's messages: "Rail signals must be built next to rails", "Too close to existing rail signal", "Invalid rail signal position".
-- **A stop in hand** snaps beside straight track, 2 tiles to the right of the direction of travel; elsewhere it is refused with "__1__ must be built next to rails".
-- **Paste grid:** train stops paste on the 2-tile grid. The prototype docs force it to 2, but the dump gives `train-stop` no `build_grid_size`, so `PrototypeInfo.PasteGrid` gives 1 today. A fix.
-- **Gates across track:** a gate built across straight track draws its rail pictures (`horizontal_rail_animation_*`, `vertical_rail_*`, `*_rail_base`), where §3.1 item 9 allows it. `Safe Crossing` has gates and a signal without rails; the check adds track under it.
-- **A locomotive near a stop** snaps to it (`max_snap_to_train_stop_distance` 3, the API's default; the dump leaves it out), and "copy colour from train stop" takes the stop's colour.
-- **Rail block colours:** with a signal in hand, the track's blocks are coloured, from the segment pictures and `rail_segment_colors`. Which colour each block takes and when they show is engine behaviour: to confirm against a game screenshot (§10, item 7).
-- **Windows:** the rail signal, chain signal and train stop windows already exist (M4 step 4a).
+Draft 5 (2026-12-24): draft 1 with four reviews' points folded in (13, 14, 6 and 8); **approved by the user (2026-12-24)**. The facts come from:
+- the dump: `ground_picture_set`, the train stop's pictures and the gate's rail pictures;
+- the game's own lua: `data/base/graphics/entity/rail-signal/rail-signal-ground.lua`, whose comments name the 192 picture slots;
+- the API's prototype and runtime docs (`doc-html`), for defaults the dump leaves out;
+- the probe (§3.3; `STOP` and `OVL` in `results.txt`, and the shots `signals-close.png`, `stop-close.png`, `block-view.png`, `ghosts.png` and `gates.png`);
+- every signal and stop in the user's library;
+- the B session's `train-test` blueprint, for the locomotive snap.
+
+What none of them settles goes to a session (C8) before the part that needs it is built.
+
+### C1. What signals and stops are in a blueprint (from the library)
+
+- **Signals** (`rail-signal`, `rail-chain-signal`) have:
+  - `position` and a 16-way `direction`, left out when 0;
+  - `rail_layer: "elevated"` only on elevated track. Ground signals leave it out: all 95 ground signals in the library do, and all 13 elevated ones (in `Raised Round-about`) write it;
+  - the circuit fields M4 4a already edits.
+- **Every ground signal with track stands on a signal spot.** The 90 ground signals in blueprints with track all stand exactly on an `in_signal` or `out_signal` spot of an end of a piece in the same blueprint (`RailTable`), matching position and direction: 29 on straight rail, 53 on curved-a, 5 on a spot a straight and a curved-a share, 3 on half-diagonal. None stands on an alternative spot.
+  - Alternative spots exist only at ends whose direction is odd: both ends of a half-diagonal, a curved-a's back and a curved-b's front. When the game uses them is to confirm (C8, item 2).
+  - The other 5 are in blueprints with no track (`01 Every 4a type`, `Safe Crossing`, `Upgrade demo`). A blueprint is drawn as written, so they stay where they are, drawn without their plate on the rail (C2).
+- **Train stops:**
+  - `position` on odd coordinates (x mod 2 = 1, y mod 2 = 1);
+  - `direction` 0, 4, 8 or 12, left out when 0;
+  - `station`, `color`, `manual_trains_limit` and the rest, as M4 4a.
+- **Every stop beside track in the library stands 2 tiles to the right of its direction of travel**, beside straight track along the grid. In `Train Stuff`: facing east (4) at the rail's y + 2 (12 stops), facing west (12) at y − 2 (3), facing north (0) at x + 2 (3), facing south (8) at x − 2 (2); the rest of the library (`Science Lab`, `train-test`) keeps the same rule. The probe agrees:
+  - for an east–west rail at (141, 221), `can_place_entity` accepted dy −3, −2, +1 and +2, dx −1 and 0, with directions 12/14 and 4/6; the engine snaps position to the odd grid and direction to 4 ways, so the answers reduce to two spots: y 223 facing east and y 219 facing west;
+  - none fits beside diagonal, half-diagonal or elevated track.
+- **A stop with no track** (`01 Every 4a type` has one at (40, 0), on even coordinates, in a game export) is drawn as written, as signals with no track are, without its rail overlay. Where such a stop lands when pasted (the game moves a held blueprint on the 2-tile grid when it holds 2-grid entities, so an even stop can never reach an odd, beside-track spot unless the game offsets it) is learned in the session (C8, item 6), and the paste follows it.
+- **What placing writes.** The game gives every stop it builds a name of its own, picked from its backer list (four of `train-test`'s stops, as the game named them, are "Smarty", "einboeserZwilling", "Will forney", "Northern Performance"; the fifth, "Case 9 green", was named in the session). The designer doesn't pick one. But every one of the library's 27 stops writes `station`, 14 of them as `""`, so no export shows a stop without the field. Until the session says which the game takes and what it builds from each (C8, item 14), a stop placed in the designer writes no `station`; its window shows the name empty. A signal placed writes only `position` and `direction`. Both are confirmed by an export in the session (C8, item 14), and `PlacedDefaults` gains whatever it shows the game writes.
+
+### C2. Signals drawn
+
+From `ground_picture_set`. `elevated_picture_set` is stage D: until then, a signal with `rail_layer: "elevated"` (the 13 in `Raised Round-about`) keeps today's drawing, and C2's code leaves it alone.
+
+- **Structure** (the post and its lamps), on `structure_render_layer` (floor-mechanics). Its frame comes from two things:
+  - the **direction**: the slot's entry in `structure_align_to_animation_index`. In the base game that is the signal's direction for all 12 slots of a direction;
+  - the **colour**: `signal_color_to_structure_frame_index`. The rail signal has green 0, yellow 1, red 2. The chain signal has none 0, red 0, yellow 1, green 2, blue 3.
+  - The structure's second layer (`rail-signal-lights`, additive, `draw_as_light`) takes the same frame, drawn as the designer draws other `draw_as_light` layers. The picture set's `lights` (one per colour, with a shift) is emitted light, not a sprite, and is not drawn, as the designer draws no other building's light.
+- **The colour shown.** No trains run in the designer (§11), so a placed signal shows what the game shows on empty track. That is not always green: `signals-close.png` shows rail signals green on a plain straight, but `block-view.png` (the curve run and junction, empty) shows some red or orange beside green ones, so the colour depends on the layout (a block with no exit, a lone signal, signals facing each other; the chain signal by the signals beyond it). The rule is fitted first to `block-view.png` and `curves.png` (C11, step 2), then confirmed and corrected by the session (C11, step 4) (C8, item 1, with those layouts for both kinds; §10, item 7), with what a ghost shows. Until the rule is fitted, both kinds show green.
+- **The plate on the rail** (`rail_piece`), on the render layer `rail-chain-signal-metal`. Its frame is `align_to_frame_index[slot]`, where slot = direction × 12 + turn × 4 + parity. The game's lua names them:
+  - **turn** is "Left turn", "Straight/Multi" or "Right turn": the rail at the signal's end goes left, straight, or right (or several ways at once, "Multi");
+  - **parity** is X0Y0, X1Y0, X0Y1 or X1Y1. Whose x and y (the signal's tile, or the end's position) and which rail counts as "turn" (the piece the spot belongs to, or the one beyond the end) are fitted to the probe's shots first: `signals-close.png`, `curves.png`, `diagonal.png` and `long-straight.png` together show signals of many directions, turns and parities. A test then holds the rule to them. Whatever the shots leave open goes to the session (C8, item 1).
+  - With `hide_if_not_connected_to_rails` (true by default), a signal with no rail at its spot draws no plate, as in `Safe Crossing`.
+- **Circuit connector:** `ground_picture_set.circuit_connector` has 16 entries, one per direction: the connector's sprites and its red and green wire points. A signal draws `circuit_connector[direction]`, and its wires end at those points (M2's wires and M4's red and green by hand). The app reads only a prototype's top-level `circuit_connector` today, so signals have none; `Safe Crossing` (in the check) and `01 Every 4a type` have wired signals.
+- **Selection box:** the prototype's, moved by `selection_box_shift[slot]`. The shifts are not zero: the rail signal's direction 1 is (−0.12, 0), direction 2 (0.2, 0.2), direction 4 (0, 0.25), and the chain signal has its own. The lua notes it is game state, so hover and the right button use it. A test holds a few slots of each kind.
+- **Zoomed out,** where sprites aren't drawn, a signal is drawn as other small buildings are.
+
+### C3. Signals in hand
+
+- **Snap.** The hand takes the signal spot nearest the cursor among every ground piece's ends: in, out, and the alternatives once C8, item 2 says when they count. The signal faces as the spot says, and takes `rail_layer` from the piece (ground in C). How near the cursor must be is learned in the session (C8, item 3). Until then the designer uses 2 tiles, the vehicles' reach (B4). The cursor alone picks the spot, and so the side; the hand's facing and R play no part until the session says otherwise (C8, item 5).
+- **Refusals,** with the game's messages:
+  - no spot within reach: `rail-signals-must-be-built-next-to-rail`, "Rail signals must be built next to rails";
+  - a spot too near another signal: `too-close-to-existing-rail-signal`, "Too close to existing rail signal";
+  - a spot the game won't take: `invalid-rail-signal-position`, "Invalid rail signal position".
+
+  Which spots give the last two (how near is too near; which spots are invalid, such as one inside a crossing, where the probe's `OVL` found a signal allowed) is learned by script in the session (C8, item 4): `can_place_entity` at every spot of a test layout, with and without a signal beside it.
+- **Surfaces:** signals have `surface_conditions` gravity ≥ 1, refused on a platform by M2's rule.
+- **Overlaps:** the signal's collision box (0.4 by 0.4) against other buildings by collision mask, as any building's: its mask (floor, item, rail, water_tile) shares `item` with chests and the like, refused with `entity-in-the-way`, "__1__ is in the way". **Rails never block a signal:** their masks share floor, item and rail with it, and a spot at a crossing lies inside the other piece's box (the N–S piece at (9, 9) has its in spot at (7.5, 8.5), inside the E–W piece at (7, 9)), yet the probe's `OVL` allows a signal there by hand and as a ghost. So the mask test skips rails for signals, beside the gate's exception in `CheckPlacement`, and the spot, too-close and invalid rules stand in for it.
+- **R and drag** in the game are learned in the session (C8, item 5): whether R moves the hand to the other side's spot, and whether a drag places one signal per spot passed.
+- **Fast replace:** the rail signal and the chain signal share `fast_replaceable_group` `rail-signal`, so one dropped on the other replaces it, keeping its position and direction. The two kinds' circuit fields differ (the chain signal has a blue output signal), so what the replacement keeps is learned in the session (C8, item 15) and the designer keeps exactly that; until then it keeps the fields both kinds have and drops the rest.
+- **Paste:** a held blueprint's signals paste as written. A signal pasted where no track (already there or pasted with it, as B4 says for vehicles) gives it a spot is refused as the game refuses a ghost; the session confirms the message (C8, item 6). The too-close and invalid rules apply to pasted signals as the game applies them to ghosts (C8, item 4, with `blueprint_ghost`); a signal pasted onto the same signal already there, the same way round, is left be. Whether it takes the blueprint's settings waits on the session (C8, item 15): `SettingsPaste` has no signal row today (m4-design-step6 §2.2), so nothing pastes between signals.
+- **Track under signals and stops.** Stage B settled a rail with a vehicle on it (B4); a rail with a signal on its spot, or a stop beside it, is not settled. The session (C8, item 16) answers what the game does when such a rail is removed (right button, cut, the deconstruction planner, super-forced build), and whether new track may be laid through a signal, since the signal's default collision mask includes the `rail` layer and the planner's overlap check skips signals today (`MainWindow.Rails.cs`). Until then, the rail goes and the signal or stop stays where it was, drawn without its plate or overlay, as a blueprint with no track draws them.
+
+### C4. Train stops drawn
+
+Today the body (`animations`) and the top (`top_animations`) are drawn. Stage C adds:
+
+- **The rail overlay** (`rail_overlay_animations`, by direction): the platform drawn across the rail. It has no `apply_runtime_tint` and `tint_as_overlay` false, so any tint in `stop-close.png` is the art's own. Its place among the render layers (above the rails, below vehicles, it seems) is set against that shot.
+- **The colour:**
+  - the only layer with `apply_runtime_tint` is the top's mask (`top_animations`, its second layer, `train-stop-top-mask`), which also has `tint_as_overlay`. It is drawn as an overlay tint, as the locomotive's mask is (`RollingStock`, `Overlay`), in the stop's `color`, else the prototype's (0.95, 0, 0). Today `SpriteCache` multiplies it by the player's colour, which is wrong;
+  - `light1` and `light2` each have a `picture` and a `red_picture` (`draw_as_glow`); a stop with no train and no signal draws `picture`, checked against `stop-close.png`;
+  - their `light` is emitted light, not drawn, as for signals.
+- **The name:** the game shows a stop's name over it on the map and in alt mode. Whether alt mode shows it in the world, and how, is confirmed in the session (C8, item 7) before M4's alt mode gains it.
+- **Build grid:** stops are placed and pasted on the 2-tile grid. The API says `build_grid_size` is "internally forced to be 2" for a train stop (and for a rail support and a cargo bay), which is why the dump leaves it out; `PrototypeInfo` reads a missing `build_grid_size` as 1, so `BuildGrid` is 1 today and `PasteGrid` 1 for the stop and the cargo bay (a rail support gets `PasteGrid` 2 only because its type name holds "rail", and its hand grid is still 1). The fix forces `BuildGrid` to 2 for those three types, whatever the dump says, so the hand (which snaps by `BuildGrid`) and the paste both follow. The cargo bay and the rail support are fixed with it.
+- **The hand's footprint:** the hand centres a building on its collision box, which for a stop is 1 by 1, so with grid 2 it would give x = 2k + 0.5. The game puts stops on odd integers. So for a train stop the footprint comes from its `tile_width` and `tile_height` (2 by 2), which with grid 2 gives odd integers. Only for the train stop: other prototypes set them too (the offshore pump, the railgun turret, the asteroid collector, the landing pad's unloading bay, half-diagonal rails) and already land where the game puts them, so they are left as they are. A test holds the hand to the library's stops, and the existing tests hold the others.
+
+### C5. Train stops in hand
+
+- **Snap.** Beside straight ground track along the grid, the stop takes the nearest stop spot: on the odd grid, 2 tiles to the right of a direction of travel, facing that way. Each straight piece gives two spots, one on each side, facing opposite ways.
+  - The direction follows the side (C1). R in hand turns the stop, which moves it across to the other side of the track: to confirm in the session (C8, item 8).
+  - How near the cursor must be is learned there too. Until then, 2 tiles, and the cursor alone picks the spot (and so the side); R plays no part until the session says otherwise.
+- **Refusals,** with the game's messages:
+  - no straight track beside: `entity-must-be-built-next-to-rail`, "__1__ must be built next to rails";
+  - a spot the game won't take: `invalid-train-stop-position`, "Invalid train stop position";
+  - track that branches at the spot: `cant-build-train-stop-in-intersection`, "Cannot build train stop in intersection".
+
+  Which layouts give the last two is learned by script in the session (C8, item 9): `can_place_entity` beside a switch, a crossing and the end of a track.
+- **Surfaces:** gravity ≥ 1, as signals.
+- **Overlaps:** the stop's collision box (1 by 1) against buildings, as any building's.
+- **Paste:** a held blueprint's stops paste as written. A stop pasted with no straight track (already there or pasted with it) beside its spot, or beside a switch, is refused as the game refuses its ghost; the session gives the messages (C8, item 6).
+
+### C6. Gates across track drawn
+
+Placement is done (stage B: `GateCrosses`, tested by the user). Stage C draws what the game draws for a gate across straight track, in place of its plain pictures:
+- a gate across east–west track (a vertical gate) draws `vertical_rail_base` under the rail and `vertical_rail_animation_left` or `_right` over it;
+- a gate across north–south track draws the horizontal ones.
+
+The base goes under the rails and the animation over them; their exact render layers are set against the session's close-up. Each gate takes frame 0, closed, as gates are drawn today. Which tile takes `_left` and which `_right` (likely the gate tile on each side of the track's centre line, since straight track is 2 tiles wide) is settled by the session's close-up (C8, item 10): `gates.png` is too far out to tell. So the gates' rail pictures are built after the session. `Safe Crossing` gets track laid under its gates for the check.
+
+### C7. A locomotive near a stop
+
+- **Snap.** A locomotive in hand within `max_snap_to_train_stop_distance` of a stop's spot snaps to it. The distance is 3 by the API's default; the dump leaves it out, so 3 is used, read from the dump if a mod sets it. The spot is the stop's position less 2 tiles to the right and 3 tiles back along its direction, facing the stop's way, so the locomotive's front edge is level with the stop.
+  - All four snapped locomotives in the B session's `train-test` stand so. For example, the stop at (47, 303) facing east has its locomotive at (44, 301), orientation 0.25.
+  - Whether "within 3" is measured from that spot or from the stop is confirmed in the session (C8, item 11).
+- **Copy colour.** The game's tooltip (`use-train-stop-color-tooltip`): "The train will copy its color from the destination train stop, updated each time the train leaves a station." So the colour comes from the next destination, not the stop a train stands at, and only once a train runs. The designer draws a locomotive in its own `color` (else the prototype's), copy colour or not, and writes nothing for it. Whether placing a locomotive at a stop writes `color` all the same is confirmed in the session (C8, item 12); if it does, placing writes it as the game does.
+- **Which snap wins.** When a locomotive in hand could both snap to a stop and join a vehicle (B5), the join wins, since a train is built from its end; a locomotive facing against the stop does not snap to it. Both are interim, confirmed in the session (C8, item 11).
+
+### C8. The session, in a prepared scenario (`tools/m5-signals`)
+
+As the B session: research done, a kitted character, no fog of war, no enemies (the enemy force destroyed and enemy bases turned off), infinity chests of signals, stops, rail, gates and locomotives, and labelled cases on lab tiles. Items marked "script" run when the scenario starts and are written to `script-output`; the rest are the user's, saved in one blueprint. It answers:
+
+1. what a signal shows when placed on empty track, as a ghost and pasted from a blueprint, for both kinds, on a plain straight, a block with no exit, a lone signal and signals facing each other (screenshots); and the plate's frame for the turn and parity cases the probe's shots left open (script: signals created on each case, then screenshotted);
+2. when the game puts a signal on an alternative spot (by hand at an odd-direction end, and by script with `can_place_entity` at the alternative spots);
+3. how near the cursor a signal and a stop snap (the user moves away from the track until the hand goes red);
+4. script: `can_place_entity` for a signal at every spot of a test layout (straight, curve, switch, crossing), alone and with a signal on a spot nearby, with both `build_check_type`s: which spots are too close, which invalid;
+5. R with a signal in hand, and a drag along the track;
+6. a blueprint with a signal and a stop and no track pasted on bare ground, and one with a stop pasted beside a switch: the messages; and `01 Every 4a type` (a stop at even coordinates, no rails) pasted beside track: where its stop lands;
+7. a stop's name in alt mode (a screenshot);
+8. R with a stop in hand;
+9. script: `can_place_entity` for a stop beside a switch, a crossing and a track's end;
+10. gates across track in both directions, close up (a screenshot), for `_left` and `_right`;
+11. a locomotive moved slowly towards a stop's spot: from where it snaps; facing against the stop; and where it could also join a vehicle already there: which wins; then a close-up of the locomotive standing at the stop (a screenshot), for the overlay's layer against vehicles (C4);
+12. a locomotive with copy colour on, placed at a coloured stop: its exported `color`;
+13. block colours (C9): with a signal in hand, and again with a stop in hand, over the case layout (with a crossing, a junction and a stop), a screenshot, which ending frame goes where, and by script the rails grouped into blocks with `LuaEntity.is_rail_in_same_rail_block_as` (the API gives no block id) and into segments with `get_rail_segment_rails`, to learn whether colours go by block or by segment and how they are dealt;
+14. a stop and a signal placed by hand, exported: what placing writes; and a blueprint holding one stop with no `station` and one with `station: ""`, pasted, built and exported: what the game makes of each (C1);
+15. a wired rail signal fast-replaced by a chain signal and back, and Shift+right/left between the two kinds, between two rail signals and between two chain signals, exported: what each keeps and what pastes (C3, C10);
+16. the right button, the deconstruction planner and super-forced build over a rail with a signal on its spot and over one beside a stop, and new track laid through a signal: what goes, and the messages (C3).
+
+The script parts of items 1, 2, 4, 9 and 13 run when the scenario starts; the rest are the user's.
+
+### C9. Rail block colours
+
+With a signal (or a stop) in hand, the game colours the track by block: each block (track between signals) takes one of `utility-constants.rail_segment_colors` (7 colours), drawn with the rails' `segment_visualisation_middle` and `_endings` (`RailPieceLayers`; `_endings` has 6 frames in 16 directions, and which frame an ending takes is learned in the session). The probe's `block-view.png` shows no colours (its cursor didn't bring them up), so the session's item 13 is the only source. The API defines a segment as "a continuous section of rail with no branches, signals, nor train stops": segments split at branches, signals and stops, and found from the track's joins (`RailTable`) and the signals' and stops' spots. Blocks join segments that cross or overlap. The designer finds that with its own geometric test (pieces whose centre lines cross), held to the session's `is_rail_in_same_rail_block_as` readings. Whether the colours go by block or by segment (the sprites' name says segment) is settled by the session (C8, item 13).
+
+How the game deals the 7 colours out is engine behaviour no doc gives. The session's item 13 shows it against block ids. If no simple rule fits, the designer deals them so that blocks that touch differ, in the game's colour order; that is a choice to put to the user, not a match to claim. This part is built last in C, after the session.
+
+### C10. Windows and settings paste
+
+The rail signal, chain signal and train stop windows exist (M4 4a). Settings paste between stops, and from a stop to a locomotive (B6), is done. Between signals, of the same kind or not, settings paste by what the session finds (C8, item 15): M4 6a's table has no signal row today, and `SettingsPaste` gains one if the game pastes anything. Nothing else new is planned here unless the session shows otherwise.
+
+### C11. Order of building
+
+1. The build grid fix and the stop's footprint in hand (C4), with tests.
+2. Signals drawn (C2): structure, its light layer, plate and circuit connector, the colours on empty track as far as the probe's shots fit them, the selection box with its shifts (with a test) and the zoomed-out drawing, with the rules fitted to the probe's shots. The overlap exception for signals over rails (C3). Then the stop's overlay and colour, with the mask drawn as an overlay tint (C4).
+3. The session (C8).
+4. The gates' rail pictures (C6). The signals' colours on empty track, the plate's frames and the stop overlay's layer, corrected by C8 items 1 and 11 (C2, C4). Signals and stops in hand (C3, C5), with what placing writes, fast replace and settings paste between kinds (C10), and track under them; the locomotive snap (C7); the stop's name in alt mode if the session shows it (C4); all with what the session found.
+5. Block colours (C9).
+6. The stage C check.
 
 ### Stage C check
 
 - `Right Angle Junction`;
 - `Minimum Spur`: a chain and a rail signal;
-- `Block-Spur 1-1`: 26 signals in odd directions, and 6 stops;
+- `Block-Spur 1-1`: 26 signals, 5 in odd directions, and 6 stops;
 - `Round About Juntion`, `Round-About 2`, `Round-About3`;
 - `Self Errecting`: signals on a long straight, with poles and wires over rail;
-- `Safe Crossing` with track laid under its gates.
+- `Safe Crossing` with track laid under its gates (east–west, as its gates face 0) and north–south track beside its signal (at x −13, which gives its spot at (−11.5, 728.5) facing 8), so the signal has a spot and its plate.
 
 Each looks right next to the game's screenshot and pastes. Signals and a stop placed by hand land where the game puts them.
 
@@ -415,7 +554,7 @@ The game's schedule editor (records, wait conditions, interrupts, train groups) 
 4. **Stage D:** the default key of Toggle rail layer.
 5. **Stage D:** where the planner puts supports, worked out from the table in §7 and checked by one drag.
 6. ~~**A4, the drag session:** the goal's position and direction at the cursor.~~ Answered (2026-12-24): the end nearest the cursor, among those within reach; no direction (§4 A4, the drag session's results).
-7. **Stage C:** what a signal shows in a blueprint or as a ghost (§3.1 item 5), and how the rail block colours are chosen.
+7. **Stage C:** what a signal shows in a blueprint or as a ghost (§3.1 item 5), and how the rail block colours are chosen. To the stage C session (§6 C8, items 1 and 13).
 8. ~~**Stage B:** the shapes of `stock_connections` and `schedules` for trains, and how turning and flipping write `orientation` (§3.1 item 7).~~ Answered 2026-12-24 by the probe (§5 B1); the flips of a diagonal and a curved train wait for B7, item 12.
 9. ~~**The user, before A4:** whether the curves in `Train Stuff` were laid with the game's planner.~~ Answered (2026-12-23): every rail blueprint there was designed in the game.
 
