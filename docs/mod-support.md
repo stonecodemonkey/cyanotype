@@ -303,9 +303,14 @@ A muted line heads Fields on a mod's building: "*Mod title* keeps its own settin
 
 **5. Setups:** struck in draft 9. The editor (§6.3) and the Mods folder's information windows (§4) built 2026-12-23.
 
-**6. The check:**
+**6. The check:** done (2026-12-23); **mod support is done.**
 - **The user's own Ratio blueprints:** a new Ratio combinator gets its program in its editor, is exported, and runs in the game.
+  - **Passed (the user, 2026-12-23):** a Ratio combinator placed in a new blueprint, its `ratio_source` typed in Fields, copied and pasted into the game: the script came through. The first try lost the typing: a Fields box committed only when it lost focus, and the window's close button takes none. Fixed: typing not yet committed is committed when the window closes, and when the app closes.
 - **The tester's case:** the designer run against a dump without the Ratio mod. Ratio buildings are listed under Not installed, open in the Fields window, and come back unchanged on export.
+  - **Passed (2026-12-23),** run by Claude through UI Automation on the user's dump with the 26 Ratio prototypes taken out (a local copy, never in the repo), the user's settings restored afterwards:
+    - the Mods folder holds only Not installed (the Ratio mod has no buildings in that game data), which lists `ratio-combinator` (8 in 4 blueprints), `ratio-billboard-medium` (3 in 3), `-large` (1 in 1) and `-xl` (1 in 1); the wagon reader isn't listed because no blueprint uses it, as §4 intends;
+    - Starships ▸ Carbon-Miner opens with "3,563 entities (4 unknown)"; a Ratio combinator opens on Fields alone, with the line that it isn't in the game data and comes back as it is, and its program in the Ratio source editor ("seen in 4 of 8");
+    - its string, copied from the library, is the file's text exactly, all four programs in it; the file was not rewritten.
 
 ## 9. To confirm
 

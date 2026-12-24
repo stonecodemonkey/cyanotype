@@ -420,8 +420,19 @@ public partial class MainWindow
         }
     }
 
+    /// <summary>The edit box with typing not yet committed: committed before the window closes (its close button takes no focus).</summary>
+    private Action? _pendingField;
+
+    /// <summary>Commits what is typed in an edit box and not yet committed (closing the window, say, leaves the focus where it is).</summary>
+    private void CommitPendingField()
+    {
+        var commit = _pendingField;
+        _pendingField = null;
+        commit?.Invoke();
+    }
+
     /// <summary>
-    /// A box that commits when the focus leaves it, or on Enter in a one-line box; Esc puts back the value it had.
+    /// A box that commits when the focus leaves it, on Enter in a one-line box, or when the window closes; Esc puts back the value it had.
     /// <paramref name="commit"/> returns false to refuse the text, which puts the value back too.
     /// </summary>
     private TextBox EditBox(string text, bool multiline, string tag, Func<string, bool> commit)
@@ -443,12 +454,14 @@ public partial class MainWindow
         }
         void Commit()
         {
+            if (_pendingField == Commit) _pendingField = null;
             // A box from a rebuild before this one (undo, redo) has lost its text: it commits nothing (§6.3).
             if (build != _fieldsBuild || FieldEdits.Lf(box.Text) == FieldEdits.Lf(committed)) return;
             if (commit(box.Text)) committed = box.Text;
             else box.Text = committed;
         }
         box.LostKeyboardFocus += (_, _) => Commit();
+        box.TextChanged += (_, _) => { if (build == _fieldsBuild) _pendingField = Commit; };
         box.PreviewKeyDown += (_, e) =>
         {
             if (e.Key == Key.Escape)

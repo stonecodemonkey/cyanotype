@@ -65,7 +65,11 @@ public partial class MainWindow
         HookSettingsPaste();
         _saveTimer = new DispatcherTimer(SaveDelay, DispatcherPriority.Background, (_, _) => SaveNow(), Dispatcher);
         _saveTimer.Stop();
-        Closing += (_, _) => FlushSave();
+        Closing += (_, _) =>
+        {
+            CommitPendingField(); // typing in a Fields box, then the app closed: kept, as a close of the window keeps it
+            FlushSave();
+        };
     }
 
     /// <summary>

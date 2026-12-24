@@ -84,6 +84,8 @@ public partial class MainWindow
 
     private void CloseSettings()
     {
+        CommitPendingField(); // typing in a Fields box not yet committed: the close button takes no focus
+        _pendingField = null;
         if (PickerOpen) ClosePicker();
         _settingsOf = null;
         _modView = null;
