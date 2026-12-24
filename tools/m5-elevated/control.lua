@@ -1106,7 +1106,7 @@ end
 local function plan_steps(extra)
   local s = {
     "1. Your inventory has rail, rail ramps and rail supports, and there are no chests: the counts before and after are recorded.",
-    "2. Take Rail. Press G until the status line says the rail layer is elevated.",
+    "2. Take Rail. (G changes where a plan ends, ground or elevated, once a plan shows; the game has no status line.)",
     "3. Hover the 'start' ring: yellow arrowheads show on the track's end. Left-click the one pointing away from the track.",
   }
   for _, x in ipairs(extra) do s[#s + 1] = x end
@@ -1138,7 +1138,7 @@ CASES["plan-diagonal"] = plan_case({ title = "Planner: a diagonal elevated run",
 CASES["plan-down"] = plan_case({ title = "Planner: an elevated run that ends on the ground", start = "end",
   tests = "Where the planner puts supports and the ramp down when a plan goes from elevated to the ground.",
   steps = plan_steps({ "4. Left-click ring 1 (still elevated).",
-    "5. Press G until the status line says the rail layer is ground. Left-click ring 2, then ring 3." }),
+    "5. Hover ring 2: if the planned path stays elevated, press G until it comes down to the ground. Left-click ring 2, then ring 3." }),
   expect = "A ramp down in the path; supports only on the elevated part.",
   rings = { { 20, 0 }, { 40, 0, "ground" }, { 60, 0, "ground" } } })
 CASES["plan-ghost"] = plan_case({ title = "Planner: the ramp run again as ghosts (Shift)", start = "ramp",
@@ -1198,8 +1198,8 @@ CASES["two-layers"] = {
   tests = "Which layer the hand works on where elevated track crosses ground track, with rail, a signal and a ramp in "
     .. "hand; and where an elevated piece's and a diagonal support's selection boxes stand.",
   steps = {
-    "1. Take Rail. Press G until the status line says the layer is ground. Hover ring X: answer Q1.",
-    "2. Press G (elevated). Hover ring X again: answer Q2. Type the status-line message in the box, press Save note.",
+    "1. Take Rail. Hover ring X: answer Q1 (no plan is showing yet; G changes where a plan ends).",
+    "2. Press G once. Hover ring X again: answer Q2. Type in the box whatever showed that G was pressed, if anything, and press Save note.",
     "3. With the layer elevated, left-click ring O once (open ground). Answer Q3.",
     "4. Take a Rail signal. Hover near ring X: answer Q4. Left-click once beside the crossing, where its marks show.",
     "5. Take a Rail ramp. Hover ring E (the end of the ground track): answer Q5, then left-click once.",
@@ -1216,8 +1216,8 @@ CASES["two-layers"] = {
   area = { -70, -50, 60, 50 },
   spawn = { 10, 8 },
   questions = {
-    { id = "Q1", text = "Rail in hand, layer ground, over X: arrowheads show on", choices = LAYER_CHOICES },
-    { id = "Q2", text = "Rail in hand, layer elevated, over X: arrowheads show on", choices = LAYER_CHOICES },
+    { id = "Q1", text = "Rail in hand, over X: arrowheads show on", choices = LAYER_CHOICES },
+    { id = "Q2", text = "Rail in hand, after one G, over X: arrowheads show on", choices = LAYER_CHOICES },
     { id = "Q3", text = "Click at O with the layer elevated", choices = { "built an elevated piece", "built a ground piece", "refused (message in box)", "nothing" } },
     { id = "Q4", text = "Signal in hand near X: its marks show on", choices = LAYER_CHOICES },
     { id = "Q5", text = "Rail ramp in hand over E", choices = { "plans like rail", "snaps onto the end", "places alone", "refused" } },
