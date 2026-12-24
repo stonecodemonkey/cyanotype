@@ -48,6 +48,9 @@ public struct SceneItem
     /// </summary>
     public bool Vehicle;
 
+    /// <summary>Its <c>selection_priority</c>: where selection boxes overlap, the higher wins (elevated track 55, ground 45).</summary>
+    public int Priority;
+
     /// <summary>A vehicle's <c>minimap_representation</c>, or null.</summary>
     public SpriteLayer? Minimap;
 
@@ -745,7 +748,9 @@ public sealed class Scene
         foreach (var e in entities)
         {
             var it = Layout(e, prototypes, platform, wired: false, at, joined, pipeAt, wallAt, railEnds: railAt, track: track, signalTurn: signalTurn);
-            parts.Add(new GhostPart(it.PosX, it.PosY, it.Sprites, it.Icon, it.IconSize, new Rect(it.X, it.Y, it.W, it.H), it.Facing, QualityIcon: it.QualityIcon,
+            // Elevated track and signals on it show their box where they are drawn, 3 tiles up.
+            double up = RailOf(e, prototypes?.Find(e.Name)) is { Elevated: true } || IsElevated(e) ? Rails.ElevatedHeight : 0;
+            parts.Add(new GhostPart(it.PosX, it.PosY, it.Sprites, it.Icon, it.IconSize, new Rect(it.X, it.Y - up, it.W, it.H), it.Facing, QualityIcon: it.QualityIcon,
                 Line: it.Rail ? RailLineOf(e, prototypes) : null));
         }
 
@@ -880,6 +885,7 @@ public sealed class Scene
             item.Sprites = wired && circuitConnector?[0] is { Count: > 0 } wallPlug ? [.. wallLayers, .. wallPlug] : wallLayers;
         if (info?.Rail is not null && RailSprites(e, info, railEnds) is { } railLayers) item.Sprites = railLayers;
         if (info?.Support is { } support) item.Sprites = [.. support.Picture(e.Direction)];
+        item.Priority = info?.SelectionPriority ?? 50;
         if (RailOf(e, info) is { } railPiece)
         {
             item.Rail = true;
@@ -887,7 +893,9 @@ public sealed class Scene
             // is for a piece running east: its long side lies along the track (the user, against the game, 2026-12-24).
             if (info?.SelectionBox is { } railBox && RailMiddle(railPiece) is { } middle)
             {
-                item.Select = new Rect(middle.X + railBox.Left, middle.Y + railBox.Top, railBox.Width, railBox.Height);
+                // Elevated track is picked where it is drawn, 3 tiles up (D7 item 6).
+                double up = railPiece.Elevated ? Rails.ElevatedHeight : 0;
+                item.Select = new Rect(middle.X + railBox.Left, middle.Y - up + railBox.Top, railBox.Width, railBox.Height);
                 item.SelectAngle = middle.Angle - 90;
             }
         }
@@ -1296,6 +1304,7 @@ public sealed class Scene
         int best = -1;
         double bestArea = double.MaxValue;
         bool bestVehicle = false;
+        int bestPriority = int.MinValue;
         foreach (int i in near)
         {
             // By the selection box, as the game picks what is under the cursor; the smallest wins, except that a
@@ -1303,12 +1312,16 @@ public sealed class Scene
             var s = Items[i].Select;
             if (!InBox(s, Items[i].SelectAngle, world)) continue;
             bool vehicle = Items[i].Vehicle;
-            if (bestVehicle && !vehicle) continue;
-            if (vehicle && !bestVehicle || s.Width * s.Height < bestArea)
+            int priority = Items[i].Priority;
+            double area = s.Width * s.Height;
+            // A vehicle first, then the higher selection_priority, then the smaller box.
+            if (best < 0 || vehicle && !bestVehicle
+                || vehicle == bestVehicle && (priority > bestPriority || priority == bestPriority && area < bestArea))
             {
                 best = i;
-                bestArea = s.Width * s.Height;
+                bestArea = area;
                 bestVehicle = vehicle;
+                bestPriority = priority;
             }
         }
         return best;

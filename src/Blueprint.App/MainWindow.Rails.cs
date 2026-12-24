@@ -14,7 +14,10 @@ namespace Blueprint.App;
 /// planning, the ghost is the planner's path from that end to the cursor (<see cref="RailPlanner"/>), as
 /// long as the game's hand reaches (22.5 tiles; Shift, the ghost planner, as far as the view is panned with
 /// Shift+W, A, S, D); a click lays it as one step of undo and plans on from its end. Esc or Q stops planning
-/// first, then empties the hand. Ground track only: ramps and elevated track are stage D.
+/// first, then empties the hand. G switches the rail layer (D4), shown in the status bar while rail is in hand; a
+/// lone click lays ground track whatever the layer. Elevated track is picked and aimed at where it is drawn, 3 tiles up,
+/// and by hand an elevated piece goes only where a support or ramp holds it (<see cref="RailReach"/>; Shift lays it anyway,
+/// as the game's ghosts ignore reach).
 /// </summary>
 public partial class MainWindow
 {
@@ -34,9 +37,125 @@ public partial class MainWindow
 
     private static readonly Color RailEndColor = Color.FromArgb(0x60, 0x40, 0xC0, 0x40);
 
-    /// <summary>A ground rail in hand: the rail planner. Any ground piece (Q on a curve) is held as the planner's straight.</summary>
+    /// <summary>A rail in hand: the rail planner. Any piece (Q on a curve, or on elevated track) is held as the planner's straight.</summary>
     private bool RailInHand =>
-        _hand is not null && _prototypes?.Find(_hand) is { } info && Rails.ShapeOf(info.Type) is { Elevated: false, Shape: not RailShape.Ramp };
+        _hand is not null && _prototypes?.Find(_hand) is { } info && Rails.ShapeOf(info.Type) is { Shape: not RailShape.Ramp };
+
+    /// <summary>The rail layer G sets: where a plan ends (D4). Kept while the hand changes, as the game keeps it.</summary>
+    private bool _railElevated;
+
+    /// <summary>G with rail in hand: the other layer, with the game's own message.</summary>
+    private void SwitchRailLayer()
+    {
+        _railElevated = !_railElevated;
+        Message("Rail layer switched.");
+        UpdateGhost();
+    }
+
+    /// <summary>The rail layer in the status bar, the whole time rail is in hand (the game shows it nowhere, D4).</summary>
+    private void UpdateRailLayerText()
+    {
+        bool shown = RailInHand;
+        RailLayerItem.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+        RailLayerSeparator.Visibility = RailLayerItem.Visibility;
+        if (shown) RailLayerText.Text = _railElevated ? "Rail layer: elevated" : "Rail layer: ground";
+    }
+
+    /// <summary>How far up a piece or an end is drawn: elevated track 3 tiles (D2).</summary>
+    private static double Up(bool elevated) => elevated ? Rails.ElevatedHeight : 0;
+
+    /// <summary>The support's <c>snap_to_spots_distance</c>: how near a joint a support in hand lands on it (D4).</summary>
+    private const double SupportSnap = 3;
+
+    /// <summary>A support in hand lands on the nearest joint of elevated track near the cursor, facing as the joint (D4).</summary>
+    private void SnapSupport(BlueprintEntity entity, Point world)
+    {
+        if (_history is null) return;
+        if (RailReach.SupportSpot(TrackPieces(), world.X, world.Y, SupportSnap) is { } spot)
+        {
+            entity.X = spot.X;
+            entity.Y = spot.Y;
+            entity.Direction = spot.Direction;
+        }
+    }
+
+    /// <summary>
+    /// A ramp in hand: on its 2-tile grid, turned to 0, 4, 8 or 12; where the cursor is within a tile and a half of a
+    /// ramp that would meet an open end of track (its ground side on ground track, or its top on elevated track,
+    /// lined up), it snaps onto it (D4; the user, 2026-12-24: turned until its ground side meets the track, it snaps).
+    /// </summary>
+    private void SnapRamp(BlueprintEntity entity, Point world)
+    {
+        int direction = entity.Direction / 4 * 4;
+        entity.Direction = direction;
+        if (Rails.Data(RailShape.Ramp, direction) is null) return;
+        (entity.X, entity.Y) = Rails.Snap(RailShape.Ramp, direction, world.X, world.Y);
+        if (_history is null) return;
+        var track = TrackPieces();
+        double nearest = 1.5;
+        foreach (var piece in track)
+            foreach (var end in Rails.Ends(piece))
+            {
+                if (Math.Abs(end.X - world.X) > 10 || Math.Abs(end.Y - world.Y) > 10 || !OpenEnds(track, end)) continue;
+                foreach (var x in Rails.Extensions(end))
+                {
+                    if (x.Piece.Shape != RailShape.Ramp || x.Piece.Direction != direction) continue;
+                    double d = Math.Sqrt((x.Piece.X - world.X) * (x.Piece.X - world.X) + (x.Piece.Y - world.Y) * (x.Piece.Y - world.Y));
+                    if (d > nearest) continue;
+                    nearest = d;
+                    entity.X = x.Piece.X;
+                    entity.Y = x.Piece.Y;
+                }
+            }
+    }
+
+    private static (long, long, bool) EndKey(RailEnd end) => ((long)Math.Round(end.X * 2), (long)Math.Round(end.Y * 2), end.Elevated);
+
+    /// <summary>Whether no other piece of <paramref name="track"/> meets at <paramref name="end"/>.</summary>
+    private static bool OpenEnds(List<RailPiece> track, RailEnd end) =>
+        track.Count(p => Rails.Ends(p).Any(e => e.SamePlace(end))) <= 1;
+
+    /// <summary>Every piece of track in the blueprint, ramps included.</summary>
+    private List<RailPiece> TrackPieces()
+    {
+        var pieces = new List<RailPiece>();
+        if (_history is null) return pieces;
+        foreach (var e in _history.Blueprint.Entities)
+            if (RailPieceOf(e) is { } p) pieces.Add(p);
+        return pieces;
+    }
+
+    /// <summary>The supports standing in the blueprint, by position.</summary>
+    private List<(double X, double Y)> Supports()
+    {
+        var found = new List<(double, double)>();
+        if (_history is null) return found;
+        foreach (var e in _history.Blueprint.Entities)
+            if (_prototypes?.Find(e.Name) is { Type: "rail-support" }) found.Add((e.X, e.Y));
+        return found;
+    }
+
+    /// <summary>The support's and the ramp's reach along the track (their <c>support_range</c>: 11 and 9 in the game).</summary>
+    private (double Support, double Ramp) SupportRanges() =>
+        (_prototypes?.Find("rail-support")?.SupportRange is > 0 and var support ? support : 11,
+         _prototypes?.Find("rail-ramp")?.SupportRange is > 0 and var ramp ? ramp : 9);
+
+    /// <summary>
+    /// Whether every elevated piece of <paramref name="pieces"/> is held up by a support or ramp, as the game requires by
+    /// hand ("Too far from ramp or rail support", D3); Shift, the game's ghosts, ignores reach.
+    /// </summary>
+    private bool Held(List<BlueprintEntity> pieces)
+    {
+        if (ForceBuild) return true;
+        var added = pieces.Select(RailPieceOf).OfType<RailPiece>().ToList();
+        if (!added.Any(p => p.Elevated)) return true;
+        var track = TrackPieces();
+        var (support, ramp) = SupportRanges();
+        var holders = RailReach.Holders([.. track, .. added], Supports(), support, ramp);
+        return RailReach.Unheld(track, holders, added).Count == 0;
+    }
+
+    private const string TooFar = "Too far from ramp or rail support.";
 
     private bool RailPlanning => _railFrom is not null && RailInHand;
 
@@ -95,7 +214,7 @@ public partial class MainWindow
             foreach (var e in _history.Blueprint.Entities)
             {
                 if (Math.Abs(e.X - world.X) > 4 + nearest || Math.Abs(e.Y - world.Y) > 4 + nearest || RailPieceOf(e) is not { } piece) continue;
-                double d = Rails.DistanceTo(piece, world.X, world.Y);
+                double d = Rails.DistanceTo(piece, world.X, world.Y + Up(piece.Elevated)); // elevated track where it is drawn
                 if (d <= nearest)
                 {
                     nearest = d;
@@ -103,14 +222,14 @@ public partial class MainWindow
                 }
             }
         if (best is not { } found || Rails.Ends(found) is not { Length: 2 } ends) return null;
-        double D(RailEnd end) => (end.X - world.X) * (end.X - world.X) + (end.Y - world.Y) * (end.Y - world.Y);
+        double D(RailEnd end) => (end.X - world.X) * (end.X - world.X) + (end.Y - Up(end.Elevated) - world.Y) * (end.Y - Up(end.Elevated) - world.Y);
         return D(ends[0]) <= D(ends[1]) ? (ends[0], ends[1]) : (ends[1], ends[0]);
     }
 
     private static RailArrow ArrowAt(RailEnd end, bool hot)
     {
         var (hx, hy) = Rails.Heading(end.Direction);
-        return new RailArrow(new Point(end.X, end.Y), Math.Atan2(hy, hx), hot);
+        return new RailArrow(new Point(end.X, end.Y - Up(end.Elevated)), Math.Atan2(hy, hx), hot);
     }
 
     /// <summary>
@@ -125,13 +244,15 @@ public partial class MainWindow
         var costs = _prototypes?.RailCosts;
         RailPlan? plan = null;
         target = null;
+        // An elevated plan aims 3 tiles below the cursor, so the path is drawn under it (D5, from plan-end).
+        var aim = new Point(world.X, world.Y + Up(start.Elevated));
         if (RailUnder(world) is { } under && !under.Hot.SamePlace(start)
             && RailPlanner.PlanTo(start, under.Hot.Reversed, limit, costs) is { } joined)
         {
             plan = joined;
             target = under.Hot;
         }
-        plan ??= RailPlanner.Plan(start, world.X, world.Y, limit, costs);
+        plan ??= RailPlanner.Plan(start, aim.X, aim.Y, limit, costs);
         var have = new HashSet<(string, long, long, int)>();
         foreach (var e in _history!.Blueprint.Entities)
             if (RailPieceOf(e) is { } p) have.Add(PieceKey(p));
@@ -166,7 +287,15 @@ public partial class MainWindow
             var other = _history.Blueprint.Entities[i];
             var type = _prototypes?.Find(other.Name)?.Type;
             if (type is null || Rails.ShapeOf(type) is not null) continue;
-            if (type == "rail-support") continue;
+            // By the collision masks where the layers part: elevated track passes over ground buildings and supports, and
+            // ground track can't run through a support (D3). A signal blocks track of its own layer only.
+            if (type is "rail-signal" or "rail-chain-signal")
+            {
+                if (OnElevatedTrack(other) != piece.Elevated) continue;
+            }
+            else if ((piece.Elevated || type == "rail-support")
+                && _prototypes!.Find(rail.Name)?.Rules?.Mask is { } own && _prototypes.Find(other.Name)?.Rules?.Mask is { } theirs && !own.Collides(theirs))
+                continue;
             // A gate stands across straight track along the grid, not along it, nor on a curve or a diagonal (the probe, m5-plan §3.3).
             if (type == "gate" && GateCrosses(other, rail)) continue;
             if (!found.Contains(i)) found.Add(i);
@@ -213,11 +342,11 @@ public partial class MainWindow
         {
             var (pieces, plan) = RailPlanAt(world, out var target);
             var end = plan.End;
-            var mark = new List<Rect> { new(end.X - 1, end.Y - 1, 2, 2) };
+            var mark = new List<Rect> { new(end.X - 1, end.Y - Up(end.Elevated) - 1, 2, 2) };
             // The end it joins, lit as the arrow a click would start from.
             IReadOnlyList<RailArrow>? arrows = target is { } joined ? [ArrowAt(joined, true)] : null;
             if (pieces.Count == 0) return new Ghost([], false, Tiles: mark, TileColor: RailEndColor, Arrows: arrows);
-            bool blocked = pieces.Any(RailBlocked);
+            bool blocked = pieces.Any(RailBlocked) || !Held(pieces);
             return Scene.GhostOf(pieces, _prototypes, platform, blocked, _history.Blueprint, Canvas.Scene)
                 with { Tiles = mark, TileColor = RailEndColor, Arrows = arrows };
         }
@@ -242,6 +371,11 @@ public partial class MainWindow
             {
                 if (plan.Pieces.Count > 0) _railFrom = plan.End; // along track that is there: plan on from its end
                 UpdateGhost();
+                return;
+            }
+            if (!Held(pieces))
+            {
+                Message(TooFar);
                 return;
             }
             if (!LayClear(pieces)) return;

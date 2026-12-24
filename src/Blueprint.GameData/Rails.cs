@@ -45,6 +45,9 @@ public static class Rails
     private static readonly Dictionary<(RailShape, int), RailPieceData> ByShape =
         RailTable.Pieces.ToDictionary(p => (p.Shape, p.Direction));
 
+    /// <summary>How far above its position elevated track is drawn and picked, in tiles (the pictures' shift, D2).</summary>
+    public const double ElevatedHeight = 3;
+
     /// <summary>The shape and layer of a rail prototype type; null for anything that isn't a 2.0 rail (legacy rails too).</summary>
     public static (RailShape Shape, bool Elevated)? ShapeOf(string type) => type switch
     {

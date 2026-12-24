@@ -234,7 +234,10 @@ public partial class MainWindow
         entity.X = left + w / 2 - (box.Left + box.Right) / 2;
         entity.Y = top + h / 2 - (box.Top + box.Bottom) / 2;
         Pair(entity, info);
+        if (IsSignal(info)) ChooseSignalLayer(entity); // elevated track first, where the cursor is over it as drawn
         if (TakesTrackFacing(info)) FaceTrack(entity, info); // a signal or stop faces as the track where it stands says
+        if (info.Type == "rail-support") SnapSupport(entity, world);
+        if (info.Type == "rail-ramp") SnapRamp(entity, world);
         return entity;
     }
 
@@ -328,6 +331,7 @@ public partial class MainWindow
     private void UpdateGhost()
     {
         UpdateHandGhost();
+        UpdateRailLayerText();
         UpdateCursorBoxes();
     }
 
@@ -660,6 +664,12 @@ public partial class MainWindow
             PasteIntoHand();
             return true;
         }
+        // G with rail in hand switches the rail layer, as the game's G does (D4).
+        if (e.Key == Key.G && modifiers == ModifierKeys.None && RailInHand)
+        {
+            SwitchRailLayer();
+            return true;
+        }
         if (e.Key == Key.R && modifiers is ModifierKeys.None or ModifierKeys.Shift)
         {
             Rotate(back: modifiers == ModifierKeys.Shift);
@@ -730,7 +740,9 @@ public partial class MainWindow
             if (_prototypes.Find(_hand) is { } held)
             {
                 if (TakesTrackFacing(held)) return; // R does nothing with a signal or stop in hand: the track sets its facing (C8 items 5, 8)
-                _handDirection = Turn(_handDirection, held.Directions, back);
+                _handDirection = held.Type == "rail-ramp"
+                    ? (_handDirection / 4 * 4 + (back ? 12 : 4)) % 16 // a ramp turns through 0, 4, 8 and 12 (D4)
+                    : Turn(_handDirection, held.Directions, back);
             }
             UpdateGhost();
             return;
@@ -804,6 +816,12 @@ public partial class MainWindow
             return;
         }
         var entity = _history.Blueprint.Entities[index];
+        // Track of either layer gives the rail planner, as its item is the rail (an elevated piece has no item of its own).
+        if (RailPieceOf(entity) is { } piece && piece.Shape != RailShape.Ramp)
+        {
+            Take(StraightRail, piece.Direction);
+            return;
+        }
         if (_prototypes?.Find(entity.Name) is not { Placeable: true })
         {
             Message($"{entity.Name} can't be built from the palette.");

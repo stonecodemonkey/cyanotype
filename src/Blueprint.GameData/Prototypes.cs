@@ -68,7 +68,7 @@ public sealed record EntityInfo(string Name, string Type, Box CollisionBox, IRea
     WallArt? Wall = null, GateArt? Gate = null, string? FastReplace = null, InserterArt? Inserter = null, AltIcons? Alt = null, MachineRules? Machine = null,
     CircuitWiring? Circuit = null, int InventorySize = 0, int FilterCount = 0, LogisticInfo? Logistic = null, int InventoryBonus = 0, SlotCounts? Slots = null, double SwitchReach = 0,
     bool AllowCopyPaste = true, RailArt? Rail = null, RollingStockArt? Train = null, (int Width, int Height)? Tiles = null,
-    SignalArt? Signal = null, RailSupportArt? Support = null)
+    SignalArt? Signal = null, RailSupportArt? Support = null, double SupportRange = 0, int SelectionPriority = 50)
 {
     /// <summary>
     /// The grid a blueprint holding it moves by, in tiles: 2 for rails (their pieces sit on a
@@ -585,6 +585,8 @@ public sealed class Prototypes
                 var p = proto.Value;
                 if (p.ValueKind != JsonValueKind.Object || !p.TryGetProperty("collision_box", out var cb)) continue;
                 if (!TryReadBox(cb, out Box box)) continue;
+                // The ramp's box is the engine's, 3.2 by 15.2 (RailRampPrototype::collision_box in the API docs), not the dump's (D3).
+                if (type.Name == "rail-ramp") box = new Box(-1.6, -7.6, 1.6, 7.6);
 
                 bool placeable = placedBy.TryGetValue(proto.Name, out var item);
                 var icon = ReadIcon(p);
@@ -640,7 +642,10 @@ public sealed class Prototypes
                     RollingStockArt.Read(type.Name, p),
                     type.Name == "train-stop" ? TilesOf(p) : null,
                     placeable && type.Name is "rail-signal" or "rail-chain-signal" ? SignalArt.Read(p) : null,
-                    placeable && type.Name == "rail-support" ? RailSupportArt.Read(p) : null));
+                    placeable && type.Name == "rail-support" ? RailSupportArt.Read(p) : null,
+                    // How far along the track a support or ramp holds elevated track up (D3).
+                    p.TryGetProperty("support_range", out var range) && range.ValueKind == JsonValueKind.Number ? range.GetDouble() : 0,
+                    SelectionPriorityOf(type.Name, p)));
             }
         }
         var tileColors = new Dictionary<string, (byte, byte, byte)>(StringComparer.Ordinal);
@@ -748,6 +753,14 @@ public sealed class Prototypes
     }
 
     /// <summary>A building's collision mask (its own, or its type's default), surface conditions and tile rules.</summary>
+    /// <summary>
+    /// <c>selection_priority</c>, which decides what the cursor picks where several selection boxes overlap; the default
+    /// is 50, and rails' own defaults are 45 on the ground and 55 elevated (the API docs; m5-plan D4).
+    /// </summary>
+    private static int SelectionPriorityOf(string type, JsonElement p) =>
+        p.TryGetProperty("selection_priority", out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt32()
+        : Rails.ShapeOf(type) is { Shape: not RailShape.Ramp } shape ? (shape.Elevated ? 55 : 45) : 50;
+
     private static PlacementRules ReadRules(string type, JsonElement p, CollisionLayers layers, Dictionary<string, CollisionMask> defaults)
     {
         var mask = p.TryGetProperty("collision_mask", out var own) && own.ValueKind == JsonValueKind.Object

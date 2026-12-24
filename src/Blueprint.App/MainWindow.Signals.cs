@@ -17,27 +17,52 @@ public partial class MainWindow
 
     private static bool TakesTrackFacing(EntityInfo info) => IsSignal(info) || info.Type == "train-stop";
 
-    /// <summary>The ground rail pieces within <paramref name="reach"/> tiles of a point (elevated track is stage D).</summary>
-    private List<RailPiece> GroundPiecesNear(double x, double y, double reach)
+    /// <summary>The ground rail pieces within <paramref name="reach"/> tiles of a point.</summary>
+    private List<RailPiece> GroundPiecesNear(double x, double y, double reach) => PiecesNear(x, y, reach, elevated: false);
+
+    /// <summary>
+    /// The rail pieces of one layer within <paramref name="reach"/> tiles of a point, ramps left out. Elevated pieces come
+    /// as ground pieces of the same geometry, so that the signal rules (<see cref="SignalPlacement"/>, fitted on the ground)
+    /// apply to them as they are: the spots are the same on both layers (D2).
+    /// </summary>
+    private List<RailPiece> PiecesNear(double x, double y, double reach, bool elevated)
     {
         var pieces = new List<RailPiece>();
         if (_history is null) return pieces;
         foreach (var e in _history.Blueprint.Entities)
-            if (Math.Abs(e.X - x) <= reach && Math.Abs(e.Y - y) <= reach && RailPieceOf(e) is { Elevated: false } p && p.Shape != RailShape.Ramp)
-                pieces.Add(p);
+            if (Math.Abs(e.X - x) <= reach && Math.Abs(e.Y - y) <= reach && RailPieceOf(e) is { } p && p.Elevated == elevated && p.Shape != RailShape.Ramp)
+                pieces.Add(p with { Elevated = false });
         return pieces;
     }
 
-    /// <summary>The ground signals within <paramref name="reach"/> tiles of a point, but <paramref name="except"/>.</summary>
-    private List<(double X, double Y, int Direction)> SignalsNear(double x, double y, double reach, BlueprintEntity? except = null)
+    private static bool OnElevatedTrack(BlueprintEntity e) => e.Json["rail_layer"]?.ToString() == "elevated";
+
+    /// <summary>The signals of one layer within <paramref name="reach"/> tiles of a point, but <paramref name="except"/>.</summary>
+    private List<(double X, double Y, int Direction)> SignalsNear(double x, double y, double reach, BlueprintEntity? except = null, bool elevated = false)
     {
         var found = new List<(double, double, int)>();
         if (_history is null) return found;
         foreach (var e in _history.Blueprint.Entities)
             if (!ReferenceEquals(e, except) && Math.Abs(e.X - x) <= reach && Math.Abs(e.Y - y) <= reach
-                && _prototypes?.Find(e.Name) is { } info && IsSignal(info) && e.Json["rail_layer"]?.ToString() != "elevated")
+                && _prototypes?.Find(e.Name) is { } info && IsSignal(info) && OnElevatedTrack(e) == elevated)
                 found.Add((e.X, e.Y, e.Direction));
         return found;
+    }
+
+    /// <summary>
+    /// A signal in hand takes elevated track first (its <c>selection_priority</c>, D4): where the cursor is over an
+    /// elevated spot as drawn, 3 tiles above where it stands, the signal goes there with <c>rail_layer: "elevated"</c>
+    /// (D7 item 6); else it stays on the ground.
+    /// </summary>
+    private void ChooseSignalLayer(BlueprintEntity entity)
+    {
+        double y = entity.Y + Rails.ElevatedHeight;
+        if (SignalPlacement.SpotsAt(PiecesNear(entity.X, y, 8, elevated: true), entity.X, y).Count > 0)
+        {
+            entity.Y = y;
+            entity.Json["rail_layer"] = "elevated";
+        }
+        else entity.Json.Remove("rail_layer");
     }
 
     /// <summary>
@@ -48,8 +73,9 @@ public partial class MainWindow
     {
         if (IsSignal(info))
         {
-            var pieces = GroundPiecesNear(entity.X, entity.Y, 8);
-            var (spot, _) = SignalPlacement.Place(pieces, SignalsNear(entity.X, entity.Y, 6), entity.X, entity.Y);
+            bool elevated = OnElevatedTrack(entity);
+            var pieces = PiecesNear(entity.X, entity.Y, 8, elevated);
+            var (spot, _) = SignalPlacement.Place(pieces, SignalsNear(entity.X, entity.Y, 6, elevated: elevated), entity.X, entity.Y);
             if (spot is { } s) entity.Direction = s.Direction;
             else if (SignalPlacement.SpotsAt(pieces, entity.X, entity.Y) is { Count: > 0 } any) entity.Direction = any[0].Direction;
         }
@@ -79,14 +105,15 @@ public partial class MainWindow
     /// <summary>Why a signal or stop can't go where it stands by hand; null when it can (or it is neither).</summary>
     private string? TrackRefusal(EntityInfo info, BlueprintEntity entity)
     {
-        if (entity.Json["rail_layer"]?.ToString() == "elevated") return null;
+        bool elevated = OnElevatedTrack(entity);
+        if (elevated && !IsSignal(info)) return null; // stops stand by ground track only
         if (IsSignal(info))
         {
-            var pieces = GroundPiecesNear(entity.X, entity.Y, 8);
+            var pieces = PiecesNear(entity.X, entity.Y, 8, elevated);
             if (SignalPlacement.SpotOf(pieces, entity.X, entity.Y, entity.Direction) is not { } spot)
                 return SignalPlacement.SpotsAt(pieces, entity.X, entity.Y).Count == 0 ? SignalPlacement.NotNextToRail : SignalPlacement.Invalid;
             if (!SignalPlacement.Valid(spot, pieces)) return SignalPlacement.Invalid;
-            foreach (var (x, y, d) in SignalsNear(entity.X, entity.Y, 6, entity))
+            foreach (var (x, y, d) in SignalsNear(entity.X, entity.Y, 6, entity, elevated))
                 if (!(x == entity.X && y == entity.Y) // one on this very spot is replaced, or left be (fast replace)
                     && (SignalPlacement.SpotOf(pieces, x, y, d) is { } other && SignalPlacement.Valid(other, pieces) && SignalPlacement.TooCloseTo(spot, other, pieces)))
                     return SignalPlacement.TooClose;
@@ -122,7 +149,10 @@ public partial class MainWindow
         if (IsSignal(info))
         {
             var sprites = new List<OverlaySprite>(BlockOverlay());
-            SignalMarks(entity.X, entity.Y, sprites);
+            // The spots of both layers, the elevated ones drawn where their signals are, 3 tiles up (D7 item 6).
+            double y = OnElevatedTrack(entity) ? entity.Y : entity.Y + Rails.ElevatedHeight;
+            SignalMarks(entity.X, y - Rails.ElevatedHeight, sprites, elevated: false);
+            SignalMarks(entity.X, y, sprites, elevated: true);
             return sprites;
         }
         if (info.Type == "train-stop")
@@ -191,12 +221,14 @@ public partial class MainWindow
     /// send trains (<see cref="RailBlocks.Agrees"/>). The game's marks are looser than its placing: spots the
     /// opposite-facing rules close (<see cref="SignalPlacement.TooCloseTo"/>) still show green.
     /// </summary>
-    private void SignalMarks(double hx, double hy, List<OverlaySprite> into)
+    private void SignalMarks(double hx, double hy, List<OverlaySprite> into, bool elevated)
     {
-        var pieces = GroundPiecesNear(hx, hy, SignalMarkReach + 4);
+        var pieces = PiecesNear(hx, hy, SignalMarkReach + 4, elevated);
+        if (pieces.Count == 0) return;
+        double up = elevated ? Rails.ElevatedHeight : 0;
         var standing = new List<SignalSpot>();
         var taken = new HashSet<(double, double)>();
-        foreach (var (ox, oy, od) in SignalsNear(hx, hy, SignalMarkReach + 6))
+        foreach (var (ox, oy, od) in SignalsNear(hx, hy, SignalMarkReach + 6, elevated: elevated))
         {
             taken.Add((ox, oy));
             if (SignalPlacement.SpotOf(pieces, ox, oy, od) is { } s && SignalPlacement.Valid(s, pieces)) standing.Add(s);
@@ -220,7 +252,8 @@ public partial class MainWindow
                         else if (turn is >= 7 and <= 9 && spot.SameJoint(o) && spot.IsIn != o.IsIn) free = false;
                     }
                     // a spot against the way its block's signals send trains shows no mark (but one across from a signal does)
-                    if (hidden || free && _blockOverlay is { Blocks: { } blocks, Index: var index }
+                    // (the blocks are worked out on the ground; elevated track shows no block colours yet)
+                    if (hidden || free && !elevated && _blockOverlay is { Blocks: { } blocks, Index: var index }
                         && index.TryGetValue(piece, out int at) && !blocks.Agrees(at, e, data.Direction)) continue;
                     // toward the track: from the spot to its joint, across the track
                     var (ax, ay) = Rails.Heading(ends[e].Direction);
@@ -231,7 +264,7 @@ public partial class MainWindow
                 }
         }
         foreach (var ((x, y), (free, toTrack)) in marks)
-            SpotMark(into, x, y, toTrack, 0.5, free ? _prototypes!.SpotMarkLeg : _prototypes!.ClosedSpotMarkLeg,
+            SpotMark(into, x, y - up, toTrack, 0.5, free ? _prototypes!.SpotMarkLeg : _prototypes!.ClosedSpotMarkLeg,
                 free ? _prototypes.SignalSpotMark : _prototypes.ClosedSignalSpotMark);
     }
 

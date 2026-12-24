@@ -41,6 +41,8 @@
             <Separator />
             <StatusBarItem><TextBlock x:Name="FrameText" FontFamily="Consolas" /></StatusBarItem>
             <Separator />
+            <StatusBarItem x:Name="RailLayerItem" Visibility="Collapsed"><TextBlock x:Name="RailLayerText" /></StatusBarItem>
+            <Separator x:Name="RailLayerSeparator" Visibility="Collapsed" />
             <StatusBarItem><TextBlock x:Name="MessageText" /></StatusBarItem>
         </StatusBar>
         <Grid>
