@@ -208,6 +208,33 @@ public sealed class PlacementTests
     }
 
     [TestMethod]
+    public void TrainStopsRailSupportsAndCargoBaysAreOnTheTwoTileGrid()
+    {
+        // m5-plan C4: the API forces build_grid_size to 2 for these, which is why the dump leaves it out.
+        var p = Protos();
+        foreach (var name in new[] { "train-stop", "cargo-bay" })
+        {
+            if (p.Find(name) is not { } info) continue; // the cargo bay needs Space Age
+            Assert.AreEqual(2, info.BuildGrid, name);
+            Assert.AreEqual(2, info.PasteGrid, name);
+        }
+        // The rail support pastes on 2 but keeps grid 1 in hand: the library's supports stand on mixed parities.
+        if (p.Find("rail-support") is { } support) { Assert.AreEqual(1, support.BuildGrid); Assert.AreEqual(2, support.PasteGrid); }
+        // The stop's hand footprint is its 2 by 2 tiles round a 1 by 1 collision box, so the hand's snap
+        // (left edge on the grid, centre half a footprint in) lands on odd coordinates, where the game puts stops.
+        var stop = p.Find("train-stop")!;
+        Assert.AreEqual((2.0, 2.0), stop.HandFootprint);
+        foreach (double x in new[] { -3.7, -0.2, 0, 0.9, 1.5, 2.49, 7.1, 40.6 })
+        {
+            double left = Math.Round((x - 1) / 2) * 2, centre = left + 1;
+            Assert.AreEqual(1, Math.Abs(centre % 2), $"cursor {x} gives {centre}");
+        }
+        // Only the stop: others that set tile_width keep their collision-box footprint.
+        Assert.IsNull(p.Find("offshore-pump")!.HandFootprint);
+        Assert.IsNull(p.Find("straight-rail")!.HandFootprint);
+    }
+
+    [TestMethod]
     public void PlacingAVehicleWritesWhatTheGameWrites()
     {
         // m5-plan §5 B1: enable_logistics_while_moving before orientation; a cargo wagon's inventory null; auto targeting on.

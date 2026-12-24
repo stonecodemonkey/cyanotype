@@ -67,7 +67,8 @@ public sealed record EntityInfo(string Name, string Type, Box CollisionBox, IRea
     IReadOnlyList<FluidPort>? Ports = null, bool PortsNeedFluidRecipe = false, PipeArt? Pipe = null, int UndergroundReach = 0,
     WallArt? Wall = null, GateArt? Gate = null, string? FastReplace = null, InserterArt? Inserter = null, AltIcons? Alt = null, MachineRules? Machine = null,
     CircuitWiring? Circuit = null, int InventorySize = 0, int FilterCount = 0, LogisticInfo? Logistic = null, int InventoryBonus = 0, SlotCounts? Slots = null, double SwitchReach = 0,
-    bool AllowCopyPaste = true, RailArt? Rail = null, RollingStockArt? Train = null)
+    bool AllowCopyPaste = true, RailArt? Rail = null, RollingStockArt? Train = null, (int Width, int Height)? Tiles = null,
+    SignalArt? Signal = null)
 {
     /// <summary>
     /// The grid a blueprint holding it moves by, in tiles: 2 for rails (their pieces sit on a
@@ -75,6 +76,13 @@ public sealed record EntityInfo(string Name, string Type, Box CollisionBox, IRea
     /// landing pad; else 1.
     /// </summary>
     public int PasteGrid => BuildGrid > 1 || Type.Contains("rail", StringComparison.Ordinal) && Type != "rail-signal" && Type != "rail-chain-signal" ? 2 : 1;
+
+    /// <summary>
+    /// The footprint the hand centres it on, in tiles: its collision box's, but a train stop's from its
+    /// <c>tile_width</c> and <c>tile_height</c> (2 by 2 round a 1-by-1 box), which on the 2-tile grid puts it on odd
+    /// coordinates as the game does (m5-plan C4). Only the train stop: other prototypes that set them already land right.
+    /// </summary>
+    public (double Width, double Height)? HandFootprint => Tiles is { } t ? (t.Width, t.Height) : null;
 }
 
 /// <summary>
@@ -246,6 +254,11 @@ public sealed class Prototypes
     /// <summary>How long holding the right button over a building takes to remove it, as mining it by hand does; null when it can't be.</summary>
     public TimeSpan? MiningDuration(EntityInfo info) =>
         info.MiningTime is { } time ? TimeSpan.FromSeconds(time / MiningSpeed) : null;
+
+    /// <summary>A prototype's <c>tile_width</c> and <c>tile_height</c>, when it gives both.</summary>
+    private static (int Width, int Height)? TilesOf(JsonElement p) =>
+        p.TryGetProperty("tile_width", out var w) && w.ValueKind == JsonValueKind.Number
+        && p.TryGetProperty("tile_height", out var h) && h.ValueKind == JsonValueKind.Number ? (w.GetInt32(), h.GetInt32()) : null;
 
     private static double? MiningTimeOf(JsonElement p) =>
         p.TryGetProperty("minable", out var m) && m.ValueKind == JsonValueKind.Object
@@ -550,6 +563,9 @@ public sealed class Prototypes
                 var wirePoints = placeable ? EntityGraphics.ReadWirePoints(p) : null;
                 var circuitConnector = placeable ? EntityGraphics.ReadCircuitConnector(p) : null;
                 int grid = p.TryGetProperty("build_grid_size", out var g) && g.ValueKind == JsonValueKind.Number ? Math.Max(1, g.GetInt32()) : 1;
+                // The API: build_grid_size is "internally forced to be 2" for these, so the dump leaves it out (m5-plan C4).
+                // Not the rail support: it already pastes on 2 (PasteGrid), and in hand it snaps to support spots (stage D).
+                if (type.Name is "train-stop" or "cargo-bay") grid = 2;
                 int directions = DirectionsOf(type.Name, p, sprites);
                 entities.TryAdd(proto.Name, new EntityInfo(proto.Name, type.Name, box, icon, placeable, sprites, platformSprites,
                     connections, platformConnections, wirePoints, circuitConnector, directions, grid,
@@ -587,7 +603,9 @@ public sealed class Prototypes
                     // The game's own paste refuses a prototype that sets this false (mod-support §7).
                     !(p.TryGetProperty("allow_copy_paste", out var acp) && acp.ValueKind == JsonValueKind.False),
                     placeable && Rails.ShapeOf(type.Name) is { Shape: not RailShape.Ramp } ? RailArt.Read(p) : null,
-                    RollingStockArt.Read(type.Name, p)));
+                    RollingStockArt.Read(type.Name, p),
+                    type.Name == "train-stop" ? TilesOf(p) : null,
+                    placeable && type.Name is "rail-signal" or "rail-chain-signal" ? SignalArt.Read(p) : null));
             }
         }
         var tileColors = new Dictionary<string, (byte, byte, byte)>(StringComparer.Ordinal);

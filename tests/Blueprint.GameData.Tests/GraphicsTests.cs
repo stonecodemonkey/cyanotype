@@ -300,6 +300,8 @@ public sealed class GraphicsTests
             .SelectMany(e => e.Sprites!.SelectMany(d => d).Select(l => (e.Name, File: Path.GetFileNameWithoutExtension(l.File))))
             .Select(x => (x.Name, File: x.File.Replace("lightning", "", StringComparison.OrdinalIgnoreCase)))
             .Where(x => x.File.Contains("light", StringComparison.OrdinalIgnoreCase) || x.File.Contains("glow", StringComparison.OrdinalIgnoreCase))
+            // a train stop's lights are glows its picture shows by day (m5-plan C4: light1 and light2's picture)
+            .Where(x => !(x.Name == "train-stop" && x.File.StartsWith("train-stop-", StringComparison.Ordinal) && !x.File.Contains("red", StringComparison.Ordinal)))
             .Select(x => $"{x.Name}: {x.File}")
             .Distinct()
             .ToList();

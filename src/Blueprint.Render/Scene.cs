@@ -170,6 +170,9 @@ public sealed class Scene
     /// <summary>How many rail ends meet at each point (by half tile and layer): an end alone is open, and draws a rail ending.</summary>
     public IReadOnlyDictionary<(long X, long Y, bool Elevated), int> RailEnds { get; private init; } = new Dictionary<(long X, long Y, bool Elevated), int>();
 
+    /// <summary>Every signal spot of the ground track, with its turn (<see cref="SignalArt.SpotTurns"/>): where a signal draws its plate.</summary>
+    public IReadOnlyDictionary<(long X, long Y, int Direction), int> SignalSpots { get; private init; } = new Dictionary<(long X, long Y, int Direction), int>();
+
     /// <summary>Every piece of track's centre line, one shape: what is drawn zoomed out, as the game's map draws track.</summary>
     public Geometry? RailLines { get; private init; }
 
@@ -389,12 +392,16 @@ public sealed class Scene
                     if (RailOf(e, prototypes?.Find(e.Name)) is { } piece) AddRailLine(ctx, piece);
             railLines.Freeze();
         }
+        var signalSpots = railEnds.Count > 0
+            ? SignalArt.SpotTurns(entities.Select(e => RailOf(e, prototypes?.Find(e.Name))).OfType<RailPiece>())
+            : new Dictionary<(long, long, int), int>();
+        Func<double, double, int, int?> signalTurn = (x, y, d) => signalSpots.TryGetValue(SignalArt.SpotKey(x, y, d), out int t) ? t : null;
         Func<int, int, EntityInfo?> pipeAt = (x, y) => pipes.TryGetValue((x, y), out var p) ? p.Info : null;
         Func<int, int, WallAt?> wallAt = (x, y) => walls.TryGetValue((x, y), out var w) ? w : null;
         var facings = FacingsOf(blueprint, prototypes);
         for (int i = 0; i < items.Length; i++)
             items[i] = Layout(entities[i], prototypes, onPlatform, circuitWired.Contains(entities[i].EntityNumber), at, ports.Contains, pipeAt, wallAt,
-                facings.TryGetValue(entities[i].EntityNumber, out int picture) ? picture : null, railAt, track);
+                facings.TryGetValue(entities[i].EntityNumber, out int picture) ? picture : null, railAt, track, signalTurn);
         AddConnections(items, entities, prototypes, onPlatform);
         AddBeltReaders(items, entities, prototypes, circuitWired, at);
         return new Scene(items, tiles ?? BuildTiles(blueprint, prototypes), BuildWires(blueprint, items, prototypes, at, facings))
@@ -405,6 +412,7 @@ public sealed class Scene
             Pipes = pipes,
             Walls = walls,
             RailEnds = railEnds,
+            SignalSpots = signalSpots,
             RailLines = railLines,
         };
     }
@@ -690,10 +698,16 @@ public sealed class Scene
         Func<RailEnd, int> railAt = end => handRails.GetValueOrDefault(RailKey(end))
             + (placedRails is not null ? placedRails.GetValueOrDefault(RailKey(end)) : 0);
 
+        var handSignals = SignalArt.SpotTurns(entities.Select(e => RailOf(e, prototypes?.Find(e.Name))).OfType<RailPiece>());
+        var placedSignals = scene?.SignalSpots;
+        Func<double, double, int, int?> signalTurn = (x, y, d) =>
+            handSignals.TryGetValue(SignalArt.SpotKey(x, y, d), out int t) ? t
+            : placedSignals is not null && placedSignals.TryGetValue(SignalArt.SpotKey(x, y, d), out t) ? t : null;
+
         var parts = new List<GhostPart>();
         foreach (var e in entities)
         {
-            var it = Layout(e, prototypes, platform, wired: false, at, joined, pipeAt, wallAt, railEnds: railAt, track: track);
+            var it = Layout(e, prototypes, platform, wired: false, at, joined, pipeAt, wallAt, railEnds: railAt, track: track, signalTurn: signalTurn);
             parts.Add(new GhostPart(it.PosX, it.PosY, it.Sprites, it.Icon, it.IconSize, new Rect(it.X, it.Y, it.W, it.H), it.Facing, QualityIcon: it.QualityIcon,
                 Line: it.Rail ? RailLineOf(e, prototypes) : null));
         }
@@ -779,7 +793,7 @@ public sealed class Scene
     private static SceneItem Layout(Format.BlueprintEntity e, Prototypes? prototypes, bool platform, bool wired,
         Func<int, int, Conveyor?>? conveyors = null, Func<(int X, int Y, int Way, string Category), bool>? joined = null,
         Func<int, int, EntityInfo?>? pipes = null, Func<int, int, WallAt?>? walls = null, int? picture = null,
-        Func<RailEnd, int>? railEnds = null, TrainTrack? track = null)
+        Func<RailEnd, int>? railEnds = null, TrainTrack? track = null, Func<double, double, int, int?>? signalTurn = null)
     {
         EntityInfo? info = prototypes?.Find(e.Name);
         int dir4 = picture ?? SpriteReader.Direction4(e.Direction); // a pole's picture follows its wires
@@ -818,6 +832,9 @@ public sealed class Scene
             Unknown = info is null,
             Select = new Rect(e.X + select.Left, e.Y + select.Top, select.Width, select.Height),
         };
+        // A train stop's top mask is drawn as an overlay tint in its own colour, else the prototype's (m5-plan C4).
+        if (info?.Type == "train-stop" && item.Sprites is { } stop && ColorOf(e) is { } stopColour)
+            item.Sprites = stop.Select(l => l.Overlay ? l with { Tint = stopColour } : l).ToList();
         if (info is not null && ConveyorSprites(e, info, conveyors ?? ((_, _) => null)) is { } pieces) item.Sprites = pieces;
         if (info?.Pipe is not null && PipeSprites(e, info, joined ?? (_ => false), pipes ?? ((_, _) => null)) is { } pipe) item.Sprites = pipe;
         if (info is { Wall: not null } or { Gate: not null } && WallSprites(e, info, walls ?? ((_, _) => null)) is { } wallLayers) item.Sprites = wallLayers;
@@ -832,6 +849,15 @@ public sealed class Scene
                 item.Select = new Rect(middle.X + railBox.Left, middle.Y + railBox.Top, railBox.Width, railBox.Height);
                 item.SelectAngle = middle.Angle - 90;
             }
+        }
+        if (info?.Signal is { } signal && !IsElevated(e))
+        {
+            // On ground track a signal draws as the game's ground_picture_set: the post, its plate when it stands at a
+            // rail's spot, and its connector when wired (m5-plan C2). The selection box moves by the slot's shift.
+            int? turn = signalTurn?.Invoke(e.X, e.Y, e.Direction);
+            item.Sprites = signal.Layers(e.Direction, e.X, e.Y, turn, wired);
+            var (dx, dy) = signal.SelectionShift(SignalArt.Slot(e.Direction, e.X, e.Y, turn ?? SignalArt.Straight));
+            item.Select = new Rect(item.Select.X + dx, item.Select.Y + dy, item.Select.Width, item.Select.Height);
         }
         if (info?.Train is { } train && e.Orientation is { } orientation) LayOutVehicle(ref item, e, info, train, orientation, track);
         if (info?.Inserter is { } inserter)
@@ -859,6 +885,10 @@ public sealed class Scene
     /// A locomotive or wagon (m5-plan §5 B3): its picture at its orientation, coloured, its wheels turned to the track
     /// under each joint; its collision box and its selection box turned with it.
     /// </summary>
+    /// <summary>A signal or stop on elevated track (<c>rail_layer: "elevated"</c>): drawn as before until stage D.</summary>
+    private static bool IsElevated(Format.BlueprintEntity e) =>
+        e.Json["rail_layer"] is System.Text.Json.Nodes.JsonValue v && v.TryGetValue(out string? layer) && layer == "elevated";
+
     private static void LayOutVehicle(ref SceneItem item, Format.BlueprintEntity e, EntityInfo info, RollingStockArt train,
         double orientation, TrainTrack? track)
     {
@@ -1007,6 +1037,7 @@ public sealed class Scene
         if (info?.Belt?.WirePoints(BeltReaders.FrameVariation(at ?? ((_, _) => null), (int)Math.Floor(e.X), (int)Math.Floor(e.Y),
                 BeltShapes.Way(e.Direction))) is { } belt)
             return belt;
+        if (info?.Signal?.WirePoints(e.Direction) is { Count: > 0 } signal && !IsElevated(e)) return signal;
         return info?.WirePoints?[SpriteReader.Direction4(e.Direction)];
     }
 

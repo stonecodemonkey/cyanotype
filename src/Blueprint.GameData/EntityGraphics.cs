@@ -95,7 +95,43 @@ public static class EntityGraphics
     /// type is drawn another way (see <see cref="SpecialTypes"/>) or no picture was found.
     /// </summary>
     public static IReadOnlyList<SpriteLayer>[]? Read(string type, JsonElement prototype) =>
-        SpecialTypes.Contains(type) ? null : Read(Slots.GetValueOrDefault(type), prototype);
+        SpecialTypes.Contains(type) ? null : type == "train-stop" ? ReadTrainStop(prototype) : Read(Slots.GetValueOrDefault(type), prototype);
+
+    /// <summary>
+    /// A train stop (m5-plan §6 C4): the rail overlay (the platform across the rail) under everything on the track, the
+    /// body, and the top over the trains, with its lights' daytime pictures (<c>light1</c>, <c>light2</c>: glows, drawn
+    /// as the game's screenshots show them). The top's mask is drawn as an overlay tint in the prototype's colour; a
+    /// stop's own <c>color</c> replaces it when drawn (<see cref="SpriteLayer.Overlay"/>).
+    /// </summary>
+    private static IReadOnlyList<SpriteLayer>[]? ReadTrainStop(JsonElement prototype)
+    {
+        var colour = prototype.TryGetProperty("color", out var c) && Prototypes.TryReadColor(c, out var rgb)
+            ? new Tint(rgb.R / 255.0, rgb.G / 255.0, rgb.B / 255.0, 1) : new Tint(0.95, 0, 0, 1);
+        int overlayLayer = RenderLayers.Of("floor"), topLayer = RenderLayers.Of("train-stop-top");
+        var result = new IReadOnlyList<SpriteLayer>[4];
+        bool any = false;
+        for (int dir = 0; dir < 4; dir++)
+        {
+            var layers = new List<SpriteLayer>();
+            var part = new List<SpriteLayer>();
+            ReadSlot(prototype, "rail_overlay_animations", dir, part);
+            layers.AddRange(part.Select(l => l with { Layer = overlayLayer }));
+            ReadSlot(prototype, "animations", dir, layers);
+            part.Clear();
+            ReadSlot(prototype, "top_animations", dir, part);
+            foreach (var l in part)
+                layers.Add(l.RuntimeTint ? l with { Layer = topLayer, Tint = colour, RuntimeTint = false, Overlay = true } : l with { Layer = topLayer });
+            foreach (string light in new[] { "light1", "light2" })
+                if (prototype.TryGetProperty(light, out var lp) && lp.ValueKind == JsonValueKind.Object
+                    && lp.TryGetProperty("picture", out var picture) && picture.ValueKind == JsonValueKind.Object
+                    && picture.TryGetProperty(SpriteReader.DirectionNames[dir], out var sprite)
+                    && SpriteReader.ReadLayer(sprite, 0, keepGlow: true) is { } glow)
+                    layers.Add(glow with { Layer = topLayer });
+            result[dir] = layers;
+            any |= layers.Count > 0;
+        }
+        return any ? result : null;
+    }
 
     /// <summary>
     /// The layers of a mirrored building, from its <c>graphics_set_flipped</c> read in place of its
@@ -322,14 +358,40 @@ public static class EntityGraphics
                 if (n == 0) return null;
                 c = c[dir % n];
             }
-            var layers = new List<SpriteLayer>();
-            if (c.ValueKind == JsonValueKind.Object && c.TryGetProperty("sprites", out var sprites) && sprites.ValueKind == JsonValueKind.Object)
-                foreach (var part in ConnectorParts)
-                    if (sprites.TryGetProperty(part, out var sprite)) SpriteReader.Read(sprite, 0, layers);
+            var layers = ReadConnectorSprites(c);
             result[dir] = layers;
             any |= layers.Count > 0;
         }
         return any ? result : null;
+    }
+
+    /// <summary>One circuit connector definition's sprites (its <c>sprites</c>), in drawing order.</summary>
+    internal static List<SpriteLayer> ReadConnectorSprites(JsonElement connector)
+    {
+        var layers = new List<SpriteLayer>();
+        if (connector.ValueKind == JsonValueKind.Object && connector.TryGetProperty("sprites", out var sprites) && sprites.ValueKind == JsonValueKind.Object)
+            foreach (var part in ConnectorParts)
+                if (sprites.TryGetProperty(part, out var sprite)) SpriteReader.Read(sprite, 0, layers);
+        return layers;
+    }
+
+    /// <summary>One circuit connector definition's red and green wire points (its <c>points</c>).</summary>
+    internal static Dictionary<int, WirePoint> ReadConnectorPoints(JsonElement connector)
+    {
+        var points = new Dictionary<int, WirePoint>();
+        JsonElement p = connector;
+        if (p.ValueKind != JsonValueKind.Object) return points;
+        if (p.TryGetProperty("points", out var inner)) p = inner;
+        if (!p.TryGetProperty("wire", out var wire) || wire.ValueKind != JsonValueKind.Object) return points;
+        p.TryGetProperty("shadow", out var shadow);
+        foreach (var (colour, id) in new[] { ("red", 1), ("green", 2) })
+        {
+            if (!wire.TryGetProperty(colour, out var at)) continue;
+            var (x, y) = ReadVector(at);
+            var (sx, sy) = shadow.ValueKind == JsonValueKind.Object && shadow.TryGetProperty(colour, out var sh) ? ReadVector(sh) : (x, y);
+            points[id] = new WirePoint(x, y, sx, sy);
+        }
+        return points;
     }
 
     /// <summary>

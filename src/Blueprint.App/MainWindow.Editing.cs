@@ -228,6 +228,7 @@ public partial class MainWindow
         var box = BoxOf(info, entity);
         // An odd number of tiles centres on a tile, an even number on a tile edge, as the game snaps.
         double w = Scene.Footprint(box.Width), h = Scene.Footprint(box.Height);
+        if (info.HandFootprint is { } tiles) (w, h) = _handDirection % 8 == 0 ? tiles : (tiles.Height, tiles.Width);
         int grid = Math.Max(1, info.BuildGrid);
         double left = Math.Round((world.X - w / 2) / grid) * grid, top = Math.Round((world.Y - h / 2) / grid) * grid;
         entity.X = left + w / 2 - (box.Left + box.Right) / 2;

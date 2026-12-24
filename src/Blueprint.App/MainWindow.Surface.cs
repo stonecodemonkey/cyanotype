@@ -101,6 +101,9 @@ public partial class MainWindow
             if (mask is not { } own || blueprint is null || i >= blueprint.Entities.Count) return true;
             var there = blueprint.Entities[i];
             if (info.Type == "gate" && GateCrosses(entity, there)) return false; // a gate goes across straight track (m5-plan §3.3)
+            // Rails never block a signal: their masks share floor, item and rail, and a spot at a crossing lies inside the
+            // other piece's box, yet the game allows it (m5-plan C3); the spot rules stand in for the mask.
+            if (info.Type is "rail-signal" or "rail-chain-signal" && RailPieceOf(there) is not null) return false;
             return _prototypes!.Find(there.Name)?.Rules?.Mask is not { } other || own.Collides(other);
         }
         if (Canvas.Scene?.OverlapsAll(FootprintOf(info, entity), InTheWay) is { Count: > 0 } hits)
