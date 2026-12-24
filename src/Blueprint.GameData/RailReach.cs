@@ -99,6 +99,57 @@ public static class RailReach
     }
 
     /// <summary>
+    /// The supports a plan lays with its click (D5, read in plan-ramp, plan-end, plan-turn and plan-diagonal): walking out
+    /// along the plan, while a new piece is out of reach, the next support goes on the farthest joint this click lays that
+    /// keeps every new piece up to that joint held by one holder. A click whose pieces are all held adds none; a joint where
+    /// <paramref name="canStand"/> says no support can stand is passed over. <paramref name="plan"/> runs from
+    /// <paramref name="start"/>, in order; <paramref name="isNew"/> says which of its pieces the click lays (the rest are there).
+    /// </summary>
+    public static List<(double X, double Y, int Direction)> PlanSupports(IReadOnlyList<RailPiece> track, IEnumerable<(double X, double Y)> supports,
+        RailEnd start, IReadOnlyList<RailPiece> plan, Func<RailPiece, bool> isNew, double supportRange, double rampRange,
+        Func<double, double, int, bool>? canStand = null)
+    {
+        var added = new List<RailPiece>();
+        var joints = new List<RailEnd?>(); // the end each new piece leads to, where a support could stand
+        var at = start;
+        foreach (var piece in plan)
+        {
+            var ends = Rails.Ends(piece);
+            if (ends.Length != 2) continue;
+            static bool Same(RailEnd a, RailEnd b) => Math.Abs(a.X - b.X) < 0.01 && Math.Abs(a.Y - b.Y) < 0.01;
+            var next = Same(ends[0], at) ? ends[1] : ends[0];
+            if (isNew(piece))
+            {
+                added.Add(piece);
+                joints.Add(next.Elevated && piece.Elevated ? next : null);
+            }
+            at = next;
+        }
+        var chosen = new List<(double X, double Y, int Direction)>();
+        var standing = supports.ToList();
+        var all = track.Concat(added).ToList();
+        while (true)
+        {
+            var unheld = Unheld(track, Holders(all, standing, supportRange, rampRange), added);
+            if (unheld.Count == 0) break;
+            int first = unheld[0];
+            (double X, double Y, int Direction)? pick = null;
+            for (int j = added.Count - 1; j >= first && pick is null; j--)
+            {
+                if (joints[j] is not { } joint) continue;
+                int direction = joint.Direction % 8;
+                if (canStand is not null && !canStand(joint.X, joint.Y, direction)) continue;
+                var trial = Unheld(track, Holders(all, [.. standing, (joint.X, joint.Y)], supportRange, rampRange), added);
+                if (trial.All(i => i > j)) pick = (joint.X, joint.Y, direction);
+            }
+            if (pick is not { } p) break; // nowhere to stand: the plan stays out of reach
+            chosen.Add(p);
+            standing.Add((p.X, p.Y));
+        }
+        return chosen;
+    }
+
+    /// <summary>
     /// Where a support in hand lands (D4, from D7 item 2): on the nearest joint of elevated track within
     /// <paramref name="snap"/> (the support's <c>snap_to_spots_distance</c>, 3) of the cursor, of any kind, facing the
     /// joint's direction mod 8, odd directions included. Null away from every joint: the support stays where it is put.

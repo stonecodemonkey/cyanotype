@@ -88,4 +88,77 @@ public sealed class RailReachTests
         Assert.IsNull(RailReach.SupportSpot(run, 2, y + 4, 3), "away from every joint it stays where it is put");
         Assert.IsNull(RailReach.SupportSpot(run.Select(p => p with { Elevated = false }), 2, y, 3), "ground track has no joints for it");
     }
+
+    /// <summary>Pieces of one shape chained from an end, all elevated.</summary>
+    private static List<RailPiece> Chain(RailEnd from, int count, RailShape shape)
+    {
+        var run = new List<RailPiece>();
+        for (int i = 0; i < count; i++)
+        {
+            var next = Rails.Extensions(from, ramps: false).First(x => x.Piece.Shape == shape && x.Goal.Direction == from.Direction);
+            run.Add(next.Piece);
+            from = next.Goal;
+        }
+        return run;
+    }
+
+    [TestMethod]
+    public void APlanPutsSupportsTwentyApartOnStraights()
+    {
+        var start = new RailEnd(0, JointY, 4, true);
+        var stub = Chain(start.Reversed, 1, RailShape.Straight); // the track behind the support
+        var plan = Chain(start, 30, RailShape.Straight);         // 60 tiles east
+        var laid = RailReach.PlanSupports(stub, [(0, JointY)], start, plan, _ => true, Support, Ramp);
+        CollectionAssert.AreEqual(new[] { 20.0, 40.0, 60.0 }, laid.Select(s => s.X).ToArray());
+        Assert.IsTrue(laid.All(s => s.Direction == 4));
+        var all = stub.Concat(plan).ToList();
+        Assert.AreEqual(0, RailReach.Unheld(stub, RailReach.Holders(all, [(0, JointY), .. laid.Select(s => (s.X, s.Y))], Support, Ramp), plan).Count);
+    }
+
+    [TestMethod]
+    public void APlanPutsSupportsSixPiecesApartOnDiagonals()
+    {
+        var piece = Rails.Data(RailShape.Straight, 2)!;
+        var joint = new RailEnd(piece.Ends[0].X + 1 - piece.ParityX, piece.Ends[0].Y + 1 - piece.ParityY, 0, true);
+        var end = Rails.Extensions(joint with { Direction = piece.Ends[0].Direction }, ramps: false)
+            .FirstOrDefault(x => x.Piece.Shape == RailShape.Straight).Goal;
+        var start = end with { Direction = end.Direction };
+        var plan = Chain(start, 14, RailShape.Straight);
+        var laid = RailReach.PlanSupports([], [(start.X, start.Y)], start, plan, _ => true, Support, Ramp);
+        Assert.IsTrue(laid.Count >= 2, $"{laid.Count} supports");
+        double apart = Math.Sqrt(Math.Pow(laid[1].X - laid[0].X, 2) + Math.Pow(laid[1].Y - laid[0].Y, 2));
+        Assert.AreEqual(6 * 2 * Math.Sqrt(2), apart, 0.01, "six diagonal pieces apart (16.97)");
+    }
+
+    [TestMethod]
+    public void AHeldClickAddsNoSupport()
+    {
+        var start = new RailEnd(0, JointY, 4, true);
+        var plan = Chain(start, 4, RailShape.Straight);
+        Assert.AreEqual(0, RailReach.PlanSupports([], [(0, JointY)], start, plan, _ => true, Support, Ramp).Count);
+    }
+
+    [TestMethod]
+    public void APlanChangingLayerEndsOnItsRampAtTheCursor()
+    {
+        var start = new RailEnd(0, JointY, 4, false); // a ground end facing east
+        var plan = RailPlanner.PlanAcross(start, 20, JointY, 22.5) ?? throw new AssertFailedException("no plan");
+        Assert.AreEqual(RailShape.Ramp, plan.Pieces[^1].Shape, "the ramp goes last");
+        Assert.IsTrue(plan.End.Elevated);
+        Assert.AreEqual(20, plan.End.X, 0.01);
+        Assert.AreEqual(4, plan.End.Direction);
+        Assert.IsTrue(plan.Pieces.Take(plan.Pieces.Count - 1).All(p => !p.Elevated && p.Shape == RailShape.Straight), "ground straights before it");
+        Assert.IsNull(RailPlanner.PlanAcross(start, 10, JointY, 22.5), "a ramp is 16 long: too close for one");
+    }
+
+    [TestMethod]
+    public void APlanCanBeTurnedToEndOnAHeading()
+    {
+        var start = new RailEnd(0, JointY, 4, false);
+        var straight = RailPlanner.PlanHeading(start, 20, JointY, 4, 22.5) ?? throw new AssertFailedException("no plan east");
+        Assert.AreEqual(4, straight.End.Direction);
+        var turned = RailPlanner.PlanHeading(start, 20, JointY - 6, 3, 40) ?? throw new AssertFailedException("no plan to heading 3");
+        Assert.AreEqual(3, turned.End.Direction);
+        Assert.IsNull(RailPlanner.PlanHeading(start, 4, JointY, 12, 22.5), "back the way it came: no plan");
+    }
 }

@@ -15,7 +15,8 @@
 /// view instead of the canvas; --panels opens its circuit and logistic panels too.
 /// --mod-building NAME (with --screenshot) opens the Mods folder's window of a building and saves the whole app view.
 /// --hand NAME (with --screenshot) takes a building in hand; each --click X,Y clicks it at a world point, in order
-/// (the blueprint is then also saved as JSON next to the PNG); --mouse X,Y leaves the cursor there, its ghost drawn.
+/// (the blueprint is then also saved as JSON next to the PNG); --mouse X,Y leaves the cursor there, its ghost drawn;
+/// --key G, R or ShiftR, between the clicks, presses that key with the hand (G the rail layer, R and Shift+R turning).
 /// --turn turns the hand once (R) before the clicks.
 /// </summary>
 public sealed record StartupOptions
@@ -39,8 +40,14 @@ public sealed record StartupOptions
     public bool Dev { get; init; }
     public string? Hand { get; init; }
     public IReadOnlyList<System.Windows.Point> Clicks { get; init; } = [];
+
+    /// <summary>The clicks (a point) and keys (G, R, ShiftR: <c>--key</c>) in the order given, the cursor staying at the last click.</summary>
+    public IReadOnlyList<object> Steps { get; init; } = [];
     public System.Windows.Point? Mouse { get; init; }
     public bool Turn { get; init; }
+
+    /// <summary>Dev: with --hand and --mouse, moves the cursor this many tiles east a tile at a time, timing each ghost (written beside the PNG).</summary>
+    public int GhostBench { get; init; }
 
     private static System.Windows.Point? Point(string? text) =>
         text?.Split(',') is [var x, var y] && double.TryParse(x, System.Globalization.CultureInfo.InvariantCulture, out double px)
@@ -67,9 +74,11 @@ public sealed record StartupOptions
                 case "--mod-building": o = o with { ModBuilding = Next() }; break;
                 case "--dev": o = o with { Dev = true }; break;
                 case "--hand": o = o with { Hand = Next() }; break;
-                case "--click": if (Point(Next()) is { } click) o = o with { Clicks = [.. o.Clicks, click] }; break;
+                case "--click": if (Point(Next()) is { } click) o = o with { Clicks = [.. o.Clicks, click], Steps = [.. o.Steps, click] }; break;
+                case "--key": if (Next() is { } key) o = o with { Steps = [.. o.Steps, key] }; break;
                 case "--mouse": o = o with { Mouse = Point(Next()) }; break;
                 case "--turn": o = o with { Turn = true }; break;
+                case "--ghost-bench": o = o with { GhostBench = int.TryParse(Next(), out int steps) ? steps : 0 }; break;
                 case "--library": o = o with { LibraryFolder = Next() }; break;
                 case "--center":
                     var xy = Next()?.Split(',');

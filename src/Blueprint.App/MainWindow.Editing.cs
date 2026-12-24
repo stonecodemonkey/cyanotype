@@ -183,6 +183,7 @@ public partial class MainWindow
         _print = null;
         _hand = entity;
         _railFrom = null;
+        _railHeading = null;
         if (entity is not null || _tool != Tool.None) SetTool(Tool.None);
         var info = entity is not null ? _prototypes?.Find(entity) : null;
         _handDirection = info is not null ? Fit(direction, info.Directions) : 0;
@@ -634,6 +635,12 @@ public partial class MainWindow
         // Esc or Q while planning rail stops planning; the planner stays in hand (m5-plan §4 A3).
         if (e.Key is Key.Escape or Key.Q && modifiers == ModifierKeys.None && RailPlanning)
         {
+            if (e.Key == Key.Escape && _railHeading is not null) // Esc ends a turned end first (A3)
+            {
+                _railHeading = null;
+                UpdateGhost();
+                return true;
+            }
             StopRailPlan();
             return true;
         }
@@ -723,6 +730,11 @@ public partial class MainWindow
         if (_print is not null)
         {
             RotatePrint(back);
+            return;
+        }
+        if (RailPlanning)
+        {
+            TurnRailEnd(back);
             return;
         }
         if (RailInHand)

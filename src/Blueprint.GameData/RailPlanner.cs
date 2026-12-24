@@ -56,19 +56,96 @@ public static class RailPlanner
     /// <summary>
     /// The plan from <paramref name="start"/> to the cursor at (<paramref name="x"/>, <paramref name="y"/>), at most
     /// <paramref name="maxLength"/> long: of the paths whose end comes within <see cref="Reach"/> of the cursor, the
-    /// cheapest; when none does, the one ending nearest it. Ramps are left out (stage D).
+    /// cheapest; when none does, the one ending nearest it. Ramps are left out: a plan changes layer by <see cref="PlanAcross"/>.
     /// </summary>
-    public static RailPlan Plan(RailEnd start, double x, double y, double maxLength, RailCosts? costs = null) =>
-        Search(start, maxLength, costs ?? RailCosts.Default, e => Distance(e, x, y), e => Math.Max(0, Distance(e, x, y) - Reach));
+    public static RailPlan Plan(RailEnd start, double x, double y, double maxLength, RailCosts? costs = null, CancellationToken cancel = default) =>
+        Search(start, maxLength, costs ?? RailCosts.Default, e => Distance(e, x, y), e => Math.Max(0, Distance(e, x, y) - Reach), cancel: cancel);
 
     /// <summary>The cheapest plan from <paramref name="start"/> ending exactly at <paramref name="goal"/> (place and direction), or null.</summary>
-    public static RailPlan? PlanTo(RailEnd start, RailEnd goal, double maxLength, RailCosts? costs = null)
+    /// <param name="ceiling">Gives up on paths costing more than this.</param>
+    /// <param name="maxExpanded">Gives up after looking at this many ends: a goal that can't be reached would otherwise be searched for to the limit.</param>
+    public static RailPlan? PlanTo(RailEnd start, RailEnd goal, double maxLength, RailCosts? costs = null,
+        double ceiling = double.PositiveInfinity, int maxExpanded = 200_000, CancellationToken cancel = default)
     {
         var plan = Search(start, maxLength, costs ?? RailCosts.Default,
             e => e.SamePlace(goal) && e.Direction == goal.Direction ? 0 : double.PositiveInfinity,
-            e => Distance(e, goal.X, goal.Y));
+            e => Distance(e, goal.X, goal.Y), ceiling, maxExpanded, cancel);
         return plan.Miss == 0 ? plan : null;
     }
+
+    /// <summary>
+    /// The plan from <paramref name="start"/> to the cursor ending on <paramref name="heading"/> (the 16-way direction leading
+    /// out of its last piece), as R and Shift+R turn a plan's end (m5-plan §4 A3): the cheapest whose end comes within
+    /// <see cref="Reach"/> of the cursor on that heading; null where none does.
+    /// </summary>
+    public static RailPlan? PlanHeading(RailEnd start, double x, double y, int heading, double maxLength, RailCosts? costs = null, CancellationToken cancel = default)
+    {
+        // A heading the cursor can't be reached on would search all the way out to the limit; Shift's is the whole view.
+        maxLength = Math.Min(maxLength, Bound(start, x, y));
+        var plan = Search(start, maxLength, costs ?? RailCosts.Default,
+            e => e.Direction == heading ? Distance(e, x, y) : double.PositiveInfinity,
+            e => Math.Max(0, Distance(e, x, y) - Reach), maxExpanded: SearchCap, cancel: cancel);
+        return plan.Miss <= Reach ? plan : null;
+    }
+
+    /// <summary>
+    /// A plan that changes layer (m5-plan D5, from plan-down): the ramp is its last piece, with its far end, on the other
+    /// layer, at the cursor; the path before it runs on the start's layer to the ramp's near end. Of the four ramp
+    /// directions (only the one ending on <paramref name="heading"/>, when given), the cheapest; null where none fits in
+    /// <paramref name="maxLength"/>, the ramp's own length counted.
+    /// </summary>
+    public static RailPlan? PlanAcross(RailEnd start, double x, double y, double maxLength, RailCosts? costs = null, int? heading = null, CancellationToken cancel = default)
+    {
+        costs ??= RailCosts.Default;
+        // Each of the four ramps that would end at the cursor, cheapest first by the straight line to its near end:
+        // a search that can't beat the best found stops early, and none looks at more than SearchCap ends, so a ramp
+        // facing back the way the plan comes (reached only by a long loop) costs little (with Shift's reach too).
+        var ramps = new List<(RailPiece Ramp, RailEnd Far, RailEnd Near, double Bound)>();
+        foreach (int direction in Rails.Directions(RailShape.Ramp))
+        {
+            var data = Rails.Data(RailShape.Ramp, direction)!;
+            // The ramp's end on the goal layer: its elevated end (facing its direction) going up, its foot going down.
+            int far = Array.FindIndex(data.Ends, e => (e.Direction == direction) != start.Elevated);
+            if (far < 0) continue;
+            var (rx, ry) = Rails.Snap(RailShape.Ramp, direction, x - data.Ends[far].X, y - data.Ends[far].Y);
+            var ramp = new RailPiece(RailShape.Ramp, false, direction, rx, ry);
+            var ends = Rails.Ends(ramp);
+            if (heading is { } h && ends[far].Direction != h) continue;
+            if (Distance(ends[far], x, y) > Reach) continue;
+            // Only a ramp facing onward, away from the start (its far end leading on past the cursor), unless the end is turned.
+            var (hx, hy) = Rails.Heading(ends[far].Direction);
+            if (heading is null && (x - start.X) * hx + (y - start.Y) * hy <= 0) continue;
+            ramps.Add((ramp, ends[far], ends[1 - far], Distance(start, ends[1 - far].X, ends[1 - far].Y)));
+        }
+        RailPlan? best = null;
+        double lowestGoal = Math.Min(0, costs.GoalPenalty.Values.Min());
+        foreach (var (ramp, farEnd, nearEnd, bound) in ramps.OrderBy(r => r.Bound))
+        {
+            double rampLength = Rails.Length(RailShape.Ramp, ramp.Direction);
+            double rampCost = rampLength + costs.Penalty[RailShape.Ramp] + costs.GoalPenalty[RailShape.Ramp];
+            if (rampLength > maxLength + 1e-9) continue;
+            if (best is not null && bound + rampCost + lowestGoal >= best.Cost) continue;
+            var goal = nearEnd.Reversed; // the path's last end, leading into the ramp
+            double ceiling = best is null ? double.PositiveInfinity : best.Cost - rampCost - lowestGoal;
+            RailPlan? path = start.SamePlace(goal) && start.Direction == goal.Direction
+                ? RailPlan.Empty(start) with { Miss = 0 }
+                : PlanTo(start, goal, Math.Min(maxLength - rampLength, Bound(start, goal.X, goal.Y)), costs, ceiling, SearchCap, cancel);
+            if (path is null) continue;
+            double cost = path.Cost - (path.Pieces.Count > 0 ? costs.GoalPenalty[path.Pieces[^1].Shape] : 0) + rampCost;
+            if (best is not null && cost >= best.Cost) continue;
+            best = new RailPlan([.. path.Pieces, ramp], farEnd, path.Length + rampLength, cost, Distance(farEnd, x, y));
+        }
+        return best;
+    }
+
+    /// <summary>
+    /// How long a path to a point is worth searching for: twice the straight line and a U-turn's worth more. Past that the
+    /// search would only be looking for a way round that a player wouldn't plan, and with Shift's reach it would run long.
+    /// </summary>
+    private static double Bound(RailEnd start, double x, double y) => 2 * Distance(start, x, y) + 60;
+
+    /// <summary>How many ends a search toward a set end or heading looks at before it gives up: far more than any plan a player makes needs.</summary>
+    private const int SearchCap = 2_500;
 
     private static double Distance(RailEnd e, double x, double y) => Math.Sqrt((e.X - x) * (e.X - x) + (e.Y - y) * (e.Y - y));
 
@@ -76,7 +153,8 @@ public static class RailPlanner
 
     /// <param name="miss">How far an end is from the goal: within <see cref="Reach"/> (or 0, for an exact goal) counts as reached.</param>
     /// <param name="heuristic">A lower bound on the length still to go.</param>
-    private static RailPlan Search(RailEnd start, double maxLength, RailCosts costs, Func<RailEnd, double> miss, Func<RailEnd, double> heuristic)
+    private static RailPlan Search(RailEnd start, double maxLength, RailCosts costs, Func<RailEnd, double> miss, Func<RailEnd, double> heuristic,
+        double ceiling = double.PositiveInfinity, int maxExpanded = 200_000, CancellationToken cancel = default)
     {
         var open = new PriorityQueue<Node, double>();
         var best = new Dictionary<(long, long, int, bool), double>();
@@ -92,7 +170,9 @@ public static class RailPlanner
         while (open.TryDequeue(out var node, out double f))
         {
             if (f + Math.Min(0, lowestGoal) > foundScore + NearerSlack) break;
-            if (++expanded > 200_000) break;
+            if (f + Math.Min(0, lowestGoal) > ceiling) break;
+            if (++expanded > maxExpanded) break;
+            if ((expanded & 255) == 0) cancel.ThrowIfCancellationRequested(); // a newer search (the cursor moved on) wants the thread
             if (node.Piece is { } last)
             {
                 double m = miss(node.End);

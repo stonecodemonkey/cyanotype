@@ -37,6 +37,8 @@ public partial class MainWindow
 
     private static readonly Color RailEndColor = Color.FromArgb(0x60, 0x40, 0xC0, 0x40);
 
+    private static readonly Color RailUnreachableColor = Color.FromArgb(0x80, 0xD0, 0x30, 0x30);
+
     /// <summary>A rail in hand: the rail planner. Any piece (Q on a curve, or on elevated track) is held as the planner's straight.</summary>
     private bool RailInHand =>
         _hand is not null && _prototypes?.Find(_hand) is { } info && Rails.ShapeOf(info.Type) is { Shape: not RailShape.Ramp };
@@ -58,7 +60,8 @@ public partial class MainWindow
         bool shown = RailInHand;
         RailLayerItem.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
         RailLayerSeparator.Visibility = RailLayerItem.Visibility;
-        if (shown) RailLayerText.Text = _railElevated ? "Rail layer: elevated" : "Rail layer: ground";
+        if (shown) RailLayerText.Text = (_railElevated ? "Rail layer: elevated" : "Rail layer: ground")
+            + (RailPlanning && _railHeading is { } heading ? $" · end turned to {Compass[heading]}" : "");
     }
 
     /// <summary>How far up a piece or an end is drawn: elevated track 3 tiles (D2).</summary>
@@ -71,7 +74,7 @@ public partial class MainWindow
     private void SnapSupport(BlueprintEntity entity, Point world)
     {
         if (_history is null) return;
-        if (RailReach.SupportSpot(TrackPieces(), world.X, world.Y, SupportSnap) is { } spot)
+        if (RailReach.SupportSpot(TrackIn(new Rect(world.X - 8, world.Y - 8, 16, 16)), world.X, world.Y, SupportSnap) is { } spot)
         {
             entity.X = spot.X;
             entity.Y = spot.Y;
@@ -91,7 +94,7 @@ public partial class MainWindow
         if (Rails.Data(RailShape.Ramp, direction) is null) return;
         (entity.X, entity.Y) = Rails.Snap(RailShape.Ramp, direction, world.X, world.Y);
         if (_history is null) return;
-        var track = TrackPieces();
+        var track = TrackIn(new Rect(world.X - 24, world.Y - 24, 48, 48));
         double nearest = 1.5;
         foreach (var piece in track)
             foreach (var end in Rails.Ends(piece))
@@ -115,25 +118,56 @@ public partial class MainWindow
     private static bool OpenEnds(List<RailPiece> track, RailEnd end) =>
         track.Count(p => Rails.Ends(p).Any(e => e.SamePlace(end))) <= 1;
 
-    /// <summary>Every piece of track in the blueprint, ramps included.</summary>
-    private List<RailPiece> TrackPieces()
+    /// <summary>
+    /// The blueprint's track, its pieces' keys and its supports, worked out again only when the blueprint changes (a new
+    /// scene): the hand asks for them on every mouse move, and a big blueprint has thousands of pieces.
+    /// </summary>
+    private (object? Scene, List<RailPiece> Track, HashSet<(string, long, long, int)> Keys, List<(double X, double Y)> Supports)? _trackCache;
+
+    private (object? Scene, List<RailPiece> Track, HashSet<(string, long, long, int)> Keys, List<(double X, double Y)> Supports) TrackCache()
     {
-        var pieces = new List<RailPiece>();
-        if (_history is null) return pieces;
-        foreach (var e in _history.Blueprint.Entities)
-            if (RailPieceOf(e) is { } p) pieces.Add(p);
-        return pieces;
+        if (_trackCache is { } cached && cached.Scene is not null && ReferenceEquals(cached.Scene, Canvas.Scene)) return cached;
+        var track = new List<RailPiece>();
+        var keys = new HashSet<(string, long, long, int)>();
+        var supports = new List<(double, double)>();
+        foreach (var e in _history?.Blueprint.Entities ?? [])
+        {
+            if (RailPieceOf(e) is { } p)
+            {
+                track.Add(p);
+                keys.Add(PieceKey(p));
+            }
+            else if (_prototypes?.Find(e.Name) is { Type: "rail-support" }) supports.Add((e.X, e.Y));
+        }
+        var fresh = (Canvas.Scene as object, track, keys, supports);
+        _trackCache = fresh;
+        return fresh;
     }
 
+    /// <summary>Every piece of track in the blueprint, ramps included.</summary>
+    private List<RailPiece> TrackPieces() => TrackCache().Track;
+
     /// <summary>The supports standing in the blueprint, by position.</summary>
-    private List<(double X, double Y)> Supports()
+    private List<(double X, double Y)> Supports() => TrackCache().Supports;
+
+    /// <summary>How far around new track the reach rules look: a holder's reach, and a curve's size, to spare.</summary>
+    private const double ReachArea = 24;
+
+    /// <summary>The box around <paramref name="pieces"/>, <see cref="ReachArea"/> wider on every side.</summary>
+    private static Rect AreaAround(IEnumerable<RailPiece> pieces)
     {
-        var found = new List<(double, double)>();
-        if (_history is null) return found;
-        foreach (var e in _history.Blueprint.Entities)
-            if (_prototypes?.Find(e.Name) is { Type: "rail-support" }) found.Add((e.X, e.Y));
-        return found;
+        double left = double.MaxValue, top = double.MaxValue, right = double.MinValue, bottom = double.MinValue;
+        foreach (var p in pieces)
+        {
+            left = Math.Min(left, p.X); top = Math.Min(top, p.Y);
+            right = Math.Max(right, p.X); bottom = Math.Max(bottom, p.Y);
+        }
+        return left > right ? Rect.Empty : new Rect(left - ReachArea, top - ReachArea, right - left + 2 * ReachArea, bottom - top + 2 * ReachArea);
     }
+
+    private List<RailPiece> TrackIn(Rect area) => TrackPieces().Where(p => area.Contains(p.X, p.Y)).ToList();
+
+    private List<(double X, double Y)> SupportsIn(Rect area) => Supports().Where(s => area.Contains(s.X, s.Y)).ToList();
 
     /// <summary>The support's and the ramp's reach along the track (their <c>support_range</c>: 11 and 9 in the game).</summary>
     private (double Support, double Ramp) SupportRanges() =>
@@ -149,9 +183,11 @@ public partial class MainWindow
         if (ForceBuild) return true;
         var added = pieces.Select(RailPieceOf).OfType<RailPiece>().ToList();
         if (!added.Any(p => p.Elevated)) return true;
-        var track = TrackPieces();
+        var area = AreaAround(added);
+        var track = TrackIn(area);
         var (support, ramp) = SupportRanges();
-        var holders = RailReach.Holders([.. track, .. added], Supports(), support, ramp);
+        var laid = pieces.Where(p => _prototypes?.Find(p.Name) is { Type: "rail-support" }).Select(p => (p.X, p.Y));
+        var holders = RailReach.Holders([.. track, .. added], [.. SupportsIn(area), .. laid], support, ramp);
         return RailReach.Unheld(track, holders, added).Count == 0;
     }
 
@@ -162,6 +198,7 @@ public partial class MainWindow
     private void StopRailPlan()
     {
         _railFrom = null;
+        _railHeading = null;
         UpdateGhost();
     }
 
@@ -237,27 +274,150 @@ public partial class MainWindow
     /// Over track, the path aims at the nearer end of the piece under the cursor and arrives lined up with it:
     /// it closes a gap to an open end, and joins a run in the middle as a switch. <paramref name="target"/>: that end, when reached.
     /// </summary>
-    private (List<BlueprintEntity> New, RailPlan Plan) RailPlanAt(Point world, out RailEnd? target)
+    private (List<BlueprintEntity> New, RailPlan Plan) RailPlanAt(Point world, out RailEnd? target) => RailPlanAt(world, out target, out _);
+
+    /// <param name="unreachable">True where the end is turned (R, Shift+R) and no plan reaches the cursor on that heading.</param>
+    /// <param name="wait">False for the ghost: a plan not worked out yet is searched for on a background thread, and the last one
+    /// shows meanwhile. A click waits, so it lays the plan for the tile it is on.</param>
+    private (List<BlueprintEntity> New, RailPlan Plan) RailPlanAt(Point world, out RailEnd? target, out bool unreachable, bool wait = true)
+    {
+        // A plan depends only on the tile under the cursor (planned from its centre: ends sit 2 tiles apart, and the planner
+        // takes one within 1.5 of the cursor), the start, the layer, the turn, Shift and the blueprint. The same again is the
+        // last plan: moving inside a tile, or Shift's key repeat (about 30 a second), works nothing out.
+        var tile = new Point(Math.Floor(world.X) + 0.5, Math.Floor(world.Y) + 0.5);
+        var key = (_railFrom!.Value, tile.X, tile.Y, _railElevated, _railHeading, ForceBuild);
+        var scene = Canvas.Scene;
+        if (_railPlanMemo is { } memo && memo.Key.Equals(key) && ReferenceEquals(memo.Scene, scene))
+            return Recall(memo, out target, out unreachable);
+        if (!wait)
+        {
+            SearchRailInBackground(key, scene, RailQueryAt(tile));
+            // The last plan from the same start stays up until the new one is ready.
+            if (_railPlanMemo is { } last && last.Key.Item1 == key.Item1 && ReferenceEquals(last.Scene, scene))
+                return Recall(last, out target, out unreachable);
+        }
+        _railSearch?.Cancel();
+        _railSearch = null;
+        var found = SearchRail(RailQueryAt(tile), CancellationToken.None);
+        var finished = FinishRailPlan(key, scene, found);
+        return Recall(finished, out target, out unreachable);
+    }
+
+    private static (List<BlueprintEntity> New, RailPlan Plan) Recall(RailPlanMemo memo, out RailEnd? target, out bool unreachable)
+    {
+        target = memo.Target;
+        unreachable = memo.Unreachable;
+        return (memo.New, memo.Plan);
+    }
+
+    private sealed record RailPlanMemo((RailEnd, double, double, bool, int?, bool) Key, object? Scene, List<BlueprintEntity> New, RailPlan Plan, RailEnd? Target, bool Unreachable);
+
+    private RailPlanMemo? _railPlanMemo;
+
+    /// <summary>The background search running, and the plan it is for; cancelled when the cursor moves on to another tile.</summary>
+    private CancellationTokenSource? _railSearch;
+    private (RailEnd, double, double, bool, int?, bool)? _railSearchKey;
+
+    /// <summary>What a plan is worked out from, gathered on the UI thread (the track under the cursor is read from the canvas).</summary>
+    private sealed record RailQuery(RailEnd Start, Point Aim, Point SameAim, bool Across, int? Heading, double Limit, RailCosts? Costs, RailEnd? Join);
+
+    private RailQuery RailQueryAt(Point tile)
     {
         var start = _railFrom!.Value;
-        double limit = ForceBuild ? RailGhostLength : RailHandLength;
-        var costs = _prototypes?.RailCosts;
+        // The layer G set decides where the plan ends; one ending on the other layer goes by a ramp, its last piece (D5).
+        bool across = _railElevated != start.Elevated;
+        // A plan ending on elevated track aims 3 tiles below the cursor, so the path is drawn under it (D5, from plan-end).
+        var aim = new Point(tile.X, tile.Y + Up(across ? _railElevated : start.Elevated));
+        var sameAim = new Point(tile.X, tile.Y + Up(start.Elevated));
+        // Over track, the path joins the end under the cursor.
+        RailEnd? join = RailUnder(tile) is { } under && !under.Hot.SamePlace(start) ? under.Hot : null;
+        return new RailQuery(start, aim, sameAim, across, _railHeading, ForceBuild ? RailGhostLength : RailHandLength, _prototypes?.RailCosts, join);
+    }
+
+    /// <summary>The planner's search, which touches nothing of the window's, so it runs on any thread.</summary>
+    private static (RailPlan Plan, RailEnd? Target, bool Unreachable) SearchRail(RailQuery q, CancellationToken cancel)
+    {
         RailPlan? plan = null;
-        target = null;
-        // An elevated plan aims 3 tiles below the cursor, so the path is drawn under it (D5, from plan-end).
-        var aim = new Point(world.X, world.Y + Up(start.Elevated));
-        if (RailUnder(world) is { } under && !under.Hot.SamePlace(start)
-            && RailPlanner.PlanTo(start, under.Hot.Reversed, limit, costs) is { } joined)
+        if (q.Across) plan = RailPlanner.PlanAcross(q.Start, q.Aim.X, q.Aim.Y, q.Limit, q.Costs, q.Heading, cancel);
+        if (plan is null && q.Heading is { } heading)
         {
-            plan = joined;
-            target = under.Hot;
+            if (!q.Across) plan = RailPlanner.PlanHeading(q.Start, q.Aim.X, q.Aim.Y, heading, q.Limit, q.Costs, cancel);
+            return plan is null ? (RailPlan.Empty(q.Start), null, true) : (plan, null, false);
         }
-        plan ??= RailPlanner.Plan(start, aim.X, aim.Y, limit, costs);
-        var have = new HashSet<(string, long, long, int)>();
-        foreach (var e in _history!.Blueprint.Entities)
-            if (RailPieceOf(e) is { } p) have.Add(PieceKey(p));
-        var pieces = plan.Pieces.Where(p => !have.Contains(PieceKey(p))).Select(RailEntity).ToList();
-        return (pieces, plan);
+        if (plan is not null) return (plan, null, false);
+        // On the start's layer (also where no ramp fits).
+        if (q.Join is { } join && RailPlanner.PlanTo(q.Start, join.Reversed, q.Limit, q.Costs, cancel: cancel) is { } joined)
+            return (joined, join, false);
+        return (RailPlanner.Plan(q.Start, q.SameAim.X, q.SameAim.Y, q.Limit, q.Costs, cancel), null, false);
+    }
+
+    /// <summary>Starts the search for a tile on a background thread, cancelling the one for the last tile; when it is done, the ghost shows it.</summary>
+    private void SearchRailInBackground((RailEnd, double, double, bool, int?, bool) key, object? scene, RailQuery query)
+    {
+        if (_railSearch is not null && _railSearchKey.Equals(key)) return; // already looking for this one
+        _railSearch?.Cancel();
+        var cancel = new CancellationTokenSource();
+        _railSearch = cancel;
+        _railSearchKey = key;
+        Task.Run(() => SearchRail(query, cancel.Token), cancel.Token).ContinueWith(task =>
+        {
+            if (!task.IsCompletedSuccessfully || cancel.IsCancellationRequested) return;
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (cancel.IsCancellationRequested || _railFrom is null || !ReferenceEquals(Canvas.Scene, scene)) return;
+                if (ReferenceEquals(_railSearch, cancel)) _railSearch = null;
+                FinishRailPlan(key, scene, task.Result);
+                UpdateGhost();
+            });
+        }, TaskScheduler.Default);
+    }
+
+    /// <summary>The plan's new pieces and the supports that go with them, worked out on the UI thread (where a support can stand is read from the canvas); kept as the last plan.</summary>
+    private RailPlanMemo FinishRailPlan((RailEnd, double, double, bool, int?, bool) key, object? scene, (RailPlan Plan, RailEnd? Target, bool Unreachable) found)
+    {
+        var have = TrackCache().Keys;
+        var pieces = found.Plan.Pieces.Where(p => !have.Contains(PieceKey(p))).Select(RailEntity).ToList();
+        pieces.AddRange(PlanSupportsFor(found.Plan, key.Item1, have));
+        var memo = new RailPlanMemo(key, scene, pieces, found.Plan, found.Target, found.Unreachable);
+        _railPlanMemo = memo;
+        return memo;
+    }
+
+    /// <summary>
+    /// The supports a click lays with its plan (D5): per click, the next on the farthest joint this click lays that keeps every
+    /// piece in reach of one holder, where a support can stand. Laid with the plan as one step of undo; Shift too, as the
+    /// game's ghost plan lays support ghosts.
+    /// </summary>
+    private List<BlueprintEntity> PlanSupportsFor(RailPlan plan, RailEnd start, HashSet<(string, long, long, int)> have)
+    {
+        if (!plan.Pieces.Any(p => p.Elevated) || _prototypes?.Find("rail-support") is not { Placeable: true } info) return [];
+        var (support, ramp) = SupportRanges();
+        BlueprintEntity Support(double x, double y, int direction) => new(new JsonObject
+        {
+            ["entity_number"] = 1,
+            ["name"] = info.Name,
+            ["position"] = new JsonObject { ["x"] = 0, ["y"] = 0 },
+        })
+        { X = x, Y = y, Direction = direction };
+        var area = AreaAround(plan.Pieces);
+        var spots = RailReach.PlanSupports(TrackIn(area), SupportsIn(area), start, plan.Pieces, p => !have.Contains(PieceKey(p)), support, ramp,
+            (x, y, d) => CheckPlacement(info, Support(x, y, d)).Verdict != Verdict.Refused);
+        return spots.Select(s => Support(s.X, s.Y, s.Direction)).ToList();
+    }
+
+    /// <summary>The heading R and Shift+R turned the plan's end to, until the click or Esc (m5-plan §4 A3); null: the planner's own.</summary>
+    private int? _railHeading;
+
+    private static readonly string[] Compass = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
+
+    /// <summary>R (clockwise) or Shift+R (anticlockwise) while planning: the plan's end one 22.5° step round (A3, approved for the designer).</summary>
+    private void TurnRailEnd(bool back)
+    {
+        if (_mouseWorld is not { } world) return;
+        int from = _railHeading ?? RailPlanAt(world, out _).Plan.End.Direction;
+        _railHeading = (from + (back ? 15 : 1)) % 16;
+        Message($"Plan's end turned to {Compass[_railHeading.Value]}: R turns it clockwise, Shift+R back; Esc or a click ends the turn.");
+        UpdateGhost();
     }
 
     /// <summary>
@@ -340,7 +500,9 @@ public partial class MainWindow
         bool platform = _surface?.Platform ?? Scene.OnPlatform(_history.Blueprint, _prototypes);
         if (RailPlanning)
         {
-            var (pieces, plan) = RailPlanAt(world, out var target);
+            var (pieces, plan) = RailPlanAt(world, out var target, out bool unreachable, wait: false);
+            if (unreachable) // no plan ends on the turned heading here: the end shows red, and a click does nothing
+                return new Ghost([], false, Tiles: [new Rect(world.X - 1, world.Y - 1, 2, 2)], TileColor: RailUnreachableColor);
             var end = plan.End;
             var mark = new List<Rect> { new(end.X - 1, end.Y - Up(end.Elevated) - 1, 2, 2) };
             // The end it joins, lit as the arrow a click would start from.
@@ -366,7 +528,12 @@ public partial class MainWindow
         if (!first || _history is null) return;
         if (RailPlanning)
         {
-            var (pieces, plan) = RailPlanAt(world, out _);
+            var (pieces, plan) = RailPlanAt(world, out _, out bool unreachable);
+            if (unreachable)
+            {
+                Message($"No plan reaches here ending {Compass[_railHeading ?? 0]}: R or Shift+R turns the end, Esc ends the turn.");
+                return;
+            }
             if (pieces.Count == 0)
             {
                 if (plan.Pieces.Count > 0) _railFrom = plan.End; // along track that is there: plan on from its end
@@ -380,12 +547,16 @@ public partial class MainWindow
             }
             if (!LayClear(pieces)) return;
             _railFrom = plan.End;
+            _railHeading = null; // the turn lasts until the click
             UpdateGhost();
             return;
         }
         if (RailUnder(world) is { } under)
         {
             _railFrom = under.Hot;
+            // Planning starts on the end's layer: off elevated track the plan stays up until G (plan-ramp needed no G,
+            // plan-down needed one to come down; a working rule, D4).
+            _railElevated = under.Hot.Elevated;
             Message("Planning rail: click where it should go (Shift reaches as far as you pan); Esc or Q stops.");
             UpdateGhost();
             return;

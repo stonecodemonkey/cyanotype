@@ -45,6 +45,11 @@ public static class Rails
     private static readonly Dictionary<(RailShape, int), RailPieceData> ByShape =
         RailTable.Pieces.ToDictionary(p => (p.Shape, p.Direction));
 
+    /// <summary>The pieces' ends by the direction they lead out: what can join at an end (the planner asks on every step).</summary>
+    private static readonly (RailPieceData Piece, int End)[][] ByJoin = Enumerable.Range(0, 16)
+        .Select(d => RailTable.Pieces.SelectMany(p => Enumerable.Range(0, p.Ends.Length).Where(i => p.Ends[i].Direction == d).Select(i => (p, i))).ToArray())
+        .ToArray();
+
     /// <summary>How far above its position elevated track is drawn and picked, in tiles (the pictures' shift, D2).</summary>
     public const double ElevatedHeight = 3;
 
@@ -134,13 +139,11 @@ public static class Rails
     public static IEnumerable<RailExtension> Extensions(RailEnd from, bool ramps = true)
     {
         var join = from.Reversed;
-        foreach (var d in RailTable.Pieces)
+        foreach (var (d, i) in ByJoin[join.Direction])
         {
             if (d.Shape == RailShape.Ramp && !ramps) continue;
-            for (int i = 0; i < d.Ends.Length; i++)
             {
                 var e = d.Ends[i];
-                if (e.Direction != join.Direction) continue;
                 bool elevated = d.Shape != RailShape.Ramp && from.Elevated;
                 var piece = new RailPiece(d.Shape, elevated, d.Direction, join.X - e.X, join.Y - e.Y);
                 var ends = Ends(piece);

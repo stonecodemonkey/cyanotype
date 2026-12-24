@@ -156,15 +156,40 @@ public partial class MainWindow : Window
         {
             Take(hand);
             if (_options.Turn) Rotate(back: false);
-            foreach (var click in _options.Clicks)
+            foreach (var step in _options.Steps)
             {
-                _mouseWorld = click;
-                Place(click, first: true);
+                if (step is Point click)
+                {
+                    _mouseWorld = click;
+                    Place(click, first: true);
+                }
+                else if (step is "G" && RailInHand) SwitchRailLayer();
+                else if (step is "R" or "ShiftR")
+                {
+                    _mouseWorld = _options.Mouse ?? _mouseWorld;
+                    Rotate(back: step is "ShiftR");
+                }
             }
             if (_options.Clicks.Count > 0 && _history is not null)
                 File.WriteAllText(Path.ChangeExtension(path, ".json"), _history.Blueprint.Json.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
             _mouseWorld = _options.Mouse;
             UpdateGhost();
+            if (_options.GhostBench > 0 && _options.Mouse is { } from)
+            {
+                var lines = new List<string>();
+                for (int k = 0; k < _options.GhostBench; k++)
+                {
+                    _mouseWorld = new Point(from.X + k, from.Y);
+                    var watch = System.Diagnostics.Stopwatch.StartNew();
+                    UpdateGhost();
+                    double ghost = watch.Elapsed.TotalMilliseconds;
+                    watch.Restart();
+                    var target = new System.Windows.Media.Imaging.RenderTargetBitmap((int)Canvas.ActualWidth, (int)Canvas.ActualHeight, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+                    target.Render(Canvas);
+                    lines.Add($"{_mouseWorld.Value.X} ghost {ghost:F1} ms, draw {watch.Elapsed.TotalMilliseconds:F1} ms, parts {Canvas.Ghost?.Parts.Count}");
+                }
+                File.WriteAllLines(Path.ChangeExtension(path, ".bench.txt"), lines);
+            }
         }
         await Task.Delay(2500); // icons and sprites load in the background
         FrameworkElement shot = Canvas;
@@ -391,4 +416,4 @@ public partial class MainWindow : Window
                          + (Canvas.Sprites is { } sprites ? $"  sprites {sprites.Loaded}" + (sprites.Failed > 0 ? $" ({sprites.Failed} missing)" : "") : "");
 
     private void Message(string text) => MessageText.Text = text;
-}
+}
