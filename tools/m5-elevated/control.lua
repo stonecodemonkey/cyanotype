@@ -1147,19 +1147,49 @@ CASES["plan-ghost"] = plan_case({ title = "Planner: the ramp run again as ghosts
   expect = "Unknown: ghost supports where plan-ramp put real ones, or none.",
   rings = { { 20, 0 }, { 40, 0 }, { 60, 0 } } })
 
-CASES["plan-rotate"] = plan_case({ title = "Planner: Shift+R turns the plan's end piece", start = "end",
-  tests = "What Shift+R does while a plan shows (R alone does nothing, the user found): how far each press turns the "
-    .. "end piece, and whether the turn carries over to the next click. Each click's last piece records the heading.",
-  steps = plan_steps({
-    "4. Ring 1: hover it, press Shift+R once, left-click.",
-    "5. Ring 2: hover it, press Shift+R twice, left-click.",
-    "6. Ring 3: hover it, press Shift+R three times, left-click.",
-    "7. Ring 4: hover it, press nothing, left-click (does the last turn carry over?).",
-    "8. Ring 5: hover it and press Shift+R again and again, counting presses until the end piece is back where it",
-    "   started. Type the count (and anything it skipped or refused) in the box, press Save note. Don't click.",
-    "   If a press does nothing at a ring, say so in the box too. The rings run east; pan right to see the next." }),
-  expect = "Unknown: 16 or 8 headings, or only the ones the plan can reach.",
-  rings = { { 16, 0 }, { 32, 0 }, { 48, 0 }, { 64, 0 }, { 80, 0 } } })
+-- Shift+R while planning, from identical starts: one east-facing elevated stub per row, each with its own count of
+-- presses. The turn lasts only while Shift is held, and a Shift+click places the plan as ghosts (the user found).
+local ROTATE_PRESSES = { 0, 1, 2, 3, 4, 8 }
+CASES["plan-rotate"] = {
+  title = "Planner: Shift+R from identical starts",
+  tests = "How far each Shift+R press turns the plan's end piece, from the same start every time (an elevated stub "
+    .. "facing east, its end 16 tiles short of the target ring), and how many presses go round once.",
+  steps = {
+    "1. Take Rail (G until the layer is elevated). The rows run south, one per stub; pan down to the next row.",
+    "2. For each row in turn: click the arrowhead on the stub's end (ring S) to start planning. Put the cursor on",
+    "   ring T and keep it still. Hold Shift, press R the number of times ring T's label says, and keep holding",
+    "   Shift while you left-click (the plan lands as ghosts). Let go, press Esc.",
+    "3. The last row (ring C): start planning, hold Shift, press R again and again until the end piece is back where",
+    "   it started. Type the count in the box, press Save note. Don't click. Then close the game.",
+  },
+  expect = "Rings 1 and 2 of the first run: one press is one 22.5° step anticlockwise (east to 3, then 2).",
+  done = true,
+  items = { { "rail", 1000 }, { "rail-support", 100 } },
+  area = { -40, -30, 130, 240 },
+  spawn = { 6, 6 },
+  setup = function()
+    local ents = {}
+    local rows = {}
+    for k, n in ipairs(ROTATE_PRESSES) do rows[#rows + 1] = { n = n, label = n .. "x" } end
+    rows[#rows + 1] = { n = nil, label = "C" }
+    for k, row in ipairs(rows) do
+      local y = 1 + (k - 1) * 32
+      local ch = new_chain(first("elevated-straight-rail", -1, y, 4), 1, 0)
+      path(ch, { { "straight", 3 } })
+      local sup = support_at(ch.joints[#ch.joints], "plan-rotate")
+      for _, e in ipairs(all_in({ ch }, { sup })) do ents[#ents + 1] = e end
+      local E = ch.joints[#ch.joints].position
+      ring("S" .. k, E.x, E.y, "row " .. k .. ": the start", false, 3)
+      if row.n then
+        ring("T" .. row.n .. "x", E.x + 16, E.y, string.format("row %d: Shift+R %d times, Shift+click", k, row.n), false, 3)
+      else
+        ring("C", E.x + 16, E.y, "row " .. k .. ": count Shift+R presses for a full turn; don't click", false, 3)
+      end
+    end
+    mark_prepared(ents)
+    state.area = { { -40, -30 }, { 130, 240 } }
+  end,
+}
 
 local LAYER_CHOICES = { "ground", "elevated", "both", "none" }
 local HIGHLIGHT = { "the elevated piece", "the support", "ground track", "nothing" }
