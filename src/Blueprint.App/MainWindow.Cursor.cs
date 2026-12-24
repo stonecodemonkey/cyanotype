@@ -58,7 +58,8 @@ public partial class MainWindow
                 {
                     var entity = _history.Blueprint.Entities[index];
                     // Held to mine but can't be: red, as the game marks what it won't do.
-                    bool refused = mining && _prototypes.Find(entity.Name) is { } info && _prototypes.MiningDuration(info) is null;
+                    bool refused = mining && (_prototypes.Find(entity.Name) is { } info && _prototypes.MiningDuration(info) is null
+                        || VehicleOnRail(index) != index); // a rail a vehicle stands on: red, as the game's hover shows it
                     if (art.TryGetValue(refused ? "not_allowed" : "regular", out var box)) boxes.Add((scene.Items[index].Select, box, scene.Items[index].SelectAngle));
                     if (!mining && _prototypes.Find(entity.Name)?.Inserter is { } inserter) AddInserterMarks(entity, inserter, scene, null, marks);
                     if (!mining) AddCombinatorArrow(entity, marks);

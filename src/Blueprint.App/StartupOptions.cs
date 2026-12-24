@@ -14,6 +14,9 @@
 /// --open X,Y (with --screenshot) opens the window of the building at world tile X,Y and saves the whole app
 /// view instead of the canvas; --panels opens its circuit and logistic panels too.
 /// --mod-building NAME (with --screenshot) opens the Mods folder's window of a building and saves the whole app view.
+/// --hand NAME (with --screenshot) takes a building in hand; each --click X,Y clicks it at a world point, in order
+/// (the blueprint is then also saved as JSON next to the PNG); --mouse X,Y leaves the cursor there, its ghost drawn.
+/// --turn turns the hand once (R) before the clicks.
 /// </summary>
 public sealed record StartupOptions
 {
@@ -34,6 +37,10 @@ public sealed record StartupOptions
     public bool Panels { get; init; }
     public string? ModBuilding { get; init; }
     public bool Dev { get; init; }
+    public string? Hand { get; init; }
+    public IReadOnlyList<System.Windows.Point> Clicks { get; init; } = [];
+    public System.Windows.Point? Mouse { get; init; }
+    public bool Turn { get; init; }
 
     private static System.Windows.Point? Point(string? text) =>
         text?.Split(',') is [var x, var y] && double.TryParse(x, System.Globalization.CultureInfo.InvariantCulture, out double px)
@@ -59,6 +66,10 @@ public sealed record StartupOptions
                 case "--panels": o = o with { Panels = true }; break;
                 case "--mod-building": o = o with { ModBuilding = Next() }; break;
                 case "--dev": o = o with { Dev = true }; break;
+                case "--hand": o = o with { Hand = Next() }; break;
+                case "--click": if (Point(Next()) is { } click) o = o with { Clicks = [.. o.Clicks, click] }; break;
+                case "--mouse": o = o with { Mouse = Point(Next()) }; break;
+                case "--turn": o = o with { Turn = true }; break;
                 case "--library": o = o with { LibraryFolder = Next() }; break;
                 case "--center":
                     var xy = Next()?.Split(',');

@@ -41,6 +41,18 @@ public struct SceneItem
 
     /// <summary>A piece of track: drawn by <see cref="Scene.RailLines"/> where sprites are not, instead of a footprint and an icon.</summary>
     public bool Rail;
+
+    /// <summary>
+    /// A locomotive or wagon: where sprites are not drawn, its <see cref="Minimap"/> picture stands for it, turned to
+    /// <see cref="SelectAngle"/> (m5-plan §5 B3).
+    /// </summary>
+    public bool Vehicle;
+
+    /// <summary>A vehicle's <c>minimap_representation</c>, or null.</summary>
+    public SpriteLayer? Minimap;
+
+    /// <summary>A vehicle's collision box turned with it, the footprint drawn for it; null for a building.</summary>
+    public Point[]? Outline;
 }
 
 /// <summary>A layer of merged squares in one colour (a blueprint's tiles).</summary>
@@ -313,7 +325,12 @@ public sealed class Scene
                 var geometry = new StreamGeometry { FillRule = FillRule.Nonzero };
                 byStyle[it.Style] = entry = (geometry, geometry.Open());
             }
-            AddRect(entry.Context, new Rect(it.X, it.Y, it.W, it.H));
+            if (it.Outline is { } outline)
+            {
+                entry.Context.BeginFigure(outline[0], isFilled: true, isClosed: true);
+                entry.Context.PolyLineTo(outline[1..], isStroked: false, isSmoothJoin: false);
+            }
+            else AddRect(entry.Context, new Rect(it.X, it.Y, it.W, it.H));
         }
         var shapes = new CellShapes[byStyle.Count];
         int n = 0;
@@ -359,6 +376,10 @@ public sealed class Scene
             AddRailEnds(railEnds, entities[i], prototypes);
         }
         Func<RailEnd, int> railAt = end => railEnds.GetValueOrDefault(RailKey(end));
+        // Vehicles turn their wheels to the track under them.
+        TrainTrack? track = entities.Any(e => e.Orientation is not null)
+            ? new TrainTrack(entities.Select(e => RailOf(e, prototypes?.Find(e.Name))).OfType<RailPiece>())
+            : null;
         StreamGeometry? railLines = null;
         if (railEnds.Count > 0)
         {
@@ -373,7 +394,7 @@ public sealed class Scene
         var facings = FacingsOf(blueprint, prototypes);
         for (int i = 0; i < items.Length; i++)
             items[i] = Layout(entities[i], prototypes, onPlatform, circuitWired.Contains(entities[i].EntityNumber), at, ports.Contains, pipeAt, wallAt,
-                facings.TryGetValue(entities[i].EntityNumber, out int picture) ? picture : null, railAt);
+                facings.TryGetValue(entities[i].EntityNumber, out int picture) ? picture : null, railAt, track);
         AddConnections(items, entities, prototypes, onPlatform);
         AddBeltReaders(items, entities, prototypes, circuitWired, at);
         return new Scene(items, tiles ?? BuildTiles(blueprint, prototypes), BuildWires(blueprint, items, prototypes, at, facings))
@@ -638,7 +659,7 @@ public sealed class Scene
     /// shown changed (<see cref="Ghost.Replaced"/>), as the game shows them before a belt is placed.
     /// </remarks>
     public static Ghost GhostOf(IReadOnlyList<Format.BlueprintEntity> entities, Prototypes? prototypes, bool platform, bool blocked,
-        Format.Blueprint? blueprint = null, Scene? scene = null)
+        Format.Blueprint? blueprint = null, Scene? scene = null, TrainTrack? track = null)
     {
         var hand = new Dictionary<(int X, int Y), Conveyor>();
         for (int k = 0; k < entities.Count; k++) AddConveyor(hand, -1 - k, entities[k], prototypes);
@@ -672,7 +693,7 @@ public sealed class Scene
         var parts = new List<GhostPart>();
         foreach (var e in entities)
         {
-            var it = Layout(e, prototypes, platform, wired: false, at, joined, pipeAt, wallAt, railEnds: railAt);
+            var it = Layout(e, prototypes, platform, wired: false, at, joined, pipeAt, wallAt, railEnds: railAt, track: track);
             parts.Add(new GhostPart(it.PosX, it.PosY, it.Sprites, it.Icon, it.IconSize, new Rect(it.X, it.Y, it.W, it.H), it.Facing, QualityIcon: it.QualityIcon,
                 Line: it.Rail ? RailLineOf(e, prototypes) : null));
         }
@@ -758,7 +779,7 @@ public sealed class Scene
     private static SceneItem Layout(Format.BlueprintEntity e, Prototypes? prototypes, bool platform, bool wired,
         Func<int, int, Conveyor?>? conveyors = null, Func<(int X, int Y, int Way, string Category), bool>? joined = null,
         Func<int, int, EntityInfo?>? pipes = null, Func<int, int, WallAt?>? walls = null, int? picture = null,
-        Func<RailEnd, int>? railEnds = null)
+        Func<RailEnd, int>? railEnds = null, TrainTrack? track = null)
     {
         EntityInfo? info = prototypes?.Find(e.Name);
         int dir4 = picture ?? SpriteReader.Direction4(e.Direction); // a pole's picture follows its wires
@@ -812,6 +833,7 @@ public sealed class Scene
                 item.SelectAngle = middle.Angle - 90;
             }
         }
+        if (info?.Train is { } train && e.Orientation is { } orientation) LayOutVehicle(ref item, e, info, train, orientation, track);
         if (info?.Inserter is { } inserter)
         {
             var arm = inserter.Layers(e.Direction, e.Mirror);
@@ -831,6 +853,44 @@ public sealed class Scene
         foreach (var mark in item.Alt ?? []) bounds.Union(mark.Bounds);
         item.Bounds = bounds;
         return item;
+    }
+
+    /// <summary>
+    /// A locomotive or wagon (m5-plan §5 B3): its picture at its orientation, coloured, its wheels turned to the track
+    /// under each joint; its collision box and its selection box turned with it.
+    /// </summary>
+    private static void LayOutVehicle(ref SceneItem item, Format.BlueprintEntity e, EntityInfo info, RollingStockArt train,
+        double orientation, TrainTrack? track)
+    {
+        double a = orientation * 2 * Math.PI, hx = Math.Sin(a), hy = -Math.Cos(a), half = train.JointDistance / 2;
+        double? front = track?.HeadingAt(e.X + hx * half, e.Y + hy * half), back = track?.HeadingAt(e.X - hx * half, e.Y - hy * half);
+        // A wheel takes the track's heading the vehicle's way round.
+        static double? Along(double? heading, double o) =>
+            heading is { } h && Math.Abs(Math.IEEERemainder(h - o, 1)) > 0.25 ? (h + 0.5) % 1 : heading;
+        item.Sprites = train.Layers(orientation, ColorOf(e), Along(front, orientation), Along(back, orientation));
+        item.Vehicle = true;
+        item.Minimap = train.Minimap;
+        var corners = RollingStockArt.Corners(train.Collision, e.X, e.Y, orientation);
+        item.Outline = corners.Select(c => new Point(c.X, c.Y)).ToArray();
+        double left = corners.Min(c => c.X), top = corners.Min(c => c.Y);
+        (item.X, item.Y, item.W, item.H) = (left, top, corners.Max(c => c.X) - left, corners.Max(c => c.Y) - top);
+        var (ox, oy) = RollingStockArt.SelectionOffset(info.Type, orientation);
+        item.Select = new Rect(e.X + ox - 1, e.Y + oy - 3, 2, 6);
+        item.SelectAngle = orientation * 360;
+        item.Facing = 0;
+        double side = Math.Min(item.W, item.H) * 0.8;
+        (item.IconX, item.IconY, item.IconSize) = (e.X - side / 2, e.Y - side / 2, side);
+    }
+
+    /// <summary>A vehicle's own <c>color</c>, or null for the prototype's.</summary>
+    public static Tint? ColorOf(Format.BlueprintEntity e)
+    {
+        if (e.Json["color"] is not System.Text.Json.Nodes.JsonObject c) return null;
+        static double Part(System.Text.Json.Nodes.JsonNode? n, double fallback) =>
+            n is System.Text.Json.Nodes.JsonValue v && v.TryGetValue(out double d) ? d : fallback;
+        double r = Part(c["r"], 0), g = Part(c["g"], 0), b = Part(c["b"], 0), alpha = Part(c["a"], 1);
+        if (r > 1 || g > 1 || b > 1) (r, g, b) = (r / 255, g / 255, b / 255);
+        return new Tint(r, g, b, alpha > 1 ? alpha / 255 : alpha);
     }
 
     /// <summary>
@@ -1141,15 +1201,20 @@ public sealed class Scene
         Query(new Rect(world.X - 0.01, world.Y - 0.01, 0.02, 0.02), near);
         int best = -1;
         double bestArea = double.MaxValue;
+        bool bestVehicle = false;
         foreach (int i in near)
         {
-            // By the selection box, as the game picks what is under the cursor; the smallest wins.
+            // By the selection box, as the game picks what is under the cursor; the smallest wins, except that a
+            // vehicle wins over the track under it (the game's hover and right button take the vehicle, m5-plan §5 B4).
             var s = Items[i].Select;
             if (!InBox(s, Items[i].SelectAngle, world)) continue;
-            if (s.Width * s.Height < bestArea)
+            bool vehicle = Items[i].Vehicle;
+            if (bestVehicle && !vehicle) continue;
+            if (vehicle && !bestVehicle || s.Width * s.Height < bestArea)
             {
                 best = i;
                 bestArea = s.Width * s.Height;
+                bestVehicle = vehicle;
             }
         }
         return best;

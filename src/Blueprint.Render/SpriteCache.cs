@@ -32,13 +32,13 @@ public sealed class SpriteCache(FactorioInstall install)
     public int Loaded => _loaded;
     public int Failed => _failed;
 
-    private readonly record struct Key(string File, int X, int Y, int W, int H, Tint Tint);
+    private readonly record struct Key(string File, int X, int Y, int W, int H, Tint Tint, bool Overlay = false);
 
     /// <summary>The cut frame, or null while it loads (or when it can't be loaded).</summary>
     public BitmapSource? Get(SpriteLayer layer)
     {
         var tint = layer.RuntimeTint ? Multiply(layer.Tint, PlayerColor) : layer.Tint;
-        var key = new Key(layer.File, layer.X, layer.Y, layer.Width, layer.Height, tint);
+        var key = new Key(layer.File, layer.X, layer.Y, layer.Width, layer.Height, tint, layer.Overlay);
         if (_entries.TryGetValue(key, out var entry)) return entry.Image;
         entry = new Entry();
         if (_entries.TryAdd(key, entry))
@@ -103,7 +103,8 @@ public sealed class SpriteCache(FactorioInstall install)
         int stride = key.W * 4;
         byte[] pixels = new byte[stride * key.H];
         converted.CopyPixels(rect, pixels, stride, 0);
-        if (!key.Tint.IsWhite) Apply(pixels, key.Tint);
+        if (key.Overlay) Overlay(pixels, key.Tint);
+        else if (!key.Tint.IsWhite) Apply(pixels, key.Tint);
 
         var result = BitmapSource.Create(key.W, key.H, 96, 96, PixelFormats.Pbgra32, null, pixels, stride);
         result.Freeze();
@@ -120,6 +121,26 @@ public sealed class SpriteCache(FactorioInstall install)
             pixels[i + 1] = (byte)(pixels[i + 1] * g);
             pixels[i + 2] = (byte)(pixels[i + 2] * r);
             pixels[i + 3] = (byte)(pixels[i + 3] * a);
+        }
+    }
+
+    /// <summary>
+    /// A mask tinted as an overlay (<c>tint_as_overlay</c>, a train's colour): each channel of the grey mask m blends
+    /// with the colour c as 2mc where m is dark and 1 − 2(1 − m)(1 − c) where it is light; alpha is the mask's.
+    /// </summary>
+    private static void Overlay(byte[] pixels, Tint tint)
+    {
+        double[] c = [tint.B, tint.G, tint.R];
+        for (int i = 0; i < pixels.Length; i += 4)
+        {
+            int alpha = pixels[i + 3];
+            if (alpha == 0) continue;
+            for (int k = 0; k < 3; k++)
+            {
+                double m = pixels[i + k] / (double)alpha;
+                double v = m < 0.5 ? 2 * m * c[k] : 1 - 2 * (1 - m) * (1 - c[k]);
+                pixels[i + k] = (byte)Math.Clamp(Math.Round(v * alpha), 0, alpha);
+            }
         }
     }
 

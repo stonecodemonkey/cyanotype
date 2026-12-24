@@ -96,6 +96,12 @@ public sealed record QualityInfo(string Name, int Level, IconLayer? Icon, double
 
     /// <summary>What a module of this quality multiplies its speed bonus by (<c>module_speed_multiplier</c>, defaulted the same way).</summary>
     public double ModuleSpeed { get; init; } = 1;
+
+    /// <summary>A cargo wagon's slots at this quality, where its prototype lets quality count (<c>cargo_wagon_inventory_size_multiplier</c>, defaulted the same way).</summary>
+    public double CargoWagonInventory { get; init; } = 1;
+
+    /// <summary>A fluid wagon's capacity at this quality, where its prototype lets quality count (<c>fluid_wagon_capacity_multiplier</c>, defaulted the same way).</summary>
+    public double FluidWagonCapacity { get; init; } = 1;
 }
 
 /// <summary>A tab of a recipe picker: an item group's icon and its rows (subgroups) of recipe names.</summary>
@@ -103,7 +109,11 @@ public sealed record RecipeGroup(string Name, IReadOnlyList<IconLayer> Icon, IRe
 
 /// <summary>What a logistic request needs to know of an item: its stack size, where it is imported from by
 /// default (<c>default_import_location</c>, else nauvis), and whether it places a robot.</summary>
-public sealed record ItemFacts(int StackSize, string ImportFrom, bool Robot);
+public sealed record ItemFacts(int StackSize, string ImportFrom, bool Robot)
+{
+    /// <summary>The fuel categories it burns in (<c>fuel_categories</c>, or 2.0's <c>fuel_category</c>); empty for an item that isn't fuel.</summary>
+    public IReadOnlyList<string> Fuel { get; init; } = [];
+}
 
 /// <summary>Recipes, modules and qualities, read from the dump, and what goes in what.</summary>
 public sealed class MachineSettings
@@ -236,7 +246,11 @@ public sealed class MachineSettings
             if (!key.StartsWith("item:", StringComparison.Ordinal)) continue;
             int stack = item.TryGetProperty("stack_size", out var ss) && ss.ValueKind == JsonValueKind.Number ? ss.GetInt32() : 1;
             string from = Str(item, "default_import_location", "nauvis");
-            settings._items[key[5..]] = new ItemFacts(stack, from, robots.Contains(Str(item, "place_result")));
+            var fuel = new List<string>();
+            if (item.TryGetProperty("fuel_categories", out var fc) && fc.ValueKind == JsonValueKind.Array)
+                fuel.AddRange(fc.EnumerateArray().Where(c => c.ValueKind == JsonValueKind.String).Select(c => c.GetString()!));
+            else if (item.TryGetProperty("fuel_category", out var f1) && f1.ValueKind == JsonValueKind.String) fuel.Add(f1.GetString()!);
+            settings._items[key[5..]] = new ItemFacts(stack, from, robots.Contains(Str(item, "place_result"))) { Fuel = fuel };
         }
 
         if (raw.TryGetProperty("recipe", out var recipes) && recipes.ValueKind == JsonValueKind.Object)
@@ -311,6 +325,8 @@ public sealed class MachineSettings
                 {
                     CraftingSpeed = Bonus("crafting_machine_speed_multiplier", multiplier),
                     ModuleSpeed = Bonus("module_speed_multiplier", multiplier),
+                    CargoWagonInventory = Bonus("cargo_wagon_inventory_size_multiplier", multiplier),
+                    FluidWagonCapacity = Bonus("fluid_wagon_capacity_multiplier", multiplier),
                 });
             }
         settings.Qualities = qualities.OrderBy(q => q.Level).ThenBy(q => q.Name, StringComparer.Ordinal).ToList();

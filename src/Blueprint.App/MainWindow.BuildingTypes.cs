@@ -288,10 +288,10 @@ public partial class MainWindow
     /// The colour eyedropper and swatch of a lamp's or train stop's header row (§2), opening the colour flyout
     /// (the game's, color-picker.png).
     /// </summary>
-    private FrameworkElement ColorHeader(BlueprintEntity entity)
+    private FrameworkElement ColorHeader(BlueprintEntity entity, Color? fallback = null)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 0, 6) };
-        var color = Colors.White;
+        var color = fallback ?? Colors.White; // none written: the prototype's (a locomotive's red), else white
         if (entity.Json["color"] is JsonObject c)
         {
             byte Part(string k) => c[k] is JsonValue v && v.TryGetValue(out double d) ? (byte)Math.Clamp(Math.Round(d <= 1 ? d * 255 : d), 0, 255) : (byte)255;

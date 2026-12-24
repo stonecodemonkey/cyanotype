@@ -162,9 +162,8 @@ public partial class MainWindow
             var type = _prototypes?.Find(other.Name)?.Type;
             if (type is null || Rails.ShapeOf(type) is not null) continue;
             if (type is "rail-signal" or "rail-chain-signal" or "rail-support") continue;
-            // A gate stands across straight track along the grid, not on a curve or a diagonal (the probe, m5-plan §3.3).
-            // Whether it runs across or along the track is not checked yet.
-            if (type == "gate" && piece is { Shape: RailShape.Straight, Direction: 0 or 4 }) continue;
+            // A gate stands across straight track along the grid, not along it, nor on a curve or a diagonal (the probe, m5-plan §3.3).
+            if (type == "gate" && GateCrosses(other, rail)) continue;
             return true;
         }
         return false;

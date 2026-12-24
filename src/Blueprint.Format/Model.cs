@@ -161,6 +161,21 @@ public sealed class Blueprint
         return array;
     }
 
+    /// <summary>
+    /// The train records (<c>stock_connections</c>: <c>{ stock, front, back }</c>), made when missing where the game
+    /// puts them: after the schedules if there are any, else right after the entities (m5-plan §5 B5).
+    /// </summary>
+    internal JsonArray StockArray()
+    {
+        if (Json["stock_connections"] is JsonArray existing) return existing;
+        var array = new JsonArray();
+        int index = Json.IndexOf("schedules");
+        if (index < 0) index = Json.IndexOf("entities");
+        if (index >= 0) Json.Insert(index + 1, "stock_connections", array);
+        else Json["stock_connections"] = array;
+        return array;
+    }
+
     /// <summary>The wires array, made when missing.</summary>
     internal JsonArray WiresArray()
     {
@@ -242,6 +257,21 @@ public sealed class BlueprintEntity
         }
     }
 
+    /// <summary>
+    /// A vehicle's heading, 0 to 1 clockwise from north (a train running east is 0.25); null for a building, which has a
+    /// direction instead. Written after <c>enable_logistics_while_moving</c>, as the game writes it.
+    /// </summary>
+    public double? Orientation
+    {
+        get => Json["orientation"] is JsonValue v && v.TryGetValue(out double o) ? o : null;
+        set
+        {
+            if (Orientation == value) return;
+            if (value is not { } o) Json.Remove("orientation");
+            else SetAfter("orientation", o, "enable_logistics_while_moving", "quality", "position");
+        }
+    }
+
     /// <summary>The quality's name; the game leaves out "normal".</summary>
     public string Quality
     {
@@ -287,6 +317,19 @@ public sealed class BlueprintEntity
     /// What an inventory's slots hold, as the blueprint asks for it (its <c>items</c>: a crafting machine's
     /// modules are in inventory 4): each slot's item and quality (null for normal).
     /// </summary>
+    /// <summary>How many a slot's request puts there (its <c>count</c>, else 1); 0 for an empty slot.</summary>
+    public int SlotCount(int inventory, int stack)
+    {
+        if (Json["items"] is not JsonArray items) return 0;
+        foreach (var item in items)
+            if (item?["items"]?["in_inventory"] is JsonArray places)
+                foreach (var place in places)
+                    if (place?["inventory"] is JsonValue i && i.TryGetValue(out int inv) && inv == inventory
+                        && place["stack"] is JsonValue s && s.TryGetValue(out int st) && st == stack)
+                        return place["count"] is JsonValue c && c.TryGetValue(out int n) ? n : 1;
+        return 0;
+    }
+
     public SortedDictionary<int, (string Name, string? Quality)> Slots(int inventory)
     {
         var slots = new SortedDictionary<int, (string, string?)>();
@@ -307,9 +350,10 @@ public sealed class BlueprintEntity
     /// <summary>
     /// Puts an item in an inventory's slot, or empties it (<paramref name="name"/> null), as the game writes
     /// it: one entry per item and quality, its places in slot order; an emptied entry goes, and
-    /// <c>items</c> with the last. Other inventories' requests are kept as they are.
+    /// <c>items</c> with the last. Other inventories' requests are kept as they are. <paramref name="count"/>: how many,
+    /// written as the game writes a stack of fuel; left out for one (a module).
     /// </summary>
-    public void SetSlot(int inventory, int stack, string? name, string? quality = null)
+    public void SetSlot(int inventory, int stack, string? name, string? quality = null, int? count = null)
     {
         if (quality == "normal") quality = null;
         var items = Json["items"] as JsonArray;
@@ -345,7 +389,9 @@ public sealed class BlueprintEntity
             int at = 0;
             while (at < into.Count && into[at]?["inventory"] is JsonValue i && i.TryGetValue(out int inv)
                    && into[at]?["stack"] is JsonValue s && s.TryGetValue(out int st) && (inv, st).CompareTo((inventory, stack)) < 0) at++;
-            into.Insert(at, new JsonObject { ["inventory"] = inventory, ["stack"] = stack });
+            var place = new JsonObject { ["inventory"] = inventory, ["stack"] = stack };
+            if (count is { } many) place["count"] = many;
+            into.Insert(at, place);
         }
         if (items is { Count: 0 }) Json.Remove("items");
     }

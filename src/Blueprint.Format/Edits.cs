@@ -155,7 +155,8 @@ public sealed class EditHistory(Blueprint blueprint)
 /// Buildings to add: their JSON (positions relative to the place they're put at) and the wires
 /// among them, by their numbers in <see cref="Entities"/>. A copied selection, or one building in hand.
 /// </summary>
-public sealed record Fragment(IReadOnlyList<JsonObject> Entities, IReadOnlyList<BlueprintWire> Wires, IReadOnlyList<JsonObject>? Schedules = null);
+public sealed record Fragment(IReadOnlyList<JsonObject> Entities, IReadOnlyList<BlueprintWire> Wires, IReadOnlyList<JsonObject>? Schedules = null,
+    IReadOnlyList<JsonObject>? Stock = null);
 
 /// <summary>
 /// The route plans of a blueprint (<c>schedules</c>, m4-design-space §4): each tied to its hubs (or locomotives) by
@@ -223,7 +224,8 @@ public sealed class AddEntities : IEdit
     private readonly List<JsonObject> _added = [];
     private readonly List<JsonArray> _wires = [];
     private readonly List<JsonObject> _schedules = [];
-    private bool _madeEntities, _madeWires, _madeSchedules;
+    private readonly List<JsonObject> _stock = [];
+    private bool _madeEntities, _madeWires, _madeSchedules, _madeStock;
 
     /// <summary>Copies of <paramref name="fragment"/>'s buildings, moved by (dx, dy). The fragment isn't changed.</summary>
     public AddEntities(Blueprint blueprint, Fragment fragment, double dx = 0, double dy = 0)
@@ -246,6 +248,8 @@ public sealed class AddEntities : IEdit
                 _wires.Add(new JsonArray(a, w.Connector1, b, w.Connector2));
         foreach (var s in fragment.Schedules ?? [])
             if (Schedules.Renumbered(s, numbers) is { } plan) _schedules.Add(plan);
+        foreach (var r in fragment.Stock ?? [])
+            if (Trains.Renumbered(r, numbers) is { } record) _stock.Add(record);
         Description = _added.Count == 1 ? $"Placed {Name(_added[0])}" : $"Placed {_added.Count} buildings";
     }
 
@@ -271,6 +275,12 @@ public sealed class AddEntities : IEdit
             var schedules = blueprint.SchedulesArray();
             foreach (var s in _schedules) schedules.Add(s);
         }
+        if (_stock.Count > 0)
+        {
+            _madeStock = blueprint.Json["stock_connections"] is not JsonArray;
+            var stock = blueprint.StockArray();
+            foreach (var r in _stock) stock.Add(r);
+        }
         blueprint.Sync();
     }
 
@@ -281,6 +291,9 @@ public sealed class AddEntities : IEdit
         if (_schedules.Count > 0 && blueprint.Json["schedules"] is JsonArray schedules)
             foreach (var s in _schedules) schedules.Remove(s);
         if (_madeSchedules) blueprint.Json.Remove("schedules");
+        if (_stock.Count > 0 && blueprint.Json["stock_connections"] is JsonArray stock)
+            foreach (var r in _stock) stock.Remove(r);
+        if (_madeStock) blueprint.Json.Remove("stock_connections");
         if (_wires.Count > 0 && blueprint.Json["wires"] is JsonArray wires)
             foreach (var w in _wires) wires.Remove(w);
         if (_madeEntities) blueprint.Json.Remove("entities");
@@ -298,6 +311,7 @@ public sealed class RemoveEntities : IEdit
     private List<(int Index, JsonNode Node)> _entities = [];
     private List<(int Index, JsonNode Node)> _wires = [];
     private (int Index, JsonNode Node)? _schedules; // the whole schedules before, when a removed building was in one
+    private (int Index, JsonNode Node)? _stock; // the whole stock_connections before, when a removed vehicle was in it
 
     public RemoveEntities(IEnumerable<BlueprintEntity> entities)
     {
@@ -347,6 +361,22 @@ public sealed class RemoveEntities : IEdit
             }
             if (schedules.Count == 0) blueprint.Json.Remove("schedules");
         }
+        // A removed vehicle takes its record and its neighbours' references to it; the last one takes the array (m5-plan §5 B5).
+        _stock = null;
+        if (blueprint.Json["stock_connections"] is JsonArray stock
+            && stock.Any(r => Trains.Read(r) is { } l && (numbers.Contains(l.Stock) || l.Front is { } f && numbers.Contains(f) || l.Back is { } b && numbers.Contains(b))))
+        {
+            _stock = (blueprint.Json.IndexOf("stock_connections"), stock.DeepClone());
+            for (int i = stock.Count - 1; i >= 0; i--)
+            {
+                if (Trains.Read(stock[i]) is not { } l) continue;
+                if (numbers.Contains(l.Stock)) stock.RemoveAt(i);
+                else if (l.Front is { } f && numbers.Contains(f) || l.Back is { } b && numbers.Contains(b))
+                    stock[i] = Trains.Write(new StockLink(l.Stock, l.Front is { } f2 && numbers.Contains(f2) ? null : l.Front,
+                        l.Back is { } b2 && numbers.Contains(b2) ? null : l.Back));
+            }
+            if (stock.Count == 0) blueprint.Json.Remove("stock_connections");
+        }
         blueprint.Sync();
     }
 
@@ -362,6 +392,12 @@ public sealed class RemoveEntities : IEdit
         {
             var wires = blueprint.WiresArray();
             foreach (var (index, node) in _wires) wires.Insert(index, node);
+        }
+        // Back in the reverse of the order they went: the train records were taken after the schedules.
+        if (_stock is { } stockBefore)
+        {
+            blueprint.Json.Remove("stock_connections");
+            blueprint.Json.Insert(Math.Min(stockBefore.Index, blueprint.Json.Count), "stock_connections", stockBefore.Node.DeepClone());
         }
         if (_schedules is { } before)
         {
@@ -641,7 +677,8 @@ public static class Transform
             (double nx, double ny) = clockwise ? (cx - dy, cy + dx) : (cx + dy, cy - dx);
             e.X = nx;
             e.Y = ny;
-            if (turns(e)) e.Direction = (e.Direction + (clockwise ? 4 : 12)) % 16;
+            if (e.Orientation is { } o) e.Orientation = Trains.Normalize(o + (clockwise ? 0.25 : -0.25));
+            else if (turns(e)) e.Direction = (e.Direction + (clockwise ? 4 : 12)) % 16;
         }
     }
 
@@ -657,7 +694,9 @@ public static class Transform
         {
             if (horizontal) e.X = 2 * cx - e.X;
             else e.Y = 2 * cy - e.Y;
-            (e.Direction, e.Mirror) = flipped(e);
+            // A vehicle's heading mirrors (the probe's flipped trains, m5-plan §5 B1); it has no direction.
+            if (e.Orientation is { } o) e.Orientation = Trains.Normalize(horizontal ? 1 - o : 0.5 - o);
+            else (e.Direction, e.Mirror) = flipped(e);
         }
     }
 }

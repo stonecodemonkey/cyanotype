@@ -97,6 +97,21 @@ public static class SettingsPaste
             Copy(source, target, "request_filters");
         }
 
+        // Rolling stock (m5-plan §5 B6, the session's item 9): cargo wagon to cargo wagon its filters and limit; locomotive to
+        // locomotive its colour; a train stop to a locomotive the stop's colour, turning copy colour off.
+        if (a == "cargo-wagon" && b == "cargo-wagon")
+        {
+            takes = true;
+            target["inventory"] = source["inventory"]?.DeepClone();
+        }
+        if (b == "locomotive" && a is "locomotive" or "train-stop")
+        {
+            takes = true;
+            if (a == "train-stop") SetVehicleField(target, "copy_color_from_train_stop", false);
+            if (source["color"] is JsonObject color) SetVehicleField(target, "color", color.DeepClone());
+            else target.Remove("color");
+        }
+
         // The same kind: its own fields and its whole control behaviour.
         // (Between crafting machines only circuit settings are left: their recipe is above.)
         if (Group(from) is { } group && group == Group(to) && (group != "assembling-machine" || source["control_behavior"] is JsonObject))
@@ -114,6 +129,20 @@ public static class SettingsPaste
             SetEnable(tb, to, EnableOf(sb, from));
         }
         return new(takes, recipeChanged);
+    }
+
+    /// <summary>A vehicle's field, written where the game writes it: in place if it is there, else before its inventory and items.</summary>
+    private static void SetVehicleField(JsonObject vehicle, string key, JsonNode value)
+    {
+        if (vehicle.ContainsKey(key))
+        {
+            vehicle[key] = value;
+            return;
+        }
+        int at = vehicle.Count;
+        foreach (var later in new[] { "color", "inventory", "artillery_auto_targeting", "items" })
+            if (later != key && vehicle.IndexOf(later) is >= 0 and var i && i < at) at = i;
+        vehicle.Insert(at, key, value);
     }
 
     // ---- Kinds ----

@@ -14,6 +14,10 @@ public enum WindowKind
     /// <summary>§5.9 beside a gate, §5.11 otherwise: the window looks at the wall's neighbours.</summary>
     Wall,
     ConstantCombinator, ArithmeticCombinator, DeciderCombinator, SelectorCombinator, Speaker, DisplayPanel,
+    /// <summary>m5-plan §5 B6: the locomotive (colour, schedule shown, fuel), the cargo wagon (slots, filters, limit), the artillery wagon.</summary>
+    Locomotive, CargoWagon, ArtilleryWagon,
+    /// <summary>The game opens no window for it (the fluid wagon, m5-plan §5 B6): a click says what it holds instead.</summary>
+    NoWindow,
 }
 
 /// <param name="Entry">The spec's entry, e.g. "§5.1".</param>
@@ -99,8 +103,11 @@ public static class WindowCoverage
             "elevated-straight-rail", "elevated-half-diagonal-rail", "elevated-curved-rail-a", "elevated-curved-rail-b",
             "rail-ramp", "rail-support");
         Row("§5.12, the fallback", WindowKind.Fallback, null, "legacy-straight-rail", "legacy-curved-rail");
-        // Rolling stock and vehicles: M5; the fallback in M4, their fields kept as they are.
-        Row("M5; the fallback in M4", WindowKind.Fallback, "train_gui", "locomotive", "cargo-wagon", "fluid-wagon", "artillery-wagon");
+        // Rolling stock: m5-plan §5 B6. The fluid wagon's window didn't open in the game (the session, B7 item 5).
+        Row("m5-plan §5 B6", WindowKind.Locomotive, "train_gui", "locomotive");
+        Row("m5-plan §5 B6", WindowKind.CargoWagon, "container_gui", "cargo-wagon");
+        Row("m5-plan §5 B6", WindowKind.ArtilleryWagon, "container_gui", "artillery-wagon");
+        Row("m5-plan §5 B6", WindowKind.NoWindow, null, "fluid-wagon");
         Row("M5; the fallback in M4", WindowKind.Fallback, "car_gui", "car");
         Row("M5; the fallback in M4", WindowKind.Fallback, "spider_vehicle_gui", "spider-vehicle");
         // Robots: not offered; a blueprint the game makes never holds one (§7 B7).

@@ -186,4 +186,44 @@ public sealed class PlacementTests
         foreach (var info in p.Placeable.Where(e => e.Name is not ("space-platform-hub" or "captive-biter-spawner")))
             Assert.IsNotNull(info.MiningTime, info.Name);
     }
+
+    [TestMethod]
+    public void RollingStockIsInThePaletteKeepsOffPlatformsAndCollidesOnlyWithTrains()
+    {
+        var p = Protos();
+        var items = p.Palette.SelectMany(g => g.Rows).SelectMany(r => r).Select(i => i.Item).ToHashSet();
+        foreach (var name in new[] { "locomotive", "cargo-wagon", "fluid-wagon", "artillery-wagon" })
+        {
+            Assert.IsTrue(items.Contains(name), name + " in the palette");
+            var info = p.Find(name)!;
+            Assert.IsNotNull(info.Train, name);
+            // m5-plan §5 B4: gravity keeps it off a platform; its mask meets a gate's and another vehicle's, not track's.
+            Assert.AreEqual(Verdict.Refused, Check(p, name, 0.5, 0.5, 0, "space-platform", Platform(p, Square(-3, -3, 3, 3))).Verdict, name);
+            var mask = info.Rules!.Mask;
+            Assert.IsTrue(mask.Collides(p.Find("gate")!.Rules!.Mask), name + " and a gate");
+            Assert.IsTrue(mask.Collides(p.Find("locomotive")!.Rules!.Mask), name + " and a locomotive");
+            Assert.IsFalse(mask.Collides(p.Find("straight-rail")!.Rules!.Mask), name + " and track");
+            Assert.IsFalse(mask.Collides(p.Find("iron-chest")!.Rules!.Mask), name + " and a chest beside the track");
+        }
+    }
+
+    [TestMethod]
+    public void PlacingAVehicleWritesWhatTheGameWrites()
+    {
+        // m5-plan §5 B1: enable_logistics_while_moving before orientation; a cargo wagon's inventory null; auto targeting on.
+        static string Placed(string type)
+        {
+            var json = new System.Text.Json.Nodes.JsonObject
+            {
+                ["entity_number"] = 1, ["name"] = type, ["position"] = new System.Text.Json.Nodes.JsonObject { ["x"] = 0.5, ["y"] = 2 },
+                ["orientation"] = 0.25,
+            };
+            PlacedDefaults.Apply(json, type);
+            return json.ToJsonString();
+        }
+        Assert.AreEqual("""{"entity_number":1,"name":"locomotive","position":{"x":0.5,"y":2},"enable_logistics_while_moving":false,"orientation":0.25}""", Placed("locomotive"));
+        Assert.AreEqual("""{"entity_number":1,"name":"cargo-wagon","position":{"x":0.5,"y":2},"enable_logistics_while_moving":false,"orientation":0.25,"inventory":null}""", Placed("cargo-wagon"));
+        Assert.AreEqual("""{"entity_number":1,"name":"artillery-wagon","position":{"x":0.5,"y":2},"enable_logistics_while_moving":false,"orientation":0.25,"artillery_auto_targeting":true}""", Placed("artillery-wagon"));
+        Assert.AreEqual("""{"entity_number":1,"name":"fluid-wagon","position":{"x":0.5,"y":2},"enable_logistics_while_moving":false,"orientation":0.25}""", Placed("fluid-wagon"));
+    }
 }

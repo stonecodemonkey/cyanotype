@@ -173,4 +173,28 @@ public sealed class SettingsPasteTests
         Assert.IsFalse(from.Takes);
         AssertJson(Constant, constant);
     }
+
+    [TestMethod]
+    public void RollingStockPastesAsTheSessionFound()
+    {
+        // m5-plan §5 B6 (the session's item 9): cargo wagon to cargo wagon, the filters and the limit.
+        var (cargo, wagon) = Paste(
+            """{"name":"cargo-wagon","orientation":0.25,"inventory":{"bar":10,"filters":[{"index":1,"name":"iron-plate","quality":"normal","comparator":"="}]}}""",
+            """{"name":"cargo-wagon","orientation":0.75,"inventory":null}""");
+        Assert.IsTrue(cargo.Takes);
+        AssertJson("""{"name":"cargo-wagon","orientation":0.75,"inventory":{"bar":10,"filters":[{"index":1,"name":"iron-plate","quality":"normal","comparator":"="}]}}""", wagon);
+        // Locomotive to locomotive: the colour, written before the fuel.
+        var (colour, painted) = Paste("""{"name":"locomotive","orientation":0.25,"color":{"r":0.1,"g":0.9,"b":0.1,"a":1}}""",
+            """{"name":"locomotive","orientation":0.25,"items":[]}""");
+        Assert.IsTrue(colour.Takes);
+        CollectionAssert.AreEqual(new[] { "name", "orientation", "color", "items" }, painted.Select(p => p.Key).ToArray());
+        // A train stop to a locomotive: the stop's colour, and copy colour turned off.
+        var (stop, locomotive) = Paste("""{"name":"train-stop","station":"A","color":{"r":0.2,"g":0.3,"b":0.9,"a":1}}""",
+            """{"name":"locomotive","orientation":0.25}""");
+        Assert.IsTrue(stop.Takes);
+        AssertJson("""{"name":"locomotive","orientation":0.25,"copy_color_from_train_stop":false,"color":{"r":0.2,"g":0.3,"b":0.9,"a":1}}""", locomotive);
+        Assert.AreEqual("copy_color_from_train_stop", locomotive.ElementAt(2).Key);
+        // Nothing between a locomotive and a cargo wagon.
+        Assert.IsFalse(Paste("""{"name":"locomotive","orientation":0.25,"color":{"r":1,"g":0,"b":0,"a":1}}""", """{"name":"cargo-wagon","orientation":0.25,"inventory":null}""").Result.Takes);
+    }
 }

@@ -72,7 +72,7 @@ public partial class MainWindow
             Canvas.Mining = null;
             return;
         }
-        int index = scene.ItemAt(world);
+        int index = VehicleOnRail(scene.ItemAt(world)); // a rail with a vehicle on it: the vehicle goes first, as in the game
         if (index < 0 || index >= _history.Blueprint.Entities.Count)
         {
             _miningTarget = null;

@@ -34,7 +34,25 @@ public static class PlacedDefaults
                 if (entity["parameters"] is null) entity["parameters"] = SpeakerParameters();
                 if (entity["alert_parameters"] is null) entity["alert_parameters"] = SpeakerAlert();
                 break;
+            case "locomotive" or "cargo-wagon" or "fluid-wagon" or "artillery-wagon" or "infinity-cargo-wagon":
+                Vehicle(entity, type);
+                break;
         }
+    }
+
+    /// <summary>
+    /// A locomotive or wagon as the game writes one placed (m5-plan §5 B1): <c>enable_logistics_while_moving</c> false
+    /// before its <c>orientation</c>, a cargo wagon's <c>inventory</c> null, an artillery wagon's auto targeting on.
+    /// </summary>
+    private static void Vehicle(JsonObject entity, string type)
+    {
+        if (!entity.ContainsKey("enable_logistics_while_moving"))
+        {
+            int at = entity.ContainsKey("orientation") ? entity.IndexOf("orientation") : entity.Count;
+            entity.Insert(at, "enable_logistics_while_moving", false);
+        }
+        if (type is "cargo-wagon" or "infinity-cargo-wagon" && !entity.ContainsKey("inventory")) entity["inventory"] = null;
+        if (type == "artillery-wagon" && !entity.ContainsKey("artillery_auto_targeting")) entity["artillery_auto_targeting"] = true;
     }
 
     /// <summary>The speaker's sound settings as the game writes them for a new one.</summary>

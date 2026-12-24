@@ -445,13 +445,18 @@ public sealed class BlueprintCanvas : FrameworkElement
             foreach (var tile in scene.Tiles)
                 DrawEdges(dc, tile.Over, view);
 
-        DrawFootprints(dc, scene, view, outlines: s >= OutlineMinScale, iconsOnly: sprites);
-        // Where sprites aren't drawn, track is its centre line, as on the game's map.
+        // Where sprites aren't drawn, track is its centre line, as on the game's map, under the trains and buildings.
         if (!sprites && scene.RailLines is { } railLines) dc.DrawGeometry(null, RailLinePen(s), railLines);
+        DrawFootprints(dc, scene, view, outlines: s >= OutlineMinScale, iconsOnly: sprites);
 
         if (s < IconMinScale)
         {
             // Zoomed out, buildings are their footprints; the hand and the tools still show, as in the game.
+            // Vehicles are their map pictures, as on the game's map.
+            _visible.Clear();
+            scene.Query(view, _visible);
+            foreach (int i in _visible)
+                if (scene.Items[i].Vehicle) DrawMinimap(dc, scene.Items[i]);
             DrawProblems(dc, view);
             DrawGhost(dc, sprites: false, devicePixelsPerTile: 0, far: true);
             DrawTools(dc);
@@ -475,6 +480,11 @@ public sealed class BlueprintCanvas : FrameworkElement
         {
             ref readonly var it = ref items[i];
             if (sprites && it.Sprites is not null || !sprites && it.Rail) continue;
+            if (!sprites && it.Vehicle)
+            {
+                if (DrawMinimap(dc, it)) images++;
+                continue;
+            }
             var iconRect = new Rect(it.IconX, it.IconY, it.IconSize, it.IconSize);
             if (it.Unknown) DrawQuestion(dc, iconRect);
             else if (it.Icon is not null && _icons?.Get(it.Icon, it.IconSize * devicePixelsPerTile) is { } image)
@@ -918,6 +928,19 @@ public sealed class BlueprintCanvas : FrameworkElement
             }
             if (!arrow.Hot) dc.Pop();
         }
+    }
+
+    /// <summary>
+    /// A vehicle's map picture (<c>minimap_representation</c>, m5-plan §5 B3) over its selection box, turned with it;
+    /// false while it loads, or for a vehicle without one (its footprint shows instead).
+    /// </summary>
+    private bool DrawMinimap(DrawingContext dc, in SceneItem it)
+    {
+        if (it.Minimap is not { } minimap || _sprites?.Get(minimap) is not { } picture) return false;
+        dc.PushTransform(new RotateTransform(it.SelectAngle, it.PosX, it.PosY));
+        dc.DrawImage(picture, new Rect(it.PosX - 1, it.PosY - 3, 2, 6));
+        dc.Pop();
+        return true;
     }
 
     private void DrawFootprints(DrawingContext dc, Scene scene, Rect view, bool outlines, bool iconsOnly)

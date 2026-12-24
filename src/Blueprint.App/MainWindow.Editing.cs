@@ -35,12 +35,14 @@ public partial class MainWindow
         SetAltMode(_settings.AltMode);
         Canvas.WorldMouseMove += world =>
         {
+            if (_options.Hand is not null && _options.Screenshot is not null) return; // a dev shot: the cursor is where --mouse says
             _mouseWorld = world;
             UpdateGhost();
             ShowProblemUnder(world);
         };
         Canvas.MouseLeave += (_, _) =>
         {
+            if (_options.Hand is not null && _options.Screenshot is not null) return;
             _mouseWorld = null;
             UpdateGhost();
         };
@@ -214,6 +216,7 @@ public partial class MainWindow
     {
         if (_hand is null || _prototypes?.Find(_hand) is not { } info) return null;
         if (RailInHand) return RailHandAt(world);
+        if (info.Train is not null) return VehicleAt(world)?.Entity;
         var entity = new BlueprintEntity(new JsonObject
         {
             ["entity_number"] = 1,
@@ -348,6 +351,11 @@ public partial class MainWindow
             Canvas.Ghost = _mouseWorld is { } point ? RailGhost(point) : null;
             return;
         }
+        if (VehicleInHand is not null)
+        {
+            Canvas.Ghost = _mouseWorld is { } point ? VehicleGhost(point) : null;
+            return;
+        }
         if (_history is null || _mouseWorld is not { } world || HandAt(world) is not { } entity)
         {
             if (Canvas.Ghost is not null) Canvas.Ghost = null;
@@ -397,6 +405,11 @@ public partial class MainWindow
         if (RailInHand)
         {
             PlaceRail(world, first);
+            return;
+        }
+        if (VehicleInHand is not null)
+        {
+            PlaceVehicle(world, first);
             return;
         }
         if (HandAt(world) is not { } entity) return;
@@ -697,6 +710,11 @@ public partial class MainWindow
             TurnRailHand(back);
             return;
         }
+        if (VehicleInHand is not null)
+        {
+            TurnVehicleHand();
+            return;
+        }
         if (_hand is not null)
         {
             if (_prototypes.Find(_hand) is { } held) _handDirection = Turn(_handDirection, held.Directions, back);
@@ -708,6 +726,11 @@ public partial class MainWindow
         if (index < 0 || index >= _history.Blueprint.Entities.Count) return;
         var entity = _history.Blueprint.Entities[index];
         if (_prototypes.Find(entity.Name) is not { } info) return;
+        if (info.Train is not null)
+        {
+            if (entity.Orientation is { } orientation) TurnPlacedVehicle(entity, orientation);
+            return;
+        }
         // As the game turns a placed building: some not at all, a long one only end for end.
         int to;
         switch (info.PlacedTurn)
@@ -773,6 +796,7 @@ public partial class MainWindow
             return;
         }
         Take(entity.Name, entity.Direction, entity.Mirror, entity.Quality); // at its quality (m4-design §3)
+        if (entity.Orientation is { } facing) _handFacing = facing; // a vehicle: facing as it does
     }
 
     /// <summary>
@@ -788,6 +812,11 @@ public partial class MainWindow
             FlipPrint(horizontal);
             return;
         }
+        if (VehicleInHand is not null)
+        {
+            FlipVehicleHand(horizontal);
+            return;
+        }
         if (_hand is not null)
         {
             if (_prototypes.Find(_hand) is not { } held) return;
@@ -801,7 +830,7 @@ public partial class MainWindow
         int index = scene.ItemAt(world);
         if (index < 0 || index >= _history.Blueprint.Entities.Count) return;
         var entity = _history.Blueprint.Entities[index];
-        if (_prototypes.Find(entity.Name) is not { } info) return;
+        if (_prototypes.Find(entity.Name) is not { } info || info.Train is not null) return; // a placed vehicle doesn't flip
         bool hasRecipe = entity.Json["recipe"] is not null;
         var (to, mirror) = Flipping.Flip(info, entity.Direction, entity.Mirror, hasRecipe, horizontal);
         if (to == entity.Direction && mirror == entity.Mirror)

@@ -152,6 +152,20 @@ public partial class MainWindow : Window
     {
         if (_options.Zoom is { } zoom && Canvas.Scene is { Bounds.IsEmpty: false } scene)
             Canvas.CenterOn(_options.Center ?? new Point(scene.Bounds.X + scene.Bounds.Width / 2, scene.Bounds.Y + scene.Bounds.Height / 2), zoom);
+        if (_options.Hand is { } hand)
+        {
+            Take(hand);
+            if (_options.Turn) Rotate(back: false);
+            foreach (var click in _options.Clicks)
+            {
+                _mouseWorld = click;
+                Place(click, first: true);
+            }
+            if (_options.Clicks.Count > 0 && _history is not null)
+                File.WriteAllText(Path.ChangeExtension(path, ".json"), _history.Blueprint.Json.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+            _mouseWorld = _options.Mouse;
+            UpdateGhost();
+        }
         await Task.Delay(2500); // icons and sprites load in the background
         FrameworkElement shot = Canvas;
         if (_options.ModBuilding is { } modBuilding)

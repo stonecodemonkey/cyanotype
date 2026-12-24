@@ -303,6 +303,7 @@ public partial class MainWindow
         var clears = new HashSet<int>();
         bool clear = SuperForceBuild;
         var same = new List<(BlueprintEntity, BlueprintEntity)>();
+        TrainTrack? track = null;
         for (int k = 0; k < held.Entities.Count; k++)
         {
             var e = held.Entities[k];
@@ -314,7 +315,10 @@ public partial class MainWindow
             }
             if (_prototypes?.Find(e.Name) is { } info)
             {
-                var check = CheckPlacement(info, e, clear: clear);
+                // A vehicle goes only on track (there already or pasted with it), clear of other vehicles (m5-plan §5 B4).
+                var check = info.Train is { } train && e.Orientation is not null
+                    ? CheckPastedVehicle(info, train, e, ref track)
+                    : CheckPlacement(info, e, clear: clear);
                 if (check.Verdict == Verdict.Refused)
                 {
                     refused.Add((k, check.Why ?? "it can't go there"));
@@ -390,7 +394,7 @@ public partial class MainWindow
             edits.Add(new RemoveEntities(check.Clears.Where(i => i < blueprint.Entities.Count).Select(i => blueprint.Entities[i]).ToList()));
         if (check.Build.Count > 0)
         {
-            var add = new AddEntities(blueprint, new Fragment(check.Build.Select(e => e.Json).ToList(), held.Wires));
+            var add = new AddEntities(blueprint, new Fragment(check.Build.Select(e => e.Json).ToList(), held.Wires, held.Schedules, held.Stock));
             edits.Add(add);
             var gone = check.Clears.Where(i => i < blueprint.Entities.Count).Select(i => blueprint.Entities[i].EntityNumber).ToHashSet();
             if (PastedPoleWires(check.Build, add, gone) is { } wires) edits.Add(wires);

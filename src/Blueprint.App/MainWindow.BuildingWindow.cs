@@ -61,6 +61,14 @@ public partial class MainWindow
                 Message($"{Pretty(entity.Name)} doesn't take {Pretty(held.Item)}{(entity.Recipe is { } r ? $" with {Pretty(r)}" : "")}.");
             return;
         }
+        // The game opens no window for a fluid wagon (m5-plan §5 B6): what it holds is said instead.
+        if (WindowCoverage.For(info.Type, entity.Name).Kind == WindowKind.NoWindow)
+        {
+            Message(info.Train is { } train
+                ? $"{Pretty(entity.Name)}: holds {FluidWagonCapacity(entity, train):N0} fluid. The game opens no window for it."
+                : $"{Pretty(entity.Name)}: the game opens no window for it.");
+            return;
+        }
         OpenSettings(entity);
     }
 
@@ -73,6 +81,8 @@ public partial class MainWindow
         _fieldsScroll = 0;
         _circuitOpen = _logisticOpen = _colorOpen = _descriptionOpen = false;
         _constantSlot = null;
+        _fuelSlot = null;
+        _barArmed = false;
         _ghostQuality = "normal";
         BuildingOffset.X = BuildingOffset.Y = 0;
         CloseBuildingSearch();
@@ -155,7 +165,7 @@ public partial class MainWindow
         // Ghost cursor selection is the map view's left column, and the designer is always as the map view
         // (§7 D, the user, 2026-12-23): every window with a left column shows it, all but these.
         bool ghostCursor = row.Kind is not (WindowKind.ConstantCombinator or WindowKind.ArithmeticCombinator or WindowKind.DeciderCombinator
-            or WindowKind.SelectorCombinator or WindowKind.Speaker or WindowKind.DisplayPanel or WindowKind.Hub);
+            or WindowKind.SelectorCombinator or WindowKind.Speaker or WindowKind.DisplayPanel or WindowKind.Hub or WindowKind.Locomotive);
 
         switch (row.Kind)
         {
@@ -258,6 +268,15 @@ public partial class MainWindow
             case WindowKind.Hub:
                 HubColumns(entity, info);
                 break;
+            case WindowKind.Locomotive when info.Train is { } train:
+                LocomotiveColumn(column, entity, info, train);
+                break;
+            case WindowKind.CargoWagon when info.Train is { } train:
+                CargoWagonColumn(column, entity, info, train);
+                break;
+            case WindowKind.ArtilleryWagon when info.Train is { } train:
+                ArtilleryWagonColumn(column, entity, info, train);
+                break;
             case WindowKind.Lamp:
                 column.Children.Add(LampHeader(entity));
                 column.Children.Add(Picture(entity, info));
@@ -302,6 +321,11 @@ public partial class MainWindow
         picture.Scene = Canvas.Scene;
         var box = info.SelectionBox ?? info.CollisionBox;
         double w = Math.Max(1, box.Width), h = Math.Max(1, box.Height);
+        if (entity.Orientation is { } o) // a vehicle: its box turned with it
+        {
+            double a = o * 2 * Math.PI, c = Math.Abs(Math.Cos(a)), s = Math.Abs(Math.Sin(a));
+            (w, h) = (Math.Max(1, box.Width * c + box.Height * s), Math.Max(1, box.Width * s + box.Height * c));
+        }
         double scale = Math.Min(BlueprintCanvas.PixelsPerTile, Math.Min((ColumnWidth - 40) / w, (PictureHeight - 20) / h));
         picture.Loaded += (_, _) => picture.CenterOn(new Point(entity.X, entity.Y), scale);
         return new Border

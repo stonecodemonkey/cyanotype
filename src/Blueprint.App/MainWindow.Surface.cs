@@ -99,7 +99,9 @@ public partial class MainWindow
         bool InTheWay(int i)
         {
             if (mask is not { } own || blueprint is null || i >= blueprint.Entities.Count) return true;
-            return _prototypes!.Find(blueprint.Entities[i].Name)?.Rules?.Mask is not { } other || own.Collides(other);
+            var there = blueprint.Entities[i];
+            if (info.Type == "gate" && GateCrosses(entity, there)) return false; // a gate goes across straight track (m5-plan §3.3)
+            return _prototypes!.Find(there.Name)?.Rules?.Mask is not { } other || own.Collides(other);
         }
         if (Canvas.Scene?.OverlapsAll(FootprintOf(info, entity), InTheWay) is { Count: > 0 } hits)
         {
@@ -121,6 +123,14 @@ public partial class MainWindow
     /// facing the same way at the same quality (that one stays, and nothing is placed); one of another quality is
     /// replaced, as the game upgrades it. Null when there is none.
     /// </summary>
+    /// <summary>
+    /// Whether a gate stands across a piece of track, as the game allows (the probe, m5-plan §3.3; the session's case 14:
+    /// gates facing north across track running east): straight track along the grid, the gate facing the other way.
+    /// Along the track, or on a curve or a diagonal, the game refuses it.
+    /// </summary>
+    private bool GateCrosses(BlueprintEntity gate, BlueprintEntity rail) =>
+        RailPieceOf(rail) is { Shape: RailShape.Straight, Elevated: false, Direction: 0 or 4 } piece && gate.Direction % 8 != piece.Direction;
+
     private int? ReplaceTarget(EntityInfo info, BlueprintEntity entity, Func<int, bool> inTheWay)
     {
         if (info.FastReplace is not { } group || _history is null || Canvas.Scene is not { } scene) return null;
