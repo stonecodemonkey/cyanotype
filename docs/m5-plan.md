@@ -195,27 +195,30 @@ Any chain the designer lays builds in the game exactly as drawn, because the exp
 
 The search must find each of these from its two ends, as unit tests.
 
-**Checked by the user's drags.** In a fresh save and in the designer, the user drags the same cases. Each starts from one start piece and ends with the cursor at an offset from that piece's centre, in tiles (x east, y south). The offset aims at the centre of the straight piece the track should end on. The offsets are first values; the user may change them before the session.
+**Checked by the user's drags.** In the game and in the designer, the user lays the same ten cases. In each case one straight piece is already placed: the **start piece**. The user clicks the arrow on one of its ends, then clicks a marker, and the planner lays the track between them. The marker is at an offset from the start piece's centre, in tiles (x east, y south), on the centre of the straight piece the track should end on. The last column is what the track should come out as; the session shows what the game actually lays.
 
-| Case | Start piece | Drag from | Cursor offset | Expected shape |
+| Case | Start piece (already placed) | Click the arrow on its | Then click the marker at | The track should come out as |
 |---|---|---|---|---|
-| 1 | straight, east–west (direction 4) | its east end | (+14, −14) | 90° left |
-| 2 | the same | its east end | (+14, +14) | 90° right |
-| 3 | the same | its east end | (+20, −20) | a wider 90° left |
-| 4 | the same | its east end | (+16, −8) | 45° left |
-| 5 | the same | its east end | (+26, −10) | 45° S-bend (`MinS`: A, B, diagonal straight, B, A, 10 tiles across) |
-| 6 | the same | its east end | (+22, −6) | shallow lane change (`Off-Ramp`: A, half-diagonal, half-diagonal, A, 6 tiles across) |
-| 7 | the same | its east end | (+20, 0) | straight on |
-| 8 | the same | its east end | (−10, −6) | back towards the start |
-| 9 | straight, diagonal (direction 2) | its north-east end | (+8, −20) | a turn from the diagonal to north |
-| 10 | the same | its north-east end | (+16, −16) | diagonal on |
+| 1 | straight, running east–west | east end | (+14, −14) | a 90° turn left, ending heading north |
+| 2 | the same | east end | (+14, +14) | a 90° turn right, ending heading south |
+| 3 | the same | east end | (+20, −20) | a wider 90° turn left |
+| 4 | the same | east end | (+16, −8) | a 45° turn left, ending diagonal |
+| 5 | the same | east end | (+26, −10) | an S-bend 10 tiles across, ending heading east (`MinS`: A, B, diagonal straight, B, A) |
+| 6 | the same | east end | (+22, −6) | a lane change 6 tiles across, ending heading east (`Off-Ramp`: A, half-diagonal, half-diagonal, A) |
+| 7 | the same | east end | (+20, 0) | straight on |
+| 8 | the same | east end | (−10, −6), behind the start | whatever the game does |
+| 9 | straight, running diagonally south-west to north-east | north-east end | (+8, −20) | a turn from the diagonal to heading north |
+| 10 | the same | north-east end | (+16, −16) | straight on along the diagonal |
 
-**How a case is recorded.** For each case, in a fresh save, the user:
-1. places the start piece, and one refined concrete tile at the cursor's spot as a marker (rails build over tiles, so the marker doesn't block the drag);
-2. drags from the start piece's open end to the marker;
-3. saves the track and the tile as one blueprint, named by the case, with Tiles ticked in the blueprint window so the marker is kept. If a marker is missing anyway, the table's offset is used.
+**How the cases are recorded.** `tools/m5-drags` (run.ps1) starts the game on a sandbox scenario: everything researched, a character in power armour, infinity chests of rail stock at the spawn, and the ten cases in a row, 64 tiles apart, each with its start piece, a refined concrete marker (2 by 2) and a label. For each case the user clicks the arrow and then the marker, with a plain click (Shift only if the plain planner falls short; say which). Then one blueprint over all ten, with Tiles ticked so the markers come along, saved in the game's library.
 
-The game's blueprints come in through Library ▸ Import from Factorio (§3.2). The game moves coordinates on export, so each case is aligned on its start piece. The designer then replays the same drag, from the same start to the marker, and the two are compared piece for piece. Differences are tuned, or listed for the user to accept.
+The game's blueprint comes in through Library ▸ Import from Factorio (§3.2). The game moves coordinates on export, so each case is aligned on its start piece. The designer then replays the same drag, from the same start to the marker, and the two are compared piece for piece. Differences are tuned, or listed for the user to accept.
+
+**The drag session's results (2026-12-24).** The user laid all ten cases in the game (`rail-case-test` in the library; Shift was needed for some, as the plain planner stops at 22.5 tiles). `DragSessionTests` compares them with the designer:
+- **The pieces:** given the end the game reached, the designer's search chooses exactly the game's pieces in all ten cases, case 8's 17-piece loop included.
+- **The goal (§10, item 6):** the game's end follows the cursor inside the marker: of the ends within reach of the cursor, the nearest wins. The designer now does the same, among paths costing at most 2.5 more than the cheapest (`RailPlanner.NearerSlack`); with the cursor in the ring on the side the game's end lay, all ten cases match piece for piece.
+- **What the game lays:** cases 5 and 6 don't straighten out at the marker as the table guessed: the game ends on the half-diagonal (5: A, H, H, H, H, H; 6: S, S, A, H, H, H). The planner aims at a position, not a direction; the designer agrees.
+- Cases 3 (A, B, D, D, B, H, H, 29.9 tiles), 5 (27.5) and 8 (71.3) are longer than the plain planner's 22.5 tiles: Shift.
 
 ### Stage A check
 
@@ -316,7 +319,7 @@ The game's schedule editor (records, wait conditions, interrupts, train groups) 
 3. **A3, the user's session:** what the normal planner and the ghost planner do with a cursor beyond their reach.
 4. **Stage D:** the default key of Toggle rail layer.
 5. **Stage D:** where the planner puts supports, worked out from the table in §7 and checked by one drag.
-6. **A4, the drag session:** the goal's position and direction at the cursor.
+6. ~~**A4, the drag session:** the goal's position and direction at the cursor.~~ Answered (2026-12-24): the end nearest the cursor, among those within reach; no direction (§4 A4, the drag session's results).
 7. **Stage C:** what a signal shows in a blueprint or as a ghost (§3.1 item 5), and how the rail block colours are chosen.
 8. **Stage B:** the shapes of `stock_connections` and `schedules` for trains, and how turning and flipping write `orientation` (§3.1 item 7).
 9. ~~**The user, before A4:** whether the curves in `Train Stuff` were laid with the game's planner.~~ Answered (2026-12-23): every rail blueprint there was designed in the game.

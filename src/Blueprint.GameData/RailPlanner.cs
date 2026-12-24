@@ -48,6 +48,12 @@ public static class RailPlanner
     public const double Reach = 1.5;
 
     /// <summary>
+    /// How much dearer than the cheapest a path reaching the cursor may be and still win by ending nearer it.
+    /// One straight piece: the ends one step either side of the cursor both count.
+    /// </summary>
+    public const double NearerSlack = 2.5;
+
+    /// <summary>
     /// The plan from <paramref name="start"/> to the cursor at (<paramref name="x"/>, <paramref name="y"/>), at most
     /// <paramref name="maxLength"/> long: of the paths whose end comes within <see cref="Reach"/> of the cursor, the
     /// cheapest; when none does, the one ending nearest it. Ramps are left out (stage D).
@@ -82,15 +88,20 @@ public static class RailPlanner
         double nearestMiss = double.PositiveInfinity, nearestScore = double.PositiveInfinity;
         double lowestGoal = costs.GoalPenalty.Values.Min();
         int expanded = 0;
+        var candidates = new List<(Node Node, double Miss, double Score)>();
         while (open.TryDequeue(out var node, out double f))
         {
-            if (f + Math.Min(0, lowestGoal) > foundScore) break;
+            if (f + Math.Min(0, lowestGoal) > foundScore + NearerSlack) break;
             if (++expanded > 200_000) break;
             if (node.Piece is { } last)
             {
                 double m = miss(node.End);
                 double score = node.Cost + costs.GoalPenalty[last.Shape];
-                if (m <= Reach && score < foundScore) { found = node; foundScore = score; }
+                if (m <= Reach)
+                {
+                    candidates.Add((node, m, score));
+                    if (score < foundScore) foundScore = score;
+                }
                 if (m < nearestMiss - 1e-9 || (Math.Abs(m - nearestMiss) < 1e-9 && score < nearestScore))
                 {
                     nearest = node; nearestMiss = m; nearestScore = score;
@@ -107,6 +118,17 @@ public static class RailPlanner
                 open.Enqueue(new Node(x.Goal, x.Piece, node, length, cost), cost + heuristic(x.Goal));
             }
         }
+        // Of the paths that reach, the one ending nearest the cursor, among those costing little more than the cheapest:
+        // in the game, the end follows the cursor about inside a marker (the drag session, 2026-12-24).
+        double pickScore = foundScore;
+        foreach (var (node, m, score) in candidates
+            .Where(c => c.Score <= foundScore + NearerSlack + 1e-9)
+            .OrderBy(c => Math.Round(c.Miss, 2)).ThenBy(c => c.Score).Take(1))
+        {
+            found = node;
+            pickScore = score;
+        }
+        foundScore = pickScore;
         var pick = found ?? nearest;
         if (pick is null) return RailPlan.Empty(start);
         var pieces = new List<RailPiece>();
