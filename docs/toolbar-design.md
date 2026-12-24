@@ -89,6 +89,26 @@ The buttons are drawn the game's way, which is not the order of this table:
 
 The settings below are the API's (`LuaItemCommon` and its concepts). How the game writes them in a string isn't in the docs: one export of each planner, with every setting changed, confirms the keys before they are built.
 
+**The export run** (`tools/planner-probe`, 2026-12-23; results in `%APPDATA%\Factorio\script-output\planner-probe`):
+- **The string:**
+  - `{"deconstruction_planner" or "upgrade_planner": {"settings": …, "item", "label", "version"}}`;
+  - a fresh planner's `settings` is `null`;
+  - `label` sits beside `settings`, while `description` and `icons` sit inside it;
+  - `icons` entries are `{signal: {name}, index}`, with the `type` left out for items.
+- **The deconstruction planner:**
+  - `entity_filter_mode` and `tile_filter_mode` are 0 or 1;
+  - `entity_filters` and `tile_filters` are sparse lists of `{name, index}`, with indices from 0;
+  - `tile_selection_mode` is 1, 2 or 3, left out when normal (0);
+  - `trees_and_rocks_only` is `true`, left out when off;
+  - a fresh planner has no filters: the count grows as filters are set.
+  - A filter with quality wasn't captured (the probe overwrote it); its form is still to confirm.
+- **The upgrade planner:**
+  - `mappers` is a sparse list of `{from, to, index}` with indices from 0;
+  - `from` is `{type, name, quality?, comparator?}`, `to` is `{type, name, quality?}`;
+  - modules map as `type: "item"`;
+  - no slot limit showed: index 39 was taken.
+- **The rule isn't enforced on scripts:** `set_mapper` took wall → gate, pipe → pipe to ground, long-handed → fast inserter and belt → underground. The API's rule (below) is what the game's window lets a player pick. The designer's window follows the rule; a string that holds such a pair keeps it, and the box applies it only where the rule allows.
+
 **Deconstruction planner:**
 - **The box:** a drag over the canvas removes the buildings inside the box, as one step of undo. Tiles follow `tile_selection_mode`: in the default, normal, tiles come only in a box with no buildings, as the copy tool already does. The game's red box and the red marks on what will go are drawn as the drag goes.
 - **Its window** (`deconstruction-planner.png`): Entities and Tiles tabs, each with Whitelist ◯ Blacklist and its filter slots; Trees/rocks only; the tile selection mode (Normal, Always, Never, Only). The filters decide what the box takes. The window also has the planner's name, icons and description, which a planner saved to the library needs.
@@ -103,14 +123,36 @@ The settings below are the API's (`LuaItemCommon` and its concepts). How the gam
 **Upgrade planner:**
 - **Its window** (`upgrade-planner.png`): rows of From and To slots, four pairs to a row (slot count to confirm with the export). Each pair names a building or module and what replaces it.
 - **Settings:** each mapper's From `{type: item or entity, name, quality, comparator, module_filter}` and To `{type, name, quality, module_limit, module_slots}`, with the item's `label`, `icons` and `description`. `module_filter`, `module_limit` and `module_slots` are kept for round trips until a later step shows them.
-- **Which To is allowed:** a building that can fast-replace the From (the same `fast_replaceable_group` and footprint, M3's fast replace) or the same building at another quality. To confirm in game with the export run.
+- **Which To is allowed** (the API's `UpgradeItemPrototype` page; the user, 2026-12-23: the API is the standard, so build to it and fix it later if the game differs):
+  - **A From** must be minable, have no `not-upgradable` flag and not be hidden, and its mining result must not be a hidden item.
+  - **A To** must be built by at least one item that isn't hidden.
+  - **From and To** must have the same `fast_replaceable_group`, the same `collision_box` and the same `collision_mask`. A mask the prototype leaves out is its type's default (`utility-constants.default_collision_masks`). An underground belt never maps to a belt, nor a belt to an underground.
+  - **Quality:** any building also maps to itself at another quality. That is all a building outside a group gets.
+  - **The automatic upgrade** (a From with no To set, as the game's plain planner does) follows `next_upgrade`; rolling stock has none.
+  - **Worked out at run time** from the game data, never kept as a list, so mods' buildings follow it.
+  - **For the user's game** (the dump with their mods, 2026-12-23), ten groups:
+    - assembling machines 1 → 2 → 3;
+    - stone → steel furnace;
+    - burner, inserter → fast → bulk and stack inserter;
+    - belts, undergrounds and splitters, each yellow → red → blue → turbo;
+    - wooden, iron and steel chests with the five logistic chests: one group (same group, box and mask; corrected 2026-12-23, when the demo was made);
+    - rail signal and rail chain signal (found the same day);
+    - small and medium poles;
+    - steam engine and steam turbine.
+  - **Everything else (86 buildings) maps to quality only,** including some that surprised us:
+    - the long-handed inserter is its own group;
+    - wall and gate share a group and box, but the gate's mask adds `train`;
+    - pipe and pipe to ground have different boxes;
+    - every rail and train piece other than the signals;
+    - the Ratio buildings.
+  - The export run (§6 step 2) adds wall → gate and pipe → pipe to ground, to see the game refuse them.
 - **The box:** a drag over the canvas replaces each From with its To, as one step of undo. Each replacement keeps the building's position, direction and settings, as fast replace does (M3); the green marks are drawn as the drag goes. **Shift+drag** (the game's `reverse_select`) downgrades: each To back to its From. The game's Alt drag cancels upgrades; the designer has none waiting, so it does nothing.
 - **Where its rules come from:** the game's button hands out a fresh, empty planner and opens no window (`action: spawn-item`). With no rules, the box does nothing and says so. How the designer opens the window is §7.6.
 
 **In the library: saved planners** (the user, 2026-12-23: "no one wants to rebuild planners every time"). The library already keeps planners as items (`Library.Kinds`), shown today as "nothing to draw"; the user's library holds none. Planners are kept there as the game's library keeps them:
 - **Their own folder:** a **Planners** folder at the top of the library tree, first after the Mods folder ([mod-support.md](mod-support.md) §4) (above the folders sorted by name), holds the user's planners (the user, 2026-12-23). It is a plain folder, `Planners`, in the library folder, made when the first planner is saved. A planner elsewhere, such as one in a book pasted from the game, stays where it is.
 - **Made:** "New deconstruction planner" and "New upgrade planner" on the library's right-click menu, beside New blueprint, make one in the Planners folder; "Save to library" in a planner's window saves the one in hand there.
-- **Used:** selecting a saved planner shows its window in place of the canvas; "Use" there (or a double click in the tree) puts it in hand, with its rules, to drag over the open blueprint.
+- **Used** as a quickbar slot is (the user, 2026-12-23): a left click on a saved planner puts it in hand, with its rules, to drag over the open blueprint, on every click; a right click opens its window, in the building window's frame (the library's menu isn't shown on planners; F2 and Del still rename and delete). The bar's buttons are slots too: each keeps its own planner between uses, and a right click opens the window of the planner in hand.
 - **Changed:** its window's edits save as a blueprint's do (auto-save), each one a step of undo. Today's `EditHistory` works on a `Blueprint`, so a planner gets a history of its own over its JSON, with its own save path; the bar's Undo and Redo act on whichever is shown.
 - **The folder's rules:** only at the library's root, only a plain folder (no `book.json`), matched with case ignored, and only in the tree (book slots keep the game's order). It is always shown at the top, made on disk with the first planner saved. It can't be renamed or deleted from the designer (a message says why); anything may be dragged in or out. If a book, or a file, already holds the name, the designer asks the user to rename it before saving a planner. New planners are named as New blueprint names blueprints ("Deconstruction planner", "Deconstruction planner 2", ...), and show the game's item icon in the tree, in place of today's glyphs.
 - **Shared:** Copy string and Paste here work on planners as on blueprints, so a planner moves to and from the game.
@@ -159,10 +201,10 @@ Import string has no control in the game (its shortcut has no `associated_contro
    - the game's look and icons, the buttons that already work (alt mode, undo, redo, copy, cut, paste, copper, green and red wire), and the cursor icon for a wire in hand;
    - the designer's own buttons moved (§4);
    - the wire keys Alt+C, Alt+G and Alt+R.
-2. **One export run:** a deconstruction and an upgrade planner with every setting changed, to confirm §3's keys, the slot counts and the upgrade planner's allowed To.
-3. **The deconstruction planner's box** with no filters, as the game's fresh planner (§7.4); Alt+D.
-4. **Saved planners:** the Planners folder, New and Save to library, a planner's window in place of the canvas, Use; with the deconstruction planner's window and filters.
-5. **The upgrade planner:** its window (saved as in step 4), then the box and the Shift+drag downgrade; Alt+U.
+2. **One export run:** a deconstruction and an upgrade planner with every setting changed, to confirm §3's keys and the slot counts. It also tries wall → gate and pipe → pipe to ground in an upgrade planner, which §3's rule says the game refuses.
+3. **The deconstruction planner's box** with no filters, as the game's fresh planner (§7.4); Alt+D. Built and tested by the user (2026-12-23).
+4. **Saved planners:** the Planners folder, New and Save to library, a planner's window in place of the canvas, Use; with the deconstruction planner's window and filters. Built (2026-12-23), awaiting the user's test: the Planners folder at the top of the tree; New deconstruction planner on the library's menu; a planner is used as a quickbar slot is (the user, 2026-12-23): a left click takes it in hand, every time, a right click opens its window in the building window's frame (name, Trees and rocks only, Entities and Tiles, Whitelist or Blacklist, 30 slots picked from the palette's buildings or tiles, right click clears, the tile selection mode); edits save at once with their own Ctrl+Z; Use also takes it in hand; the bar's button is a slot of its own, its planner kept between uses, and a right click on it opens the window of the planner in hand; Save to library saves a copy; Copy string. Filters pick only the palette's buildings and tiles for now (no trees or rocks to pick).
+5. **The upgrade planner:** its window (saved as in step 4), then the box and the Shift+drag downgrade; Alt+U. Built (2026-12-23), awaiting the user's test: the rule as `UpgradeRules` (GameData, from the dump at load), the settings as `UpgradeSettings` and the in-place change as `UpgradeEntities` (Format); the window's From and To pairs, four to a row with a free row below; From picks the palette's buildings the rule lets a planner take and its modules, at any quality; To picks what the rule allows for that From (or the other modules), at the quality picked (normal keeps the building's own); the box green, yellow with Shift; New upgrade planner in the library; the bar's button and Alt+U, a right click for its window. Not yet: a From at a set quality, `module_limit` and `module_slots`, and an underground belt's other end (the game upgrades both ends of a pair).
 
 Where these go in the milestones is §7.1.
 

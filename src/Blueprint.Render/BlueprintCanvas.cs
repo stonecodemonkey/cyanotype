@@ -304,6 +304,18 @@ public sealed class BlueprintCanvas : FrameworkElement
         }
     }
 
+    /// <summary>The box's border: the tool's own <c>select.border_color</c> (white for copy and cut, red for the deconstruction planner).</summary>
+    public Color SelectionBorder
+    {
+        get => _selectionBorder;
+        set
+        {
+            _selectionBorder = value;
+            InvalidateVisual();
+        }
+    }
+
+    private Color _selectionBorder = Colors.White;
     private bool _selectionTool, _selecting;
     private Point _selectFrom;
 
@@ -601,8 +613,8 @@ public sealed class BlueprintCanvas : FrameworkElement
         DrawMining(dc);
         if (_selectionBox is { } selection)
         {
-            // The tools' border colour is white (copy-paste-tool's select.border_color).
-            var pen = new Pen(Brushes.White, 1.5 / Scale);
+            // The tool's own border colour (its select.border_color).
+            var pen = new Pen(new SolidColorBrush(_selectionBorder), 1.5 / Scale);
             pen.Freeze();
             dc.DrawRectangle(SelectionFill, pen, selection);
         }

@@ -483,6 +483,52 @@ public sealed class SetTiles : IEdit
     }
 }
 
+/// <summary>
+/// Takes tiles away from their cells, as the deconstruction planner does. Undo puts each back where it was in the
+/// array; a blueprint left with no tiles loses its "tiles" key, and undo puts it back in its place.
+/// </summary>
+public sealed class RemoveTiles : IEdit
+{
+    private readonly HashSet<(int X, int Y)> _cells;
+    private List<(int Index, JsonNode Node)> _removed = [];
+    private int? _keyIndex;
+
+    public RemoveTiles(IEnumerable<BlueprintTile> tiles)
+    {
+        _cells = tiles.Select(t => (t.X, t.Y)).ToHashSet();
+        Description = _cells.Count == 1 ? "Removed a tile" : $"Removed {_cells.Count} tiles";
+    }
+
+    public string Description { get; }
+
+    public void Do(Blueprint blueprint)
+    {
+        _removed = [];
+        _keyIndex = null;
+        if (blueprint.Json["tiles"] is not JsonArray array) return;
+        for (int i = 0; i < array.Count; i++)
+            if (array[i] is JsonObject o && o["position"] is JsonObject p
+                && p["x"] is JsonValue x && x.TryGetValue(out int tx) && p["y"] is JsonValue y && y.TryGetValue(out int ty)
+                && _cells.Contains((tx, ty)))
+                _removed.Add((i, o));
+        for (int k = _removed.Count - 1; k >= 0; k--) array.RemoveAt(_removed[k].Index);
+        if (array.Count == 0 && _removed.Count > 0)
+        {
+            _keyIndex = blueprint.Json.IndexOf("tiles");
+            blueprint.Json.Remove("tiles");
+        }
+    }
+
+    public void Undo(Blueprint blueprint)
+    {
+        if (_removed.Count == 0) return;
+        if (_keyIndex is { } at && blueprint.Json["tiles"] is null)
+            blueprint.Json.Insert(Math.Min(at, blueprint.Json.Count), "tiles", new JsonArray());
+        var array = blueprint.TilesArray();
+        foreach (var (index, node) in _removed) array.Insert(index, node);
+    }
+}
+
 /// <summary>Adds wires between buildings already in the blueprint (a placed pole's copper wires, as the game wires it).</summary>
 public sealed class AddWires(IEnumerable<BlueprintWire> wires) : IEdit
 {

@@ -59,6 +59,7 @@ public partial class MainWindow
             _barNames[shortcut.Name] = name;
             string id = shortcut.Name;
             button.Click += () => BarClicked(id);
+            button.RightClick += () => BarRightClicked(id);
             if (grid.ColumnDefinitions.Count <= index / 2) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             Grid.SetColumn(button, index / 2);
             Grid.SetRow(button, index % 2);
@@ -100,6 +101,8 @@ public partial class MainWindow
             case "copy": if (_tool == Tool.Copy) SetTool(Tool.None); else StartTool(cut: false); break;
             case "cut": if (_tool == Tool.Cut) SetTool(Tool.None); else StartTool(cut: true); break;
             case "paste": PasteIntoHand(); break;
+            case "give-deconstruction-planner": ToggleDeconstruct(); break;
+            case "give-upgrade-planner": ToggleUpgrade(); break;
             case "give-copper-wire": ToggleWire(Tool.CopperWire); break;
             case "give-green-wire": ToggleWire(Tool.GreenWire); break;
             case "give-red-wire": ToggleWire(Tool.RedWire); break;
@@ -132,8 +135,8 @@ public partial class MainWindow
         Set("give-copper-wire", _tool == Tool.CopperWire, !open, closed);
         Set("give-green-wire", _tool == Tool.GreenWire, !open, closed);
         Set("give-red-wire", _tool == Tool.RedWire, !open, closed);
-        Set("give-deconstruction-planner", false, true, "Comes in a later step (toolbar-design §6)");
-        Set("give-upgrade-planner", false, true, "Comes in a later step (toolbar-design §6)");
+        Set("give-deconstruction-planner", _tool == Tool.Deconstruct, !open, closed ?? "Right click: its filters");
+        Set("give-upgrade-planner", _tool == Tool.Upgrade, !open, closed ?? "Right click: its mappers");
         if (_paletteBarButton is not null) _paletteBarButton.Lit = PaletteOpen;
     }
 
@@ -145,6 +148,8 @@ public partial class MainWindow
         Tool.CopperWire => "copper-wire",
         Tool.RedWire => "red-wire",
         Tool.GreenWire => "green-wire",
+        Tool.Deconstruct => "deconstruction-planner",
+        Tool.Upgrade => "upgrade-planner",
         _ => null,
     };
 

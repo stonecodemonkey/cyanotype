@@ -17,6 +17,12 @@ public sealed class Settings
 
     public string? DumpMods { get; set; }
 
+    /// <summary>The bar's deconstruction planner, as a string: kept between uses as a quickbar slot keeps its planner.</summary>
+    public string? BarDeconstructionPlanner { get; set; }
+
+    /// <summary>The bar's upgrade planner, as a string, kept the same way.</summary>
+    public string? BarUpgradePlanner { get; set; }
+
     /// <summary>The library item last selected, shown again at start.</summary>
     public string? LastSelected { get; set; }
 

@@ -88,6 +88,7 @@ public partial class MainWindow
         _settingsOf = null;
         _modView = null;
         _modViewMod = null;
+        _plannerView = null;
         // A module stays in the cursor, as it stays in the game's hand; anything else Ghost cursor selection gave
         // is already the hand (a building) or goes nowhere yet.
         if (_cursorItem is { } c && !IsModule(c.Item)) SetCursorItem(null);
@@ -110,7 +111,7 @@ public partial class MainWindow
     private void RefreshSettings()
     {
         if (!SettingsOpen) return;
-        if (_modView is not null) return; // a Mods building's window: no building on the canvas behind it
+        if (_modView is not null || _plannerView is not null) return; // no building on the canvas behind it
         if (SettingsEntity is null) CloseSettings();
         else if (!_keepWindow) ShowSettings();
     }
@@ -121,6 +122,11 @@ public partial class MainWindow
         if (_modView is not null)
         {
             ShowModView();
+            return;
+        }
+        if (_plannerView is not null)
+        {
+            ShowPlannerView();
             return;
         }
         if (SettingsEntity is not { } entity) return;

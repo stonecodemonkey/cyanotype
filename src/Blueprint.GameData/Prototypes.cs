@@ -365,6 +365,9 @@ public sealed class Prototypes
     /// <summary>The game's cursor boxes by kind ("regular", "not_allowed", "electricity", "pair", ...).</summary>
     public IReadOnlyDictionary<string, CursorBox> CursorBoxes { get; private set; } = new Dictionary<string, CursorBox>();
 
+    /// <summary>Which building an upgrade planner may map to which (<see cref="UpgradeRules"/>).</summary>
+    public UpgradeRules Upgrades { get; private set; } = UpgradeRules.Empty;
+
     /// <summary>The yellow triangle the game draws where an inserter drops (<c>utility-sprites.indication_arrow</c>; it points up).</summary>
     public SpriteLayer? IndicationArrow { get; private set; }
 
@@ -624,6 +627,7 @@ public sealed class Prototypes
         ReadInstruments(raw, result._instruments);
         result.Palette = ReadPalette(raw, entities, collisionLayers);
         result.Blueprintable = ReadBlueprintable(raw);
+        result.Upgrades = UpgradeRules.Read(raw, collisionLayers, defaultMasks);
         return result;
     }
 

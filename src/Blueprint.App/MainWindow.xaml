@@ -58,6 +58,8 @@
                                TextTrimming="CharacterEllipsis" Text="Library" />
                     <TreeView x:Name="LibraryTree" BorderThickness="0" AllowDrop="True"
                               SelectedItemChanged="LibraryTree_SelectedItemChanged"
+                              PreviewMouseLeftButtonUp="LibraryTree_PreviewMouseLeftButtonUp"
+                              PreviewMouseRightButtonUp="LibraryTree_PreviewMouseRightButtonUp"
                               KeyDown="LibraryTree_KeyDown"
                               PreviewMouseLeftButtonDown="LibraryTree_PreviewMouseLeftButtonDown"
                               PreviewMouseMove="LibraryTree_PreviewMouseMove"
@@ -119,6 +121,10 @@
                                           ToolTip="A blueprint of the platform a starter pack makes in the game: the hub on its foundation" />
                                 <MenuItem Header="New book" Click="NewBook_Click" />
                                 <MenuItem Header="New folder" Click="NewFolder_Click" />
+                                <MenuItem Header="New deconstruction planner" Click="NewDeconstructionPlanner_Click"
+                                          ToolTip="A planner with its own filters, kept in the Planners folder: a left click takes it in hand, a right click opens its settings" />
+                                <MenuItem Header="New upgrade planner" Click="NewUpgradePlanner_Click"
+                                          ToolTip="A planner with its own From and To pairs, kept in the Planners folder: a left click takes it in hand, a right click opens its settings" />
                                 <Separator />
                                 <MenuItem Header="Import from Factorio…" Click="ImportFromFactorio_Click"
                                           ToolTip="Starts Factorio, has it export your blueprint library, closes it, and shows what's new: nothing is deleted or overwritten" />

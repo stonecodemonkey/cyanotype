@@ -169,6 +169,13 @@ public partial class MainWindow
         var nodes = await load;
         await learn;
         if (!string.Equals(root, _libraryFolder, StringComparison.OrdinalIgnoreCase)) return; // the folder changed meanwhile
+        // toolbar-design §3: the Planners folder first after the Mods folder, above the folders sorted by name.
+        if (nodes.FindIndex(n => n.IsDirectory && string.Equals(n.Path, Path.Combine(root, PlannersFolderName), StringComparison.OrdinalIgnoreCase)) is int at and > 0)
+        {
+            var planners = nodes[at];
+            nodes.RemoveAt(at);
+            nodes.Insert(0, planners);
+        }
         if (ModsFolder() is { } mods) nodes.Insert(0, mods); // mod-support §4: first, above Planners and the folders
 
         _restoring = !show;
@@ -279,10 +286,12 @@ public partial class MainWindow
         switch (LibraryOperations.KindOf(path))
         {
             case ItemKind.DeconstructionPlanner:
-                Message($"{Path.GetFileNameWithoutExtension(path)}: a deconstruction planner, nothing to draw");
+                if (!Mouse.LeftButton.HasFlag(MouseButtonState.Pressed)) // selected by the keyboard: Enter takes it
+                    Message($"{Path.GetFileNameWithoutExtension(path)}: a deconstruction planner. Enter or a click takes it in hand; a right click opens its settings");
                 return;
             case ItemKind.UpgradePlanner:
-                Message($"{Path.GetFileNameWithoutExtension(path)}: an upgrade planner, nothing to draw");
+                if (!Mouse.LeftButton.HasFlag(MouseButtonState.Pressed))
+                    Message($"{Path.GetFileNameWithoutExtension(path)}: an upgrade planner. Enter or a click takes it in hand; a right click opens its settings");
                 return;
         }
         BlueprintFile file;
@@ -410,6 +419,10 @@ public partial class MainWindow
         {
             case Key.Enter when SelectedRow is { Mod: ModRow.Mod or ModRow.Building or ModRow.Missing } building:
                 OpenModRow(building);
+                e.Handled = true;
+                break;
+            case Key.Enter when IsPlannerFile(SelectedRow):
+                Run(TakePlannerFileAsync(SelectedRow!.Path!));
                 e.Handled = true;
                 break;
             case Key.F2:
@@ -699,6 +712,8 @@ public partial class MainWindow
             case Key.C: ToggleWire(Tool.CopperWire); return true;
             case Key.G: ToggleWire(Tool.GreenWire); return true;
             case Key.R: ToggleWire(Tool.RedWire); return true;
+            case Key.D: ToggleDeconstruct(); return true;
+            case Key.U: ToggleUpgrade(); return true;
             default: return false;
         }
     }

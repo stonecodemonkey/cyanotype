@@ -115,7 +115,7 @@ public partial class MainWindow
 
     private bool _tilesChanged;   // the last edit laid or took tiles: draw them afresh
 
-    private static bool TouchesTiles(IEdit edit) => edit is SetTiles || edit is CombinedEdit c && c.Edits.Any(TouchesTiles);
+    private static bool TouchesTiles(IEdit edit) => edit is SetTiles or RemoveTiles || edit is CombinedEdit c && c.Edits.Any(TouchesTiles);
 
     private void OnEdited(IEdit edit)
     {
@@ -641,12 +641,22 @@ public partial class MainWindow
 
     private bool Undo()
     {
+        if (SettingsOpen && _plannerView is { } planner) // a planner's window: its own undo
+        {
+            if (planner.History.Undo() is { } done) Message("Undone: " + done.Description);
+            return true;
+        }
         if (_history?.Undo() is { } edit) Message("Undone: " + edit.Description);
         return _history is not null;
     }
 
     private bool Redo()
     {
+        if (SettingsOpen && _plannerView is { } planner)
+        {
+            if (planner.History.Redo() is { } done) Message("Redone: " + done.Description);
+            return true;
+        }
         if (_history?.Redo() is { } edit) Message("Redone: " + edit.Description);
         return _history is not null;
     }

@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Media;
 using Blueprint.Format;
 using Blueprint.GameData;
@@ -17,7 +18,10 @@ namespace Blueprint.App;
 /// </summary>
 public partial class MainWindow
 {
-    private enum Tool { None, Copy, Cut, RedWire, GreenWire, CopperWire }
+    private enum Tool { None, Copy, Cut, RedWire, GreenWire, CopperWire, Deconstruct, Upgrade }
+
+    /// <summary>The tools that drag a box.</summary>
+    private bool BoxTool => _tool is Tool.Copy or Tool.Cut or Tool.Deconstruct or Tool.Upgrade;
 
     private Tool _tool;
     private Rect? _selectBox;            // the tool's box while it is dragged
@@ -32,6 +36,8 @@ public partial class MainWindow
         Canvas.SelectionChanged += box =>
         {
             _selectBox = box;
+            // The upgrade planner's box turns yellow while Shift is held: Shift+drag downgrades (its reverse_select).
+            if (_tool == Tool.Upgrade) Canvas.SelectionBorder = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? DowngradeBorder : UpgradeBorder;
             UpdateCursorBoxes();
         };
         Canvas.SelectionMade += SelectionDone;
@@ -55,11 +61,14 @@ public partial class MainWindow
     private void SetTool(Tool tool)
     {
         _tool = tool;
+        if (tool is not (Tool.Deconstruct or Tool.Upgrade)) _heldPlanner = null;
         if (tool != Tool.None && _cursorItem is not null) SetCursorItem(null); // a tool replaces a module in hand
         if (tool != Tool.None) DropCopied();
         _selectBox = null;
         _wireFrom = null;
-        Canvas.SelectionTool = tool is Tool.Copy or Tool.Cut;
+        Canvas.SelectionTool = BoxTool;
+        // The deconstruction planner's select.border_color (255, 24, 24); the copy and cut tools' white.
+        Canvas.SelectionBorder = tool switch { Tool.Deconstruct => Color.FromRgb(255, 24, 24), Tool.Upgrade => UpgradeBorder, _ => Colors.White };
         UpdateBar();
         ShowToolCursor();
         UpdateGhost();
@@ -82,7 +91,17 @@ public partial class MainWindow
     private void SelectionDone(Rect box)
     {
         _selectBox = null;
-        if (_history is null || _tool == Tool.None) return;
+        if (_history is null || !BoxTool) return;
+        if (_tool == Tool.Deconstruct)
+        {
+            Deconstruct(box);
+            return;
+        }
+        if (_tool == Tool.Upgrade)
+        {
+            UpgradeBox(box, down: Keyboard.Modifiers.HasFlag(ModifierKeys.Shift));
+            return;
+        }
         bool cut = _tool == Tool.Cut;
         var (entities, tiles) = InBox(box);
         // The game's copy and cut take the tiles only when there are no buildings in the box (checked by the user).

@@ -146,6 +146,16 @@ public sealed class ShortcutButton : FrameworkElement
         if (click) Click?.Invoke();
     }
 
+    /// <summary>A right click: a planner's button opens its window, as a right click on a planner in the game's quickbar does.</summary>
+    public event Action? RightClick;
+
+    protected override void OnMouseRightButtonUp(MouseButtonEventArgs e)
+    {
+        if (RightClick is null || _faint) return;
+        e.Handled = true;
+        RightClick.Invoke();
+    }
+
     protected override void OnRender(DrawingContext dc)
     {
         var r = new Rect(0, 0, Slot, Slot);

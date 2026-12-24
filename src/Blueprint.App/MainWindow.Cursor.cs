@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Input;
 using Blueprint.Format;
 using Blueprint.GameData;
 using Blueprint.Render;
@@ -24,12 +25,31 @@ public partial class MainWindow
         {
             var art = _prototypes.CursorBoxes;
             bool mining = _miningTimer?.IsEnabled == true;
-            if (_tool is Tool.Copy or Tool.Cut && !mining)
+            if (BoxTool && !mining)
             {
-                // The copy and cut tools: what the box would take (copy-paste-tool's cursor_box_type).
-                if (_selectBox is { } select && art.TryGetValue("copy", out var copy))
-                    for (int i = 0; i < scene.Items.Length && i < _history.Blueprint.Entities.Count; i++)
-                        if (scene.Items[i].Select.IntersectsWith(select)) boxes.Add((scene.Items[i].Select, copy));
+                // What the box would take, in the tool's cursor_box_type: copy and cut "copy", the deconstruction planner "not-allowed" (red).
+                if (_selectBox is { } select && art.TryGetValue(_tool is Tool.Deconstruct or Tool.Upgrade ? "not_allowed" : "copy", out var take))
+                {
+                    if (_tool == Tool.Upgrade)
+                    {
+                        // What the upgrade planner in hand would change (both planners' cursor_box_type is "not-allowed").
+                        var chosen = UpgradeChoice(select, Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)).Select(c => c.Entity.Json).ToHashSet();
+                        for (int i = 0; i < scene.Items.Length && i < _history.Blueprint.Entities.Count; i++)
+                            if (chosen.Contains(_history.Blueprint.Entities[i].Json)) boxes.Add((scene.Items[i].Select, take));
+                    }
+                    else if (_tool == Tool.Deconstruct)
+                    {
+                        // What the planner in hand would take, by its filters and tile selection mode.
+                        var (entities, tiles) = DeconstructChoice(select);
+                        var chosen = entities.Select(e => e.Json).ToHashSet();
+                        for (int i = 0; i < scene.Items.Length && i < _history.Blueprint.Entities.Count; i++)
+                            if (chosen.Contains(_history.Blueprint.Entities[i].Json)) boxes.Add((scene.Items[i].Select, take));
+                        foreach (var t in tiles) boxes.Add((new Rect(t.X, t.Y, 1, 1), take));
+                    }
+                    else
+                        for (int i = 0; i < scene.Items.Length && i < _history.Blueprint.Entities.Count; i++)
+                            if (scene.Items[i].Select.IntersectsWith(select)) boxes.Add((scene.Items[i].Select, take));
+                }
             }
             else if (mining || !HandFull)
             {

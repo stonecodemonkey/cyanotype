@@ -100,6 +100,25 @@ public sealed class EditTests
     }
 
     [TestMethod]
+    public void RemovingTilesAndUndoPutsThemBackInPlace()
+    {
+        var bp = Load("simple-platform.txt");
+        int count = bp.Tiles.Count;
+        var gone = new[] { bp.Tiles[0], bp.Tiles[count / 2], bp.Tiles[^1] };
+        AssertUndoRedo(bp, () => new RemoveTiles(gone));
+        new RemoveTiles(gone).Do(bp);
+        Assert.HasCount(count - 3, bp.Tiles);
+        Assert.IsFalse(bp.Tiles.Any(t => gone.Any(g => g.X == t.X && g.Y == t.Y)));
+
+        // Every tile gone: the key goes, and undo puts it back where it was.
+        var all = Load("simple-platform.txt");
+        AssertUndoRedo(all, () => new RemoveTiles(all.Tiles.ToList()));
+        var edit = new RemoveTiles(all.Tiles.ToList());
+        edit.Do(all);
+        Assert.IsNull(all.Json["tiles"]);
+    }
+
+    [TestMethod]
     public void TilesGoWhereTheGameWritesThem()
     {
         var bp = BlueprintFile.Decode(Blueprint.CreateFile("Empty").Encode()).Blueprints[0].Blueprint;
