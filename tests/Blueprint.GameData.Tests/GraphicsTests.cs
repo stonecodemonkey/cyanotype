@@ -365,7 +365,7 @@ public sealed class GraphicsTests
             {"picture":{"filename":"__mod__/a.png","width":32,"height":32},
              "integration_patch":{"filename":"__mod__/p.png","width":32,"height":32},"integration_patch_render_layer":"decals"}
             """);
-        Assert.AreEqual(0, EntityGraphics.Read("container", decals.RootElement)![0][0].Layer, "a layer below the floor draws with the floor");
+        Assert.AreEqual(RenderLayers.Of("floor"), EntityGraphics.Read("container", decals.RootElement)![0][0].Layer, "a layer below the floor draws with the floor");
     }
 
     [TestMethod]

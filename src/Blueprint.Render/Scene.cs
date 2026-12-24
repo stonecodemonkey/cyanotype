@@ -30,8 +30,17 @@ public struct SceneItem
     /// <summary>The selection box, in world tiles: what the cursor picks it by (bigger than a small pole's collision box).</summary>
     public Rect Select;
 
+    /// <summary>
+    /// How far <see cref="Select"/> is turned about its centre, in degrees clockwise: track's selection box lies
+    /// along the piece (across it at its middle, as the game draws it); 0 for every other building.
+    /// </summary>
+    public double SelectAngle;
+
     /// <summary>What alt mode shows on it (<see cref="AltMarks"/>), or null for nothing.</summary>
     public AltMark[]? Alt;
+
+    /// <summary>A piece of track: drawn by <see cref="Scene.RailLines"/> where sprites are not, instead of a footprint and an icon.</summary>
+    public bool Rail;
 }
 
 /// <summary>A layer of merged squares in one colour (a blueprint's tiles).</summary>
@@ -146,6 +155,91 @@ public sealed class Scene
     /// <summary>The walls and gates by tile, for working out their pictures.</summary>
     public IReadOnlyDictionary<(int X, int Y), WallAt> Walls { get; private init; } = new Dictionary<(int X, int Y), WallAt>();
 
+    /// <summary>How many rail ends meet at each point (by half tile and layer): an end alone is open, and draws a rail ending.</summary>
+    public IReadOnlyDictionary<(long X, long Y, bool Elevated), int> RailEnds { get; private init; } = new Dictionary<(long X, long Y, bool Elevated), int>();
+
+    /// <summary>Every piece of track's centre line, one shape: what is drawn zoomed out, as the game's map draws track.</summary>
+    public Geometry? RailLines { get; private init; }
+
+    /// <summary>A piece's centre line, as a figure in <paramref name="ctx"/>; false when it has none.</summary>
+    public static bool AddRailLine(StreamGeometryContext ctx, RailPiece piece)
+    {
+        if (Rails.CentreLine(piece) is not { } c) return false;
+        ctx.BeginFigure(new Point(c[0].X, c[0].Y), isFilled: false, isClosed: false);
+        ctx.BezierTo(new Point(c[1].X, c[1].Y), new Point(c[2].X, c[2].Y), new Point(c[3].X, c[3].Y), isStroked: true, isSmoothJoin: false);
+        return true;
+    }
+
+    /// <summary>A rail entity's centre line as a frozen shape, or null when it isn't track.</summary>
+    public static Geometry? RailLineOf(Format.BlueprintEntity e, Prototypes? prototypes)
+    {
+        if (RailOf(e, prototypes?.Find(e.Name)) is not { } piece) return null;
+        var g = new StreamGeometry();
+        bool any;
+        using (var ctx = g.Open()) any = AddRailLine(ctx, piece);
+        if (!any) return null;
+        g.Freeze();
+        return g;
+    }
+
+    /// <summary>The middle of a piece's centre line, and the track's heading there in degrees clockwise from north.</summary>
+    public static (double X, double Y, double Angle)? RailMiddle(RailPiece piece)
+    {
+        if (Rails.CentreLine(piece) is not { } c) return null;
+        double x = (c[0].X + 3 * c[1].X + 3 * c[2].X + c[3].X) / 8, y = (c[0].Y + 3 * c[1].Y + 3 * c[2].Y + c[3].Y) / 8;
+        double tx = c[3].X + c[2].X - c[1].X - c[0].X, ty = c[3].Y + c[2].Y - c[1].Y - c[0].Y;
+        return (x, y, Math.Atan2(tx, -ty) * 180 / Math.PI);
+    }
+
+    /// <summary>Whether a point is in a box turned <paramref name="angle"/> degrees clockwise about its centre.</summary>
+    public static bool InBox(Rect box, double angle, Point p)
+    {
+        double cx = box.X + box.Width / 2, cy = box.Y + box.Height / 2;
+        double dx = p.X - cx, dy = p.Y - cy;
+        if (angle != 0)
+        {
+            double a = angle * Math.PI / 180, cos = Math.Cos(a), sin = Math.Sin(a);
+            (dx, dy) = (dx * cos + dy * sin, -dx * sin + dy * cos);
+        }
+        return Math.Abs(dx) <= box.Width / 2 && Math.Abs(dy) <= box.Height / 2;
+    }
+
+    /// <summary>The upright box around a box turned <paramref name="angle"/> degrees about its centre.</summary>
+    public static Rect TurnedBounds(Rect box, double angle)
+    {
+        if (angle == 0) return box;
+        double a = angle * Math.PI / 180, cos = Math.Abs(Math.Cos(a)), sin = Math.Abs(Math.Sin(a));
+        double w = box.Width * cos + box.Height * sin, h = box.Width * sin + box.Height * cos;
+        return new Rect(box.X + box.Width / 2 - w / 2, box.Y + box.Height / 2 - h / 2, w, h);
+    }
+
+    private static (long, long, bool) RailKey(RailEnd end) => ((long)Math.Round(end.X * 2), (long)Math.Round(end.Y * 2), end.Elevated);
+
+    /// <summary>A rail piece for an entity, when it is one of the game's 2.0 rails.</summary>
+    private static RailPiece? RailOf(Format.BlueprintEntity e, EntityInfo? info) =>
+        info is not null && Rails.ShapeOf(info.Type) is { } s ? new RailPiece(s.Shape, s.Elevated, e.Direction, e.X, e.Y) : null;
+
+    private static void AddRailEnds(Dictionary<(long, long, bool), int> into, Format.BlueprintEntity e, Prototypes? prototypes)
+    {
+        if (RailOf(e, prototypes?.Find(e.Name)) is not { } piece) return;
+        foreach (var end in Rails.Ends(piece)) into[RailKey(end)] = into.GetValueOrDefault(RailKey(end)) + 1;
+    }
+
+    /// <summary>
+    /// A rail piece's picture (<see cref="RailArt"/>): its parts in their render layers, and a rail ending at each end no
+    /// other piece meets. <paramref name="railEnds"/> counts the ends at a point (this piece's own included); null draws no endings.
+    /// </summary>
+    private static List<SpriteLayer>? RailSprites(Format.BlueprintEntity e, EntityInfo info, Func<RailEnd, int>? railEnds)
+    {
+        if (info.Rail is not { } art || RailOf(e, info) is not { } piece || art.Picture(e.Direction, e.X, e.Y) is not { } picture) return null;
+        var layers = new List<SpriteLayer>(picture);
+        if (railEnds is not null)
+            foreach (var end in Rails.Ends(piece))
+                if (railEnds(end) <= 1 && art.Ending(end.Direction) is { } ending)
+                    foreach (var l in ending) layers.Add(l with { ShiftX = l.ShiftX + end.X - e.X, ShiftY = l.ShiftY + end.Y - e.Y });
+        return layers;
+    }
+
     /// <summary>The blueprint's tiles, one merged shape per colour, drawn under everything.</summary>
     public IReadOnlyList<TileShape> Tiles { get; }
 
@@ -213,6 +307,7 @@ public sealed class Scene
         {
             ref readonly var it = ref Items[_cellItems[k]];
             if (iconsOnly && it.Sprites is not null) continue;
+            if (!iconsOnly && it.Rail) continue; // track is drawn as its centre line (RailLines)
             if (!byStyle.TryGetValue(it.Style, out var entry))
             {
                 var geometry = new StreamGeometry { FillRule = FillRule.Nonzero };
@@ -255,18 +350,30 @@ public sealed class Scene
         var ports = new HashSet<(int X, int Y, int Way, string Category)>();
         var pipes = new Dictionary<(int X, int Y), PipeAt>();
         var walls = new Dictionary<(int X, int Y), WallAt>();
+        var railEnds = new Dictionary<(long, long, bool), int>();
         for (int i = 0; i < entities.Count; i++)
         {
             AddPorts(ports, entities[i], prototypes);
             AddPipe(pipes, i, entities[i], prototypes);
             AddWall(walls, i, entities[i], prototypes);
+            AddRailEnds(railEnds, entities[i], prototypes);
+        }
+        Func<RailEnd, int> railAt = end => railEnds.GetValueOrDefault(RailKey(end));
+        StreamGeometry? railLines = null;
+        if (railEnds.Count > 0)
+        {
+            railLines = new StreamGeometry();
+            using (var ctx = railLines.Open())
+                foreach (var e in entities)
+                    if (RailOf(e, prototypes?.Find(e.Name)) is { } piece) AddRailLine(ctx, piece);
+            railLines.Freeze();
         }
         Func<int, int, EntityInfo?> pipeAt = (x, y) => pipes.TryGetValue((x, y), out var p) ? p.Info : null;
         Func<int, int, WallAt?> wallAt = (x, y) => walls.TryGetValue((x, y), out var w) ? w : null;
         var facings = FacingsOf(blueprint, prototypes);
         for (int i = 0; i < items.Length; i++)
             items[i] = Layout(entities[i], prototypes, onPlatform, circuitWired.Contains(entities[i].EntityNumber), at, ports.Contains, pipeAt, wallAt,
-                facings.TryGetValue(entities[i].EntityNumber, out int picture) ? picture : null);
+                facings.TryGetValue(entities[i].EntityNumber, out int picture) ? picture : null, railAt);
         AddConnections(items, entities, prototypes, onPlatform);
         AddBeltReaders(items, entities, prototypes, circuitWired, at);
         return new Scene(items, tiles ?? BuildTiles(blueprint, prototypes), BuildWires(blueprint, items, prototypes, at, facings))
@@ -276,6 +383,8 @@ public sealed class Scene
             Ports = ports,
             Pipes = pipes,
             Walls = walls,
+            RailEnds = railEnds,
+            RailLines = railLines,
         };
     }
 
@@ -554,11 +663,18 @@ public sealed class Scene
         Func<int, int, WallAt?> wallAt = (x, y) => handWalls.TryGetValue((x, y), out var h) ? h
             : placedWalls is not null && placedWalls.TryGetValue((x, y), out var p) ? p : null;
 
+        var handRails = new Dictionary<(long, long, bool), int>();
+        for (int k = 0; k < entities.Count; k++) AddRailEnds(handRails, entities[k], prototypes);
+        var placedRails = scene?.RailEnds;
+        Func<RailEnd, int> railAt = end => handRails.GetValueOrDefault(RailKey(end))
+            + (placedRails is not null ? placedRails.GetValueOrDefault(RailKey(end)) : 0);
+
         var parts = new List<GhostPart>();
         foreach (var e in entities)
         {
-            var it = Layout(e, prototypes, platform, wired: false, at, joined, pipeAt, wallAt);
-            parts.Add(new GhostPart(it.PosX, it.PosY, it.Sprites, it.Icon, it.IconSize, new Rect(it.X, it.Y, it.W, it.H), it.Facing, QualityIcon: it.QualityIcon));
+            var it = Layout(e, prototypes, platform, wired: false, at, joined, pipeAt, wallAt, railEnds: railAt);
+            parts.Add(new GhostPart(it.PosX, it.PosY, it.Sprites, it.Icon, it.IconSize, new Rect(it.X, it.Y, it.W, it.H), it.Facing, QualityIcon: it.QualityIcon,
+                Line: it.Rail ? RailLineOf(e, prototypes) : null));
         }
 
         HashSet<int>? replaced = null;
@@ -641,7 +757,8 @@ public sealed class Scene
 
     private static SceneItem Layout(Format.BlueprintEntity e, Prototypes? prototypes, bool platform, bool wired,
         Func<int, int, Conveyor?>? conveyors = null, Func<(int X, int Y, int Way, string Category), bool>? joined = null,
-        Func<int, int, EntityInfo?>? pipes = null, Func<int, int, WallAt?>? walls = null, int? picture = null)
+        Func<int, int, EntityInfo?>? pipes = null, Func<int, int, WallAt?>? walls = null, int? picture = null,
+        Func<RailEnd, int>? railEnds = null)
     {
         EntityInfo? info = prototypes?.Find(e.Name);
         int dir4 = picture ?? SpriteReader.Direction4(e.Direction); // a pole's picture follows its wires
@@ -683,6 +800,18 @@ public sealed class Scene
         if (info is not null && ConveyorSprites(e, info, conveyors ?? ((_, _) => null)) is { } pieces) item.Sprites = pieces;
         if (info?.Pipe is not null && PipeSprites(e, info, joined ?? (_ => false), pipes ?? ((_, _) => null)) is { } pipe) item.Sprites = pipe;
         if (info is { Wall: not null } or { Gate: not null } && WallSprites(e, info, walls ?? ((_, _) => null)) is { } wallLayers) item.Sprites = wallLayers;
+        if (info?.Rail is not null && RailSprites(e, info, railEnds) is { } railLayers) item.Sprites = railLayers;
+        if (RailOf(e, info) is { } railPiece)
+        {
+            item.Rail = true;
+            // The selection box stands at the middle of the piece, turned to the track there. The prototype's box (3.4 by 1.6)
+            // is for a piece running east: its long side lies along the track (the user, against the game, 2026-12-24).
+            if (info?.SelectionBox is { } railBox && RailMiddle(railPiece) is { } middle)
+            {
+                item.Select = new Rect(middle.X + railBox.Left, middle.Y + railBox.Top, railBox.Width, railBox.Height);
+                item.SelectAngle = middle.Angle - 90;
+            }
+        }
         if (info?.Inserter is { } inserter)
         {
             var arm = inserter.Layers(e.Direction, e.Mirror);
@@ -695,7 +824,7 @@ public sealed class Scene
             item.Sprites = [.. portLayers, .. item.Sprites];
         var bounds = new Rect(item.X, item.Y, item.W, item.H);
         bounds.Union(new Rect(item.IconX, item.IconY, iconSize, iconSize));
-        bounds.Union(item.Select);
+        bounds.Union(TurnedBounds(item.Select, item.SelectAngle));
         if (item.Sprites is not null)
             foreach (var layer in item.Sprites) bounds.Union(SpriteBounds(e.X, e.Y, layer));
         if (info is not null && prototypes is not null) item.Alt = AltMarks.Of(e, info, prototypes);
@@ -1016,7 +1145,7 @@ public sealed class Scene
         {
             // By the selection box, as the game picks what is under the cursor; the smallest wins.
             var s = Items[i].Select;
-            if (world.X < s.X || world.X > s.Right || world.Y < s.Y || world.Y > s.Bottom) continue;
+            if (!InBox(s, Items[i].SelectAngle, world)) continue;
             if (s.Width * s.Height < bestArea)
             {
                 best = i;

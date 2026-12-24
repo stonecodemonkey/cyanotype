@@ -19,7 +19,7 @@ public partial class MainWindow
 {
     private void UpdateCursorBoxes()
     {
-        var boxes = new List<(Rect, CursorBox)>();
+        var boxes = new List<(Rect, CursorBox, double)>();
         var marks = new List<(double, double, SpriteLayer)>();
         if (_history is not null && _prototypes is not null && Canvas.Scene is { } scene && _mouseWorld is { } world)
         {
@@ -35,7 +35,7 @@ public partial class MainWindow
                         // What the upgrade planner in hand would change (both planners' cursor_box_type is "not-allowed").
                         var chosen = UpgradeChoice(select, Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)).Select(c => c.Entity.Json).ToHashSet();
                         for (int i = 0; i < scene.Items.Length && i < _history.Blueprint.Entities.Count; i++)
-                            if (chosen.Contains(_history.Blueprint.Entities[i].Json)) boxes.Add((scene.Items[i].Select, take));
+                            if (chosen.Contains(_history.Blueprint.Entities[i].Json)) boxes.Add((scene.Items[i].Select, take, scene.Items[i].SelectAngle));
                     }
                     else if (_tool == Tool.Deconstruct)
                     {
@@ -43,12 +43,12 @@ public partial class MainWindow
                         var (entities, tiles) = DeconstructChoice(select);
                         var chosen = entities.Select(e => e.Json).ToHashSet();
                         for (int i = 0; i < scene.Items.Length && i < _history.Blueprint.Entities.Count; i++)
-                            if (chosen.Contains(_history.Blueprint.Entities[i].Json)) boxes.Add((scene.Items[i].Select, take));
-                        foreach (var t in tiles) boxes.Add((new Rect(t.X, t.Y, 1, 1), take));
+                            if (chosen.Contains(_history.Blueprint.Entities[i].Json)) boxes.Add((scene.Items[i].Select, take, scene.Items[i].SelectAngle));
+                        foreach (var t in tiles) boxes.Add((new Rect(t.X, t.Y, 1, 1), take, 0.0));
                     }
                     else
                         for (int i = 0; i < scene.Items.Length && i < _history.Blueprint.Entities.Count; i++)
-                            if (scene.Items[i].Select.IntersectsWith(select)) boxes.Add((scene.Items[i].Select, take));
+                            if (scene.Items[i].Select.IntersectsWith(select)) boxes.Add((scene.Items[i].Select, take, scene.Items[i].SelectAngle));
                 }
             }
             else if (mining || !HandFull)
@@ -59,7 +59,7 @@ public partial class MainWindow
                     var entity = _history.Blueprint.Entities[index];
                     // Held to mine but can't be: red, as the game marks what it won't do.
                     bool refused = mining && _prototypes.Find(entity.Name) is { } info && _prototypes.MiningDuration(info) is null;
-                    if (art.TryGetValue(refused ? "not_allowed" : "regular", out var box)) boxes.Add((scene.Items[index].Select, box));
+                    if (art.TryGetValue(refused ? "not_allowed" : "regular", out var box)) boxes.Add((scene.Items[index].Select, box, scene.Items[index].SelectAngle));
                     if (!mining && _prototypes.Find(entity.Name)?.Inserter is { } inserter) AddInserterMarks(entity, inserter, scene, null, marks);
                     if (!mining) AddCombinatorArrow(entity, marks);
                 }
@@ -72,7 +72,7 @@ public partial class MainWindow
                     ref readonly var it = ref scene.Items[i];
                     if (_prototypes.Find(_history.Blueprint.Entities[i].Name) is not { Electric: true }) continue;
                     if (it.X < supply.Right && it.X + it.W > supply.Left && it.Y < supply.Bottom && it.Y + it.H > supply.Top)
-                        boxes.Add((it.Select, blue));
+                        boxes.Add((it.Select, blue, it.SelectAngle));
                 }
             }
             if (_hand is not null && _tool == Tool.None && !mining && HandAt(world) is { } held && _prototypes.Find(held.Name) is { } heldInfo)
@@ -81,13 +81,13 @@ public partial class MainWindow
                 AddCombinatorArrow(held, marks);
             }
         }
-        if (_refused is { } flash && _prototypes?.CursorBoxes.TryGetValue("not_allowed", out var red) == true) boxes.Add((flash.Box, red));
+        if (_refused is { } flash && _prototypes?.CursorBoxes.TryGetValue("not_allowed", out var red) == true) boxes.Add((flash.Box, red, 0.0));
         Canvas.CursorBoxes = boxes;
         Canvas.Marks = marks;
     }
 
     /// <summary>The white boxes and marks for a building in hand: what an inserter in hand reaches, and the inserters that reach it.</summary>
-    private void AddReach(BlueprintEntity held, EntityInfo heldInfo, Scene scene, List<(Rect, CursorBox)> boxes,
+    private void AddReach(BlueprintEntity held, EntityInfo heldInfo, Scene scene, List<(Rect, CursorBox, double)> boxes,
         List<(double, double, SpriteLayer)> marks)
     {
         var entities = _history!.Blueprint.Entities;
@@ -99,7 +99,7 @@ public partial class MainWindow
             foreach (var (vx, vy) in new[] { own.Pickup(held.Direction, held.Mirror), own.Drop(held.Direction, held.Mirror) })
             {
                 int i = scene.BuildingAt(new Point(held.X + vx, held.Y + vy));
-                if (white is not null && i >= 0 && i < entities.Count) boxes.Add((scene.Items[i].Select, white));
+                if (white is not null && i >= 0 && i < entities.Count) boxes.Add((scene.Items[i].Select, white, scene.Items[i].SelectAngle));
             }
             AddInserterMarks(held, own, scene, null, marks);
         }
@@ -110,7 +110,7 @@ public partial class MainWindow
             var (px, py) = inserter.Pickup(e.Direction, e.Mirror);
             var (dx, dy) = inserter.Drop(e.Direction, e.Mirror);
             if (!footprint.Contains(e.X + px, e.Y + py) && !footprint.Contains(e.X + dx, e.Y + dy)) continue;
-            if (white is not null) boxes.Add((scene.Items[i].Select, white));
+            if (white is not null) boxes.Add((scene.Items[i].Select, white, scene.Items[i].SelectAngle));
             AddInserterMarks(e, inserter, scene, (held, heldInfo, footprint), marks);
         }
     }

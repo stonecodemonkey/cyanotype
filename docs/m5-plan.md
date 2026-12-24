@@ -84,6 +84,33 @@ Results go into this doc, in the stage that uses them. The geometry goes into co
 - **The user's drags (A4):** the user saves the drag cases as a blueprint in the game's library. Library ▸ Import from Factorio brings it in, with no new tool.
 - **Stage E:** its own export run, in its own spec.
 
+### 3.3 What the probe found (run 2026-12-23)
+
+The results are in `C:\My\factorio\game-reference\rails\results.txt`, with its screenshots (game art, so never in the repo). The geometry is in code (`RailTable.cs`, made from the results by `tools/m5-probe/make_table.py`), and `RailsTests` checks it against every answer of the run and every join in `Train Stuff`.
+
+- **Geometry:** all 52 pieces, ground and elevated, read. Elevated pieces have the ground pieces' shapes. Grid parity per shape and direction, lengths (straight 2, diagonal 2.828, half-diagonal 4.472, curved-a 5.132, curved-b 5.078, ramp 16.76) and each end's position, outward direction and signal spots are in the table. Extensions follow from the ends: a piece extends an end when one of its ends is at the same place facing back.
+- **Overlaps** (`manual` / `blueprint_ghost`):
+
+  | Case | By hand | As a ghost |
+  |---|---|---|
+  | crossing, diagonal crossing, curve over straight | yes | yes |
+  | parallel at +2 and +4, next along | yes | yes |
+  | a duplicate piece | no | no |
+  | elevated over ground, elevated crossing ground | no | yes |
+  | ground under elevated | yes | yes |
+  | signal on a crossing | yes | yes |
+  | gate across straight | yes | yes |
+  | gate along straight, gate on a curve | no | no |
+  | chest on rail | no | no |
+  | pole beside rail | yes | yes |
+
+- **Stops** fit beside straight track along the grid only: none beside diagonal, half-diagonal or elevated track.
+- **Supports:** from a ramp, elevated pieces 1 to 4 (6 tiles along) are allowed by hand and refused from piece 5 (8 tiles along); as ghosts every piece is allowed. `can_place_entity` lets a rail support stand almost anywhere, so it does not test the rule for where supports go: that is stage D's to work out (§10, item 5).
+- **Legacy rails:** a 1.1 blueprint imports as `legacy-straight-rail` (directions doubled to 16-way) and `legacy-curved-rail`.
+- **Trains in a blueprint:** `stock_connections` and `schedules` are top-level arrays of the blueprint. Positions stay in world coordinates on export. A locomotive made by script on straight track snaps to the track's centre line and orientation, keeping its place along the track.
+- **Windows:** the locomotive, cargo wagon and artillery wagon windows were shot; the fluid wagon's did not open by script (stage B's spec, by hand).
+- **Still to learn:** the rule for ties and metals variations (from `long-straight.png`; the designer picks one by position for now) and what a signal shows in a ghost (stage C).
+
 ## 4. Stage A: rails
 
 ### A1. Rail data
@@ -122,22 +149,26 @@ Results go into this doc, in the stage that uses them. The geometry goes into co
 
 **Before planning,** with rail in hand:
 - one straight piece follows the cursor, on the 2-tile grid;
-- a straight piece has 4 directions (0, 2, 4, 6: north–south, the two diagonals, east–west; research §0). R and Shift+R step through them. What R does in hand is confirmed in the user's session (§10, item 2);
-- over an open rail end, that end is marked as the game marks it, and the piece in hand is not shown.
+- a straight piece has 4 directions (0, 2, 4, 6: north–south, the two diagonals, east–west; research §0). R and Shift+R step through them;
+- over a piece of track (any piece, joined or not), that piece shows an arrow on each end, the game's little yellow arrowhead (`indication_arrow`), and the piece in hand is not shown. The end nearer the cursor is lit; the other is dimmed.
+- the piece under the cursor is the one whose selection box holds it. Track's box (the prototype's 3.4 by 1.6, its long side along the track) stands at the middle of the piece, turned to the track there, and is drawn turned: it is the box the right button removes by (the user, 2026-12-24).
 
-**A click** starts planning:
-- over an open rail end, planning starts from that end;
-- on open ground, one straight piece is laid as shown, and planning starts from it. Which of its two ends is confirmed in the user's session (§10, item 2).
+**A click** (the user, 2026-12-24, from the game):
+- on open ground lays one straight piece, as shown. It does not start planning;
+- on an arrow starts planning from that end. The button is let go; planning stays on.
 
 **While planning:**
-- the path from the start to the cursor is drawn as ghosts and redrawn as the cursor moves;
+- the path from the start to the cursor is drawn as ghosts and redrawn as the cursor moves and as the view pans (W, A, S, D);
 - where the path meets existing track piece for piece, it reuses that track, drawn as it is, not red;
-- where it can't be built (a building in the way, or an overlap that `manual` placement refuses, §3.1 item 9), it is drawn red, as the game draws it;
+- **joins** (the user, 2026-12-24): with the cursor over track, the path aims at the nearer end of the piece under it and arrives lined up with it, its last piece meeting that end exactly. An open end closes the gap; a joint in the middle of a run makes a switch onto it. The end it joins shows the lit arrow. When no path within reach lines up, the path ends near the cursor as usual;
+- where it can't be built (a building in the way, or an overlap that `manual` placement refuses, §3.3), it is drawn red, as the game draws it;
 - **a click** lays the path, as one step of undo, and planning carries on from its new end;
-- **Esc or Q** stops planning. The game's clear-cursor (Q) "also cancels wire placement and rail planning"; whether one press also empties the hand is confirmed in the user's session (§10, item 2), and the designer does the same;
+- **Esc or Q** stops planning (the user: planning ends only so);
 - the right button still removes buildings, as it does in every tool.
 
-**Length.** A plain click plans as the game's normal planner does: up to `manual_length_limit` (22.5 tiles). Shift plans as the game's ghost planner, which reaches farther. In the designer everything is a plan, so both lay the same pieces. Shift only lets one click reach farther. The user's session confirms what each does with a cursor beyond its reach (§10, item 3).
+**Length.** Without Shift, the path reaches as far as the game's hand does, `manual_length_limit` (22.5 tiles, about one full right-angle turn). With Shift held, it reaches as far as the view is panned: Shift+W, A, S, D pans while Shift lifts the limit (the user, 2026-12-24).
+
+**Zoomed out.** Where the zoom no longer draws sprites, track is drawn as its centre line, as the game's map draws it, and planning goes on: the path, the arrows and the end mark are drawn at every zoom.
 
 **Joins.** A path ending on an open end of existing track joins it. A path may cross existing track where the game allows crossings (§3.1 item 9).
 

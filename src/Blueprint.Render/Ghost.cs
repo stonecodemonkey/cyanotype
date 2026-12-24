@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Media;
 using Blueprint.GameData;
 
 namespace Blueprint.Render;
@@ -22,7 +23,13 @@ namespace Blueprint.Render;
 public sealed record Ghost(IReadOnlyList<GhostPart> Parts, bool Blocked, IReadOnlySet<int>? Replaced = null, bool Warning = false,
     IReadOnlyList<Rect>? Marks = null, IReadOnlyList<Rect>? Tiles = null, System.Windows.Media.Color TileColor = default,
     IReadOnlyList<(WirePoint From, WirePoint To, WireColor Color)>? Wires = null, Rect? Supply = null, IReadOnlyList<Rect>? PlacedSupply = null,
-    bool Places = true);
+    bool Places = true, IReadOnlyList<RailArrow>? Arrows = null);
+
+/// <summary>
+/// An arrow on a rail end under the cursor, pointing out along the track (<paramref name="Angle"/>, radians from
+/// east, y down); <paramref name="Hot"/>: the end a click would continue from. Drawn at a size that stays visible zoomed out.
+/// </summary>
+public readonly record struct RailArrow(Point At, double Angle, bool Hot);
 
 /// <summary>
 /// One building in hand. <paramref name="Facing"/>: as <see cref="SceneItem.Facing"/>.
@@ -32,4 +39,5 @@ public sealed record Ghost(IReadOnlyList<GhostPart> Parts, bool Blocked, IReadOn
 /// <paramref name="QualityIcon"/>: the quality it is held at, drawn as alt mode draws a placed building's badge; null for normal.
 /// </summary>
 public sealed record GhostPart(double X, double Y, IReadOnlyList<SpriteLayer>? Sprites, IconLayer? Icon, double IconSize, Rect Footprint,
-    int Facing = 0, bool Solid = false, bool Blocked = false, bool Warning = false, IconLayer? QualityIcon = null);
+    int Facing = 0, bool Solid = false, bool Blocked = false, bool Warning = false, IconLayer? QualityIcon = null,
+    Geometry? Line = null);

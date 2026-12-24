@@ -192,7 +192,7 @@ public sealed class BlueprintCanvas : FrameworkElement
     /// The game's cursor boxes to draw, in world tiles: yellow round what is under the cursor, red
     /// where it can't be acted on, blue round what a pole in hand would power, ...
     /// </summary>
-    public IReadOnlyList<(Rect Box, CursorBox Art)> CursorBoxes
+    public IReadOnlyList<(Rect Box, CursorBox Art, double Angle)> CursorBoxes
     {
         get => _cursorBoxes;
         set
@@ -203,7 +203,7 @@ public sealed class BlueprintCanvas : FrameworkElement
         }
     }
 
-    private IReadOnlyList<(Rect Box, CursorBox Art)> _cursorBoxes = [];
+    private IReadOnlyList<(Rect Box, CursorBox Art, double Angle)> _cursorBoxes = [];
 
     /// <summary>
     /// The game's marks over everything, at points in world tiles, each layer turned its way: an
@@ -446,6 +446,8 @@ public sealed class BlueprintCanvas : FrameworkElement
                 DrawEdges(dc, tile.Over, view);
 
         DrawFootprints(dc, scene, view, outlines: s >= OutlineMinScale, iconsOnly: sprites);
+        // Where sprites aren't drawn, track is its centre line, as on the game's map.
+        if (!sprites && scene.RailLines is { } railLines) dc.DrawGeometry(null, RailLinePen(s), railLines);
 
         if (s < IconMinScale)
         {
@@ -472,7 +474,7 @@ public sealed class BlueprintCanvas : FrameworkElement
         foreach (int i in _visible)
         {
             ref readonly var it = ref items[i];
-            if (sprites && it.Sprites is not null) continue;
+            if (sprites && it.Sprites is not null || !sprites && it.Rail) continue;
             var iconRect = new Rect(it.IconX, it.IconY, it.IconSize, it.IconSize);
             if (it.Unknown) DrawQuestion(dc, iconRect);
             else if (it.Icon is not null && _icons?.Get(it.Icon, it.IconSize * devicePixelsPerTile) is { } image)
@@ -645,35 +647,43 @@ public sealed class BlueprintCanvas : FrameworkElement
     /// </summary>
     private void DrawCursorBoxes(DrawingContext dc)
     {
-        foreach (var (box, art) in _cursorBoxes)
+        foreach (var (box, art, angle) in _cursorBoxes)
         {
-            if (art.Whole is { } whole && box.Width <= art.WholeWidth + 1e-6 && box.Height <= art.WholeHeight + 1e-6
-                && _sprites?.Get(whole) is { } image)
-            {
-                dc.DrawImage(image, Scene.SpriteRect(box.X + box.Width / 2, box.Y + box.Height / 2, whole));
-                continue;
-            }
-            if (art.Corners.Count == 0) continue;
-            double side = Math.Min(box.Width, box.Height);
-            var corner = art.Corners.FirstOrDefault(c => c.MaxSide >= side - 1e-6).Corner ?? art.Corners[^1].Corner;
-            if (_sprites?.Get(corner) is not { } piece)
-            {
-                var pen = MiningPen.Clone();
-                pen.Thickness = 2 / Scale;
-                pen.Freeze();
-                dc.DrawRectangle(null, pen, box);
-                continue;
-            }
-            var local = Scene.SpriteRect(0, 0, corner);
-            foreach (var (sx, sy) in Corners)
-            {
-                var m = Matrix.Identity;
-                m.Scale(sx, sy);
-                m.Translate(sx > 0 ? box.Left : box.Right, sy > 0 ? box.Top : box.Bottom);
-                dc.PushTransform(new MatrixTransform(m));
-                dc.DrawImage(piece, local);
-                dc.Pop();
-            }
+            // Track's box lies along the piece: drawn turned about its centre.
+            if (angle != 0) dc.PushTransform(new RotateTransform(angle, box.X + box.Width / 2, box.Y + box.Height / 2));
+            DrawCursorBox(dc, box, art);
+            if (angle != 0) dc.Pop();
+        }
+    }
+
+    private void DrawCursorBox(DrawingContext dc, Rect box, CursorBox art)
+    {
+        if (art.Whole is { } whole && box.Width <= art.WholeWidth + 1e-6 && box.Height <= art.WholeHeight + 1e-6
+            && _sprites?.Get(whole) is { } image)
+        {
+            dc.DrawImage(image, Scene.SpriteRect(box.X + box.Width / 2, box.Y + box.Height / 2, whole));
+            return;
+        }
+        if (art.Corners.Count == 0) return;
+        double side = Math.Min(box.Width, box.Height);
+        var corner = art.Corners.FirstOrDefault(c => c.MaxSide >= side - 1e-6).Corner ?? art.Corners[^1].Corner;
+        if (_sprites?.Get(corner) is not { } piece)
+        {
+            var pen = MiningPen.Clone();
+            pen.Thickness = 2 / Scale;
+            pen.Freeze();
+            dc.DrawRectangle(null, pen, box);
+            return;
+        }
+        var local = Scene.SpriteRect(0, 0, corner);
+        foreach (var (sx, sy) in Corners)
+        {
+            var m = Matrix.Identity;
+            m.Scale(sx, sy);
+            m.Translate(sx > 0 ? box.Left : box.Right, sy > 0 ? box.Top : box.Bottom);
+            dc.PushTransform(new MatrixTransform(m));
+            dc.DrawImage(piece, local);
+            dc.Pop();
         }
     }
 
@@ -741,9 +751,13 @@ public sealed class BlueprintCanvas : FrameworkElement
         {
             foreach (var part in ghost.Parts)
                 if (!part.Solid)
-                    dc.DrawRectangle(ghost.Blocked || part.Blocked ? BlockedBrush : ghost.Warning || part.Warning ? WarningBrush : FarGhostBrush,
-                        FarGhostPen, part.Footprint);
+                {
+                    var fill = ghost.Blocked || part.Blocked ? BlockedBrush : ghost.Warning || part.Warning ? WarningBrush : FarGhostBrush;
+                    if (part.Line is { } line) dc.DrawGeometry(null, GhostRailPen(fill, Scale), line);
+                    else dc.DrawRectangle(fill, FarGhostPen, part.Footprint);
+                }
             foreach (var mark in ghost.Marks ?? []) dc.DrawRectangle(BlockedBrush, null, mark);
+            DrawRailArrows(dc, ghost, sprites: false);
             return;
         }
         // Placed buildings as they would become, whole, shadows first as the scene draws them; then the hand, see-through.
@@ -772,6 +786,8 @@ public sealed class BlueprintCanvas : FrameworkElement
                     if (!layer.Shadow && _sprites!.Get(layer) is { } image)
                         DrawLayer(dc, image, part.X, part.Y, layer);
             }
+            else if (part.Line is { } line)
+                dc.DrawGeometry(null, GhostRailPen(ghost.Blocked || part.Blocked ? BlockedBrush : FarGhostBrush, Scale), line);
             else
             {
                 var rect = new Rect(part.Footprint.X + (part.Footprint.Width - part.IconSize) / 2,
@@ -790,6 +806,7 @@ public sealed class BlueprintCanvas : FrameworkElement
             if (_icons?.Get(part.QualityIcon, size * devicePixelsPerTile) is { } badge)
                 dc.DrawImage(badge, new Rect(part.X - tilesW / 2, part.Y + tilesH / 2 - size, size, size));
         }
+        DrawRailArrows(dc, ghost, sprites);
         // The wires a pole in hand would take, see-through, sagging as placed ones do.
         foreach (var (from, to, color) in ghost.Wires ?? [])
         {
@@ -842,6 +859,67 @@ public sealed class BlueprintCanvas : FrameworkElement
     }
 
     /// <summary>Every cell's footprints as one shape per style; outlined when zoomed in enough. Drawn in world tiles.</summary>
+    private static readonly Brush RailLineBrush = Frozen(new SolidColorBrush(Color.FromRgb(0x8A, 0x74, 0x5C)));
+    private Pen? _railLinePen;
+
+    /// <summary>Track's width zoomed out: its 2 tiles of stone, but never thinner than 2 pixels.</summary>
+    private static double RailLineWidth(double scale) => Math.Max(1.5, 2 / scale);
+
+    private Pen RailLinePen(double scale)
+    {
+        if (_railLinePen is { } pen && pen.Thickness == RailLineWidth(scale)) return pen;
+        pen = new Pen(RailLineBrush, RailLineWidth(scale)) { StartLineCap = PenLineCap.Flat, EndLineCap = PenLineCap.Flat };
+        pen.Freeze();
+        return _railLinePen = pen;
+    }
+
+    private static Pen GhostRailPen(Brush brush, double scale)
+    {
+        var pen = new Pen(brush, RailLineWidth(scale));
+        pen.Freeze();
+        return pen;
+    }
+
+    /// <summary>The game's little yellow arrowhead (its <c>indication_arrow</c>), for the arrows on rail ends; null to draw one.</summary>
+    public SpriteLayer? RailArrowSprite { get; set; }
+
+    private static readonly Brush RailArrowFill = Frozen(new SolidColorBrush(Color.FromRgb(0xFF, 0xD2, 0x3C)));
+
+    /// <summary>
+    /// The arrows on the ends of the piece of track under the cursor, pointing out along the track: the game's
+    /// yellow arrowhead where sprites are drawn, else one drawn the same colour at a size that stays visible.
+    /// The end a click would not continue from is dimmed.
+    /// </summary>
+    private void DrawRailArrows(DrawingContext dc, Ghost ghost, bool sprites)
+    {
+        if (ghost.Arrows is not { Count: > 0 } arrows) return;
+        foreach (var arrow in arrows)
+        {
+            if (!arrow.Hot) dc.PushOpacity(0.45);
+            if (sprites && RailArrowSprite is { } sprite && _sprites?.Get(sprite) is { } image)
+            {
+                var turned = sprite with { Angle = arrow.Angle * 180 / Math.PI + 90 };
+                DrawLayer(dc, image, arrow.At.X, arrow.At.Y, turned);
+            }
+            else
+            {
+                double size = Math.Max(0.6, 12 / Scale); // tiles
+                double cos = Math.Cos(arrow.Angle), sin = Math.Sin(arrow.Angle);
+                Point P(double along, double across) =>
+                    new(arrow.At.X + cos * along - sin * across, arrow.At.Y + sin * along + cos * across);
+                var g = new StreamGeometry();
+                using (var ctx = g.Open())
+                {
+                    ctx.BeginFigure(P(size * 0.5, 0), isFilled: true, isClosed: true);
+                    ctx.PolyLineTo([P(-size * 0.5, size * 0.55), P(-size * 0.2, 0), P(-size * 0.5, -size * 0.55)], isStroked: false, isSmoothJoin: false);
+                }
+                g.Freeze();
+                dc.DrawGeometry(RailArrowFill, null, g);
+            }
+            if (!arrow.Hot) dc.Pop();
+        }
+    }
+
     private void DrawFootprints(DrawingContext dc, Scene scene, Rect view, bool outlines, bool iconsOnly)
     {
         _cells.Clear();
@@ -1094,7 +1172,8 @@ public sealed class BlueprintCanvas : FrameworkElement
     /// </summary>
     public bool StartPan(Key key)
     {
-        if (PanDirection(key) == (0, 0) || Keyboard.Modifiers != ModifierKeys.None) return false;
+        // Shift too: in the game, Shift+W/A/S/D pans while the rail planner reaches as far as the view goes.
+        if (PanDirection(key) == (0, 0) || Keyboard.Modifiers is not (ModifierKeys.None or ModifierKeys.Shift)) return false;
         if (_panKeys.Add(key) && !_panning)
         {
             _panning = true;
@@ -1145,6 +1224,8 @@ public sealed class BlueprintCanvas : FrameworkElement
         double length = Math.Sqrt(dx * dx + dy * dy);
         double step = KeyPanSpeed * seconds / Scale / length;
         SetView(new Point(Origin.X + dx * step, Origin.Y + dy * step), Scale);
+        // The world moves under a still cursor: what is in hand follows it (the rail planner's path, a building).
+        if (IsMouseOver) WorldMouseMove?.Invoke(ToWorld(Mouse.GetPosition(this)));
     }
 
     private static T Frozen<T>(T f) where T : Freezable

@@ -22,6 +22,11 @@ public sealed class SpriteCache(FactorioInstall install)
     private int _loaded, _failed;
 
     /// <summary>Raised on a background thread when a sprite has finished loading.</summary>
+    // Cuts waiting per file, and a sheet decoded while some wait: a burst of cuts from one big sheet (a rail's
+    // 4096 by 8192 pictures, in 8 directions, 4 variations) decodes it once instead of once each.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> _pending = new(StringComparer.Ordinal);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, BitmapSource> _sheets = new(StringComparer.Ordinal);
+
     public event Action? SpriteLoaded;
 
     public int Loaded => _loaded;
@@ -37,7 +42,10 @@ public sealed class SpriteCache(FactorioInstall install)
         if (_entries.TryGetValue(key, out var entry)) return entry.Image;
         entry = new Entry();
         if (_entries.TryAdd(key, entry))
+        {
+            _pending.AddOrUpdate(key.File, 1, (_, n) => n + 1);
             Task.Run(() => Load(key, entry));
+        }
         return null;
     }
 
@@ -48,7 +56,17 @@ public sealed class SpriteCache(FactorioInstall install)
             // One decode at a time per file: the four directions of a sheet arrive together.
             BitmapSource? cut;
             lock (_fileLocks.GetOrAdd(key.File, _ => new object()))
-                cut = Cut(key);
+            {
+                try
+                {
+                    cut = Cut(key);
+                }
+                finally
+                {
+                    // The last cut waiting on this sheet lets it go.
+                    if (_pending.AddOrUpdate(key.File, 0, (_, n) => n - 1) <= 0) _sheets.TryRemove(key.File, out _);
+                }
+            }
             if (cut is null)
             {
                 Interlocked.Increment(ref _failed);
@@ -68,10 +86,15 @@ public sealed class SpriteCache(FactorioInstall install)
 
     private BitmapSource? Cut(Key key)
     {
-        using Stream? stream = install.Open(key.File);
-        if (stream is null) return null;
-        var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad);
-        BitmapSource sheet = decoder.Frames[0];
+        if (!_sheets.TryGetValue(key.File, out var sheet))
+        {
+            using Stream? stream = install.Open(key.File);
+            if (stream is null) return null;
+            var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad);
+            sheet = decoder.Frames[0];
+            sheet.Freeze();
+            _sheets[key.File] = sheet;
+        }
         var rect = new Int32Rect(key.X, key.Y, key.W, key.H);
         if (rect.X + rect.Width > sheet.PixelWidth || rect.Y + rect.Height > sheet.PixelHeight) return null;
 

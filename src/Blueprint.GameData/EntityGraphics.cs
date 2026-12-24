@@ -157,7 +157,7 @@ public static class EntityGraphics
             string layerName = owner.TryGetProperty("integration_patch_render_layer", out var named) && named.ValueKind == JsonValueKind.String
                 ? named.GetString()! : "lower-object";
             int layer = RenderLayers.Of(layerName);
-            if (layer == RenderLayers.Object && layerName != "object") layer = 0; // a ground layer the list doesn't have
+            if (layer == RenderLayers.Object && layerName != "object") layer = RenderLayers.Of("floor"); // a ground layer the list doesn't have
             SpriteReader.Read(patch, dir, found, layer);
             break;
         }

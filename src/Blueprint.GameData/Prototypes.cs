@@ -67,7 +67,7 @@ public sealed record EntityInfo(string Name, string Type, Box CollisionBox, IRea
     IReadOnlyList<FluidPort>? Ports = null, bool PortsNeedFluidRecipe = false, PipeArt? Pipe = null, int UndergroundReach = 0,
     WallArt? Wall = null, GateArt? Gate = null, string? FastReplace = null, InserterArt? Inserter = null, AltIcons? Alt = null, MachineRules? Machine = null,
     CircuitWiring? Circuit = null, int InventorySize = 0, int FilterCount = 0, LogisticInfo? Logistic = null, int InventoryBonus = 0, SlotCounts? Slots = null, double SwitchReach = 0,
-    bool AllowCopyPaste = true)
+    bool AllowCopyPaste = true, RailArt? Rail = null)
 {
     /// <summary>
     /// The grid a blueprint holding it moves by, in tiles: 2 for rails (their pieces sit on a
@@ -368,6 +368,9 @@ public sealed class Prototypes
     /// <summary>Which building an upgrade planner may map to which (<see cref="UpgradeRules"/>).</summary>
     public UpgradeRules Upgrades { get; private set; } = UpgradeRules.Empty;
 
+    /// <summary>The rail planner's costs per piece, from the rail prototypes (docs/m5-plan.md §4 A1).</summary>
+    public RailCosts RailCosts { get; private set; } = RailCosts.Default;
+
     /// <summary>The yellow triangle the game draws where an inserter drops (<c>utility-sprites.indication_arrow</c>; it points up).</summary>
     public SpriteLayer? IndicationArrow { get; private set; }
 
@@ -582,7 +585,8 @@ public sealed class Prototypes
                     SlotCounts.Read(raw, p),
                     type.Name == "power-switch" && p.TryGetProperty("wire_max_distance", out var wmd) && wmd.ValueKind == JsonValueKind.Number ? wmd.GetDouble() : 0,
                     // The game's own paste refuses a prototype that sets this false (mod-support §7).
-                    !(p.TryGetProperty("allow_copy_paste", out var acp) && acp.ValueKind == JsonValueKind.False)));
+                    !(p.TryGetProperty("allow_copy_paste", out var acp) && acp.ValueKind == JsonValueKind.False),
+                    placeable && Rails.ShapeOf(type.Name) is { Shape: not RailShape.Ramp } ? RailArt.Read(p) : null));
             }
         }
         var tileColors = new Dictionary<string, (byte, byte, byte)>(StringComparer.Ordinal);
@@ -628,6 +632,7 @@ public sealed class Prototypes
         result.Palette = ReadPalette(raw, entities, collisionLayers);
         result.Blueprintable = ReadBlueprintable(raw);
         result.Upgrades = UpgradeRules.Read(raw, collisionLayers, defaultMasks);
+        result.RailCosts = RailCosts.Read(raw);
         return result;
     }
 

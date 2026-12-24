@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Blueprint.GameData\Blueprint.GameData.csproj" />
+    <ProjectReference Include="..\..\src\Blueprint.Format\Blueprint.Format.csproj" />
   </ItemGroup>
 
 </Project>

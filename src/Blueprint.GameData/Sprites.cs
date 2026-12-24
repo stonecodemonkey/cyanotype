@@ -33,13 +33,19 @@ public static class RenderLayers
 {
     private static readonly string[] Order =
     [
+        // below the floor: rails' ground layers, in the game's order (M5)
+        "rail-stone-path-lower", "rail-stone-path", "rail-tie", "decorative", "ground-patch", "ground-patch-higher", "ground-patch-higher2",
+        "rail-chain-signal-metal", "rail-screw", "rail-metal", "remnants",
         "floor", "transport-belt", "transport-belt-reader", "transport-belt-endings", "floor-mechanics-under-corpse", "corpse", "floor-mechanics", "item",
         "lower-object", "lower-object-above-shadow", "lower-object-overlay", "object-under", "object",
         "cargo-hatch", "higher-object-under", "higher-object-above", "train-stop-top", "above-inserters",
+        // above everything on the ground: elevated rails (M5 stage D)
+        "under-elevated", "elevated-rail-stone-path-lower", "elevated-rail-stone-path", "elevated-rail-tie", "elevated-rail-screw",
+        "elevated-rail-metal", "elevated-rail-above-metal", "elevated-lower-object", "elevated-object", "elevated-higher-object",
     ];
 
     /// <summary>"object", the layer entities draw in unless they say otherwise (its index in the list above).</summary>
-    public const int Object = 12;
+    public const int Object = 23;
 
     /// <summary>The layer's place in the drawing order; unknown names draw with "object".</summary>
     public static int Of(string? name)

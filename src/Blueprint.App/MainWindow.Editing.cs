@@ -180,6 +180,7 @@ public partial class MainWindow
         _handTile = null;
         _print = null;
         _hand = entity;
+        _railFrom = null;
         if (entity is not null || _tool != Tool.None) SetTool(Tool.None);
         var info = entity is not null ? _prototypes?.Find(entity) : null;
         _handDirection = info is not null ? Fit(direction, info.Directions) : 0;
@@ -212,6 +213,7 @@ public partial class MainWindow
     private BlueprintEntity? HandAt(Point world)
     {
         if (_hand is null || _prototypes?.Find(_hand) is not { } info) return null;
+        if (RailInHand) return RailHandAt(world);
         var entity = new BlueprintEntity(new JsonObject
         {
             ["entity_number"] = 1,
@@ -341,6 +343,11 @@ public partial class MainWindow
             Canvas.Ghost = _history is not null && _mouseWorld is { } at ? PrintGhost(at) : null;
             return;
         }
+        if (RailInHand)
+        {
+            Canvas.Ghost = _mouseWorld is { } point ? RailGhost(point) : null;
+            return;
+        }
         if (_history is null || _mouseWorld is not { } world || HandAt(world) is not { } entity)
         {
             if (Canvas.Ghost is not null) Canvas.Ghost = null;
@@ -385,6 +392,11 @@ public partial class MainWindow
         if (_print is not null)
         {
             PlacePrintAt(world, first);
+            return;
+        }
+        if (RailInHand)
+        {
+            PlaceRail(world, first);
             return;
         }
         if (HandAt(world) is not { } entity) return;
@@ -592,6 +604,12 @@ public partial class MainWindow
         if (modifiers == ModifierKeys.Control && e.Key == Key.Z) return Undo();
         if (modifiers == ModifierKeys.Control && e.Key == Key.Y || modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.Z)
             return Redo();
+        // Esc or Q while planning rail stops planning; the planner stays in hand (m5-plan §4 A3).
+        if (e.Key is Key.Escape or Key.Q && modifiers == ModifierKeys.None && RailPlanning)
+        {
+            StopRailPlan();
+            return true;
+        }
         if (e.Key == Key.Escape && (HandFull || _tool != Tool.None || _cursorItem is not null || _copied is not null))
         {
             Take(null);
@@ -672,6 +690,11 @@ public partial class MainWindow
         if (_print is not null)
         {
             RotatePrint(back);
+            return;
+        }
+        if (RailInHand)
+        {
+            TurnRailHand(back);
             return;
         }
         if (_hand is not null)
