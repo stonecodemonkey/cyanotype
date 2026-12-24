@@ -852,7 +852,9 @@ public sealed class Scene
             item.Sprites = stop.Select(l => l.Overlay ? l with { Tint = stopColour } : l).ToList();
         if (info is not null && ConveyorSprites(e, info, conveyors ?? ((_, _) => null)) is { } pieces) item.Sprites = pieces;
         if (info?.Pipe is not null && PipeSprites(e, info, joined ?? (_ => false), pipes ?? ((_, _) => null)) is { } pipe) item.Sprites = pipe;
-        if (info is { Wall: not null } or { Gate: not null } && WallSprites(e, info, walls ?? ((_, _) => null), straightAt) is { } wallLayers) item.Sprites = wallLayers;
+        if (info is { Wall: not null } or { Gate: not null } && WallSprites(e, info, walls ?? ((_, _) => null), straightAt) is { } wallLayers)
+            // a wired wall shows its circuit connector, as the game draws it (the stage C check's Safe Crossing)
+            item.Sprites = wired && circuitConnector?[0] is { Count: > 0 } wallPlug ? [.. wallLayers, .. wallPlug] : wallLayers;
         if (info?.Rail is not null && RailSprites(e, info, railEnds) is { } railLayers) item.Sprites = railLayers;
         if (RailOf(e, info) is { } railPiece)
         {

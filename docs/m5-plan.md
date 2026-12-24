@@ -557,6 +557,11 @@ The rail signal, chain signal and train stop windows exist (M4 4a). Settings pas
 
 Each looks right next to the game's screenshot and pastes. Signals and a stop placed by hand land where the game puts them.
 
+**Run 2026-12-24 (`tools/m5-check-c`: `make.py`, `run.ps1`, `shots.py`; the shots in `game-reference\signals\check-c`, the game's beside the designer's `d-` ones, 42 views at 32 px a tile).** The game built all 639 entities at their own positions (plus an even offset). Track, switches, curves, diagonals, signals (posts, lights, plates, cables, chain signals), stops, gates across track with their rail bases, roboports and tiles match piece for piece. Two differences, neither in stage C:
+- Poles: the tool's script-made poles wire copper to every pole in reach (create_entity), which a blueprint doesn't hold; the designer draws only the blueprint's wires, and with no copper wire a big pole's picture turns, so its red and green wires slant. The tool's artefact, not a fault; the poles of Self Errecting, whose blueprint holds its copper, match.
+- A wired wall had no circuit connector: the wall's picture replaced it. Fixed (`Scene.Layout`); its light shows live state, which a still drawing leaves out.
+Placing by hand is held to the session's readings (`SignalPlacementTests`: ALONE, ALT, CLOSE, STOPFIT). **Stage C done** (the user, 2026-12-24).
+
 ## 7. Stage D: elevated
 
 - **Drawn:** elevated rails 3 tiles up, with their deck, shadow and fences; ramps in two halves; supports; elevated signals; trains on ramps (`sloped`) and on elevated track.
