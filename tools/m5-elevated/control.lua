@@ -1147,20 +1147,19 @@ CASES["plan-ghost"] = plan_case({ title = "Planner: the ramp run again as ghosts
   expect = "Unknown: ghost supports where plan-ramp put real ones, or none.",
   rings = { { 20, 0 }, { 40, 0 }, { 60, 0 } } })
 
-CASES["plan-rotate"] = plan_case({ title = "Planner: R turns the plan's end piece", start = "end",
-  tests = "What R and Shift+R do while a plan shows: how far each press turns the end piece, and whether the turn carries "
-    .. "over to the next click. Each click's last piece records the heading.",
+CASES["plan-rotate"] = plan_case({ title = "Planner: Shift+R turns the plan's end piece", start = "end",
+  tests = "What Shift+R does while a plan shows (R alone does nothing, the user found): how far each press turns the "
+    .. "end piece, and whether the turn carries over to the next click. Each click's last piece records the heading.",
   steps = plan_steps({
-    "4. Ring 1: hover it, press nothing, left-click (the planner's own end).",
-    "5. Ring 2: hover it, press R once, left-click.",
-    "6. Ring 3: hover it, press R twice, left-click.",
-    "7. Ring 4: hover it, press Shift+R once, left-click.",
-    "8. Ring 5: hover it, press nothing, left-click (does the last turn carry over?).",
-    "9. Ring 6: hover it and press R again and again, counting presses until the end piece is back where it",
-    "   started. Type the count (and anything R skipped or refused) in the box, press Save note. Don't click.",
-    "   The rings run east; pan right if you can't see the next one." }),
+    "4. Ring 1: hover it, press Shift+R once, left-click.",
+    "5. Ring 2: hover it, press Shift+R twice, left-click.",
+    "6. Ring 3: hover it, press Shift+R three times, left-click.",
+    "7. Ring 4: hover it, press nothing, left-click (does the last turn carry over?).",
+    "8. Ring 5: hover it and press Shift+R again and again, counting presses until the end piece is back where it",
+    "   started. Type the count (and anything it skipped or refused) in the box, press Save note. Don't click.",
+    "   If a press does nothing at a ring, say so in the box too. The rings run east; pan right to see the next." }),
   expect = "Unknown: 16 or 8 headings, or only the ones the plan can reach.",
-  rings = { { 14, 0 }, { 28, 0 }, { 42, 0 }, { 56, 0 }, { 70, 0 }, { 84, 0 } } })
+  rings = { { 16, 0 }, { 32, 0 }, { 48, 0 }, { 64, 0 }, { 80, 0 } } })
 
 local LAYER_CHOICES = { "ground", "elevated", "both", "none" }
 local HIGHLIGHT = { "the elevated piece", "the support", "ground track", "nothing" }

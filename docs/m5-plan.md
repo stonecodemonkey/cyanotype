@@ -174,7 +174,7 @@ The results are in `C:\My\factorio\game-reference\rails\results.txt`, with its s
 
 **Already carried:** copy, paste on the 2-tile grid, flip, undo and delete already handle rails. A3 rechecks them with track laid by the planner.
 
-- **R while planning** (found by the user, 2026-12-24; not yet built): in the game, R pressed while a plan shows turns the plan's end piece, and the planner works the path out again to end on that heading. The designer has the search for it (`RailPlanner.PlanTo`, an exact end), but the hand never asks for a heading. Which headings R steps through (16, 8, or only those the plan can reach), what Shift+R does, and whether a turn carries over to the next click are read in the session (`tools/m5-elevated -Case plan-rotate`); the spec for it is written from that reading, for the user's approval, and built with stage D's planner work (D8 step 4). It applies on both layers.
+- **Shift+R while planning** (found by the user, 2026-12-24; not yet built): in the game, Shift+R pressed while a plan shows (R alone does nothing there, the user found) turns the plan's end piece, and the planner works the path out again to end on that heading. The designer has the search for it (`RailPlanner.PlanTo`, an exact end), but the hand never asks for a heading. Which headings Shift+R steps through (16, 8, or only those the plan can reach) and whether a turn carries over to the next click are read in the session (`tools/m5-elevated -Case plan-rotate`); the spec for it is written from that reading, for the user's approval, and built with stage D's planner work (D8 step 4). It applies on both layers.
 
 ### A4. The planner's choice of pieces
 
