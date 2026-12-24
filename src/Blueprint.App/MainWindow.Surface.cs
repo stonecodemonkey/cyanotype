@@ -106,6 +106,12 @@ public partial class MainWindow
             // Rails never block a signal: their masks share floor, item and rail, and a spot at a crossing lies inside the
             // other piece's box, yet the game allows it (m5-plan C3); the spot rules stand in for the mask.
             if (info.Type is "rail-signal" or "rail-chain-signal" && RailPieceOf(there) is not null) return false;
+            // Track's box lies turned along the piece (a curve's along its chord), so its upright footprint says too much.
+            if (RailPieceOf(there) is { } piece && Rails.ShapeOf(info.Type) is null && _prototypes!.Find(there.Name) is { } railInfo)
+            {
+                var foot = FootprintOf(info, entity);
+                if (!Rails.CollisionHits(piece, railInfo.CollisionBox, foot.Left, foot.Top, foot.Right, foot.Bottom)) return false;
+            }
             return _prototypes!.Find(there.Name)?.Rules?.Mask is not { } other || own.Collides(other);
         }
         if (Canvas.Scene?.OverlapsAll(FootprintOf(info, entity), InTheWay) is { Count: > 0 } hits)

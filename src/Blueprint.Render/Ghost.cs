@@ -23,7 +23,13 @@ namespace Blueprint.Render;
 public sealed record Ghost(IReadOnlyList<GhostPart> Parts, bool Blocked, IReadOnlySet<int>? Replaced = null, bool Warning = false,
     IReadOnlyList<Rect>? Marks = null, IReadOnlyList<Rect>? Tiles = null, System.Windows.Media.Color TileColor = default,
     IReadOnlyList<(WirePoint From, WirePoint To, WireColor Color)>? Wires = null, Rect? Supply = null, IReadOnlyList<Rect>? PlacedSupply = null,
-    bool Places = true, IReadOnlyList<RailArrow>? Arrows = null);
+    bool Places = true, IReadOnlyList<RailArrow>? Arrows = null, IReadOnlyList<OverlaySprite>? Overlay = null);
+
+/// <summary>
+/// A picture drawn with the hand over what is placed, under the hand itself: the track's block colours and the free
+/// spots' marks with a signal or stop in hand. At (<paramref name="X"/>, <paramref name="Y"/>), world tiles; only where sprites are drawn.
+/// </summary>
+public readonly record struct OverlaySprite(double X, double Y, SpriteLayer Layer);
 
 /// <summary>
 /// An arrow on a rail end under the cursor, pointing out along the track (<paramref name="Angle"/>, radians from

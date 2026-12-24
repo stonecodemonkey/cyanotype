@@ -1,5 +1,6 @@
 using Blueprint.Format;
 using Blueprint.GameData;
+using Blueprint.Render;
 
 namespace Blueprint.App;
 
@@ -91,8 +92,195 @@ public partial class MainWindow
                     return SignalPlacement.TooClose;
             return null;
         }
-        if (info.Type == "train-stop" && StopFacing(entity.X, entity.Y, entity.Direction) != entity.Direction)
-            return $"{Pretty(entity.Name)} must be built next to rails";
+        if (info.Type == "train-stop")
+        {
+            if (StopFacing(entity.X, entity.Y, entity.Direction) != entity.Direction) return $"{Pretty(entity.Name)} must be built next to rails";
+            // the piece it serves, beside a switch's other piece: the game's intersection
+            var (rx, ry) = Rails.Heading((entity.Direction + 4) % 16);
+            var near = GroundPiecesNear(entity.X, entity.Y, 8);
+            if (near.FirstOrDefault(p => p.Shape == RailShape.Straight && Math.Abs(p.X - (entity.X - 2 * rx)) < 1e-6 && Math.Abs(p.Y - (entity.Y - 2 * ry)) < 1e-6
+                    && p.Direction % 8 == entity.Direction % 8) is var served && near.Contains(served) && Rails.RunsAlongside(served, near))
+                return "Cannot build train stop in intersection";
+        }
         return null;
+    }
+
+    /// <summary>How far from the hand the game marks free spots: signal spots (block-colours-signal-in-hand.png) and stop spots (stop-in-hand.png), a square box.</summary>
+    private const double SignalMarkReach = 17, StopMarkReach = 15;
+
+    private (object? Scene, List<OverlaySprite> Sprites, RailBlocks? Blocks, Dictionary<RailPiece, int> Index)? _blockOverlay;
+
+    /// <summary>
+    /// What the game shows over the track with a signal or stop in hand (docs/m5-plan.md §6 C9, C8 items 9 and 13): with a
+    /// signal, every block of the ground track in its colour (<see cref="RailBlocks"/>), and the signal spots near the hand,
+    /// green where one may go and grey where the too-close rule closes it; with a stop, the stop spots near the hand and
+    /// yellow arrows along the track it would serve. Null for anything else.
+    /// </summary>
+    private List<OverlaySprite>? TrackOverlay(EntityInfo info, BlueprintEntity entity)
+    {
+        if (_history is null || _prototypes is null) return null;
+        if (IsSignal(info))
+        {
+            var sprites = new List<OverlaySprite>(BlockOverlay());
+            SignalMarks(entity.X, entity.Y, sprites);
+            return sprites;
+        }
+        if (info.Type == "train-stop")
+        {
+            var sprites = new List<OverlaySprite>();
+            StopMarks(info, entity.X, entity.Y, sprites);
+            StopArrows(entity, sprites);
+            return sprites;
+        }
+        return null;
+    }
+
+    /// <summary>The blocks' colours over the whole blueprint, worked out again only when the blueprint changes.</summary>
+    private List<OverlaySprite> BlockOverlay()
+    {
+        if (_blockOverlay is { } cached && ReferenceEquals(cached.Scene, Canvas.Scene)) return cached.Sprites;
+        RailBlocks? blocks = null;
+        var sprites = new List<OverlaySprite>();
+        var pieces = new List<RailPiece>();
+        var arts = new List<RailArt?>();
+        var signals = new List<(double X, double Y, int Direction)>();
+        foreach (var e in _history!.Blueprint.Entities)
+        {
+            if (RailPieceOf(e) is { Elevated: false } p && p.Shape != RailShape.Ramp)
+            {
+                pieces.Add(p);
+                arts.Add(_prototypes!.Find(e.Name)?.Rail);
+            }
+            else if (_prototypes!.Find(e.Name) is { } i && IsSignal(i) && e.Json["rail_layer"]?.ToString() != "elevated")
+                signals.Add((e.X, e.Y, e.Direction));
+        }
+        var colours = _prototypes!.RailSegmentColors;
+        if (pieces.Count > 0 && colours.Count > 0)
+        {
+            var spots = new List<SignalSpot>();
+            foreach (var (x, y, d) in signals)
+                if (SignalPlacement.SpotOf(GroundPiecesNear(x, y, 6), x, y, d) is { } s) spots.Add(s);
+            blocks = RailBlocks.Find(pieces, spots, colours.Count);
+            Tint ColourOf(int block) => colours[blocks.ColourOf[block] % colours.Count];
+            for (int i = 0; i < pieces.Count; i++)
+                if (arts[i]?.SegmentMiddle(pieces[i].Direction) is { } middle)
+                    sprites.Add(new OverlaySprite(pieces[i].X, pieces[i].Y, middle with { Tint = ColourOf(blocks.BlockOf[i]) }));
+            var art = arts.FirstOrDefault(a => a is not null);
+            foreach (var end in blocks.Endings)
+                if (art?.SegmentEnding(end.Direction, end.Frame) is { } mark)
+                    sprites.Add(new OverlaySprite(end.X, end.Y, mark with { Tint = ColourOf(end.Block) }));
+        }
+        var index = new Dictionary<RailPiece, int>();
+        for (int i = 0; i < pieces.Count; i++) index.TryAdd(pieces[i], i);
+        _blockOverlay = (Canvas.Scene, sprites, blocks, index);
+        return sprites;
+    }
+
+    /// <summary>A free spot's mark: its square, and a leg from it toward the track (<paramref name="toTrack"/>, a unit vector) centred <paramref name="legAt"/> tiles along.</summary>
+    private static void SpotMark(List<OverlaySprite> into, double x, double y, (double X, double Y) toTrack, double legAt, SpriteLayer? leg, SpriteLayer? square)
+    {
+        if (leg is not null)
+            into.Add(new OverlaySprite(x + toTrack.X * legAt, y + toTrack.Y * legAt, leg with { Angle = Math.Atan2(toTrack.X, -toTrack.Y) * 180 / Math.PI }));
+        if (square is not null) into.Add(new OverlaySprite(x, y, square));
+    }
+
+    /// <summary>
+    /// The signal spots in reach of the hand, as block-colours-signal-in-hand.png shows them: green where a signal may go;
+    /// grey straight across the track from a signal at the same joint (one there makes the pair a two-way signal); none
+    /// on a taken or invalid spot, nor where one facing the same way is too close, nor against the way the block's signals
+    /// send trains (<see cref="RailBlocks.Agrees"/>). The game's marks are looser than its placing: spots the
+    /// opposite-facing rules close (<see cref="SignalPlacement.TooCloseTo"/>) still show green.
+    /// </summary>
+    private void SignalMarks(double hx, double hy, List<OverlaySprite> into)
+    {
+        var pieces = GroundPiecesNear(hx, hy, SignalMarkReach + 4);
+        var standing = new List<SignalSpot>();
+        var taken = new HashSet<(double, double)>();
+        foreach (var (ox, oy, od) in SignalsNear(hx, hy, SignalMarkReach + 6))
+        {
+            taken.Add((ox, oy));
+            if (SignalPlacement.SpotOf(pieces, ox, oy, od) is { } s && SignalPlacement.Valid(s, pieces)) standing.Add(s);
+        }
+        var marks = new Dictionary<(double, double), (bool Free, (double X, double Y) ToTrack)>();
+        foreach (var piece in pieces)
+        {
+            var ends = Rails.Ends(piece);
+            for (int e = 0; e < ends.Length; e++)
+                foreach (var data in Rails.SignalSpots(piece, e))
+                {
+                    if (Math.Abs(data.X - hx) > SignalMarkReach || Math.Abs(data.Y - hy) > SignalMarkReach || taken.Contains((data.X, data.Y))) continue;
+                    var spot = new SignalSpot(data.X, data.Y, data.Direction, ends[e].X, ends[e].Y, data.Kind, piece);
+                    if (!SignalPlacement.Valid(spot, pieces)) continue;
+                    bool hidden = false, free = true;
+                    foreach (var o in standing)
+                    {
+                        int turn = ((o.Direction - spot.Direction) % 16 + 16) % 16;
+                        double dx = spot.X - o.X, dy = spot.Y - o.Y;
+                        if (turn == 0 && (spot.SameJoint(o) || dx * dx + dy * dy < 1.9 * 1.9)) hidden = true;
+                        else if (turn is >= 7 and <= 9 && spot.SameJoint(o) && spot.IsIn != o.IsIn) free = false;
+                    }
+                    // a spot against the way its block's signals send trains shows no mark (but one across from a signal does)
+                    if (hidden || free && _blockOverlay is { Blocks: { } blocks, Index: var index }
+                        && index.TryGetValue(piece, out int at) && !blocks.Agrees(at, e, data.Direction)) continue;
+                    // toward the track: from the spot to its joint, across the track
+                    var (ax, ay) = Rails.Heading(ends[e].Direction);
+                    double jx = ends[e].X - data.X, jy = ends[e].Y - data.Y, along = jx * ax + jy * ay;
+                    double tx = jx - along * ax, ty = jy - along * ay, len = Math.Sqrt(tx * tx + ty * ty);
+                    var toTrack = len > 1e-6 ? (tx / len, ty / len) : (0.0, 1.0);
+                    if (!marks.TryGetValue((data.X, data.Y), out var had) || free && !had.Free) marks[(data.X, data.Y)] = (free, toTrack);
+                }
+        }
+        foreach (var ((x, y), (free, toTrack)) in marks)
+            SpotMark(into, x, y, toTrack, 0.5, free ? _prototypes!.SpotMarkLeg : _prototypes!.ClosedSpotMarkLeg,
+                free ? _prototypes.SignalSpotMark : _prototypes.ClosedSignalSpotMark);
+    }
+
+    /// <summary>
+    /// The stop spots in reach of the hand: every point on the 2-tile grid beside straight ground track where the stop could
+    /// go, but those facing against the way the block's signals send trains (stop-in-hand.png: none on the eastbound side
+    /// of the blocks trains only leave westward).
+    /// </summary>
+    private void StopMarks(EntityInfo info, double hx, double hy, List<OverlaySprite> into)
+    {
+        BlockOverlay(); // the blocks' ways of travel
+        var seen = new HashSet<(double, double)>();
+        foreach (var piece in GroundPiecesNear(hx, hy, StopMarkReach + 3))
+        {
+            if (piece.Shape != RailShape.Straight || piece.Direction % 4 != 0) continue;
+            foreach (int d in new[] { piece.Direction % 8, piece.Direction % 8 + 8 })
+            {
+                var (rx, ry) = Rails.Heading((d + 4) % 16);
+                double x = piece.X + 2 * rx, y = piece.Y + 2 * ry;
+                if (Math.Abs(x - hx) > StopMarkReach || Math.Abs(y - hy) > StopMarkReach || !seen.Add((x, y))) continue;
+                var stop = new BlueprintEntity(new System.Text.Json.Nodes.JsonObject
+                {
+                    ["entity_number"] = 1,
+                    ["name"] = info.Name,
+                    ["position"] = new System.Text.Json.Nodes.JsonObject { ["x"] = x, ["y"] = y },
+                })
+                { Direction = d };
+                if (_blockOverlay is { Blocks: { } blocks, Index: var index } && index.TryGetValue(piece, out int at)
+                    && !blocks.Agrees(at, 0, (d + 8) % 16)) continue; // trains pass the stop going its way
+                if (CheckPlacement(info, stop, replace: true).Verdict == Verdict.Refused) continue;
+                SpotMark(into, x, y, (-rx, -ry), 1.0, _prototypes!.SpotMarkLeg, _prototypes.StopSpotMark);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The stop in hand's way along its track: yellow arrows on the track beside it, pointing the way trains go, as the
+    /// game shows them (stop-in-hand.png: six arrows over the four tiles up to the stop).
+    /// </summary>
+    private void StopArrows(BlueprintEntity stop, List<OverlaySprite> into)
+    {
+        if (_prototypes!.IndicationArrow is not { } arrow || StopFacing(stop.X, stop.Y, stop.Direction) != stop.Direction) return;
+        var (rx, ry) = Rails.Heading((stop.Direction + 4) % 16);
+        var (hx, hy) = Rails.Heading(stop.Direction);
+        double tx = stop.X - 2 * rx, ty = stop.Y - 2 * ry;
+        for (int k = 0; k < 6; k++)
+        {
+            double back = 4.0 * (5 - k) / 5;
+            into.Add(new OverlaySprite(tx - hx * back, ty - hy * back, arrow with { Angle = stop.Direction * 22.5 }));
+        }
     }
 }

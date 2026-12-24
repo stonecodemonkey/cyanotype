@@ -119,4 +119,40 @@ public sealed class SignalPlacementTests
         Assert.AreEqual(SignalPlacement.NotNextToRail, SignalPlacement.Place(pieces, [], spot.X + 20, spot.Y).Refusal);
         Assert.AreEqual(SignalPlacement.TooClose, SignalPlacement.Place(pieces, [(spot.X, spot.Y, spot.Direction)], spot.X, spot.Y).Refusal);
     }
+
+    /// <summary>
+    /// Stops beside the test layout's east-west run, as the session's <c>STOPFIT</c> readings (<c>can_place_entity</c> by
+    /// hand at each point near 36 rails) say: refused where the piece it serves runs alongside the switch's curve, on both
+    /// sides (the game's intersection), and where its box meets a rail's body (the crossing run); taken everywhere else.
+    /// </summary>
+    [TestMethod]
+    public void StopsBesideTheRunAreAsTheGameSays()
+    {
+        var lines = Lines;
+        var pieces = Layout(lines);
+        var rail = new Box(-0.75, -2.5, 0.75, 2.5);
+        var straightBox = new Box(-1, -1, 1, 1);
+        var misses = new List<string>();
+        int checkedCount = 0;
+        foreach (var l in lines.Where(l => l.StartsWith("STOPFIT ", StringComparison.Ordinal)))
+        {
+            var r = JsonDocument.Parse(l[8..]).RootElement;
+            double rx = r.GetProperty("rail").GetProperty("position").GetProperty("x").GetDouble(), ry = r.GetProperty("rail").GetProperty("position").GetProperty("y").GetDouble();
+            foreach (var f in r.GetProperty("fits").EnumerateArray())
+            {
+                double x = rx + f.GetProperty("dx").GetDouble(), y = ry + f.GetProperty("dy").GetDouble();
+                int d = f.GetProperty("direction").GetInt32();
+                // the grid points beside the run (y 21): north facing west, south facing east
+                if (!(x % 2 == 1 && (y == 19 && d == 12 || y == 23 && d == 4))) continue;
+                bool game = f.GetProperty("manual").GetBoolean();
+                var served = pieces.FirstOrDefault(p => p.Shape == RailShape.Straight && p.Direction == 4 && p.X == x && p.Y == 21);
+                bool ours = served != default && !Rails.RunsAlongside(served, pieces)
+                    && !pieces.Any(p => Rails.CollisionHits(p, p.Shape == RailShape.Straight ? straightBox : rail, x - 0.5, y - 0.5, x + 0.5, y + 0.5));
+                checkedCount++;
+                if (ours != game) misses.Add($"{x},{y} dir {d}: game {game}, ours {ours}");
+            }
+        }
+        Assert.IsTrue(checkedCount > 20, $"only {checkedCount} readings");
+        Assert.AreEqual(0, misses.Count, string.Join("; ", misses));
+    }
 }

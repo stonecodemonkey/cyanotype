@@ -172,6 +172,68 @@ public static class Rails
         return [(a.X, a.Y), (a.X - ax * k, a.Y - ay * k), (b.X - bx * k, b.Y - by * k), (b.X, b.Y)];
     }
 
+    /// <summary>
+    /// Whether a placed piece's body meets an upright box (<paramref name="left"/> to <paramref name="bottom"/>, world
+    /// tiles): its centre line comes within half the prototype's collision box's width (<paramref name="collision"/>,
+    /// drawn for a piece running north: 1 for straight track, 0.75 for the rest) of the box. A curve's body follows the
+    /// curve: block-colours and stop-in-hand.png refuse a stop where the branch passes beside it and take one where it has
+    /// left (m5-plan C5), which neither its upright nor its turned box says. The reach is 0.05 short of the box's half width:
+    /// the centre line is a Bézier close to the game's curve, and the game takes a stop the branch passes 0.73 tiles from
+    /// by it (stop-in-hand.png, the stop at x 25 beside the curve).
+    /// </summary>
+    public static bool CollisionHits(RailPiece piece, Box collision, double left, double top, double right, double bottom)
+    {
+        double reach = collision.Width / 2 - 0.05;
+        foreach (var (x, y, _) in Samples(piece, 32))
+        {
+            double dx = Math.Max(Math.Max(left - x, 0), x - right), dy = Math.Max(Math.Max(top - y, 0), y - bottom);
+            if (dx * dx + dy * dy < reach * reach) return true;
+        }
+        return false;
+    }
+
+    /// <summary>Points along a piece's centre line, ends included, with the track's heading there (a unit vector).</summary>
+    public static IEnumerable<(double X, double Y, (double X, double Y) Heading)> Samples(RailPiece piece, int steps)
+    {
+        if (CentreLine(piece) is not { } c) yield break;
+        for (int n = 0; n <= steps; n++)
+        {
+            double t = (double)n / steps, u = 1 - t;
+            double x = u * u * u * c[0].X + 3 * u * u * t * c[1].X + 3 * u * t * t * c[2].X + t * t * t * c[3].X;
+            double y = u * u * u * c[0].Y + 3 * u * u * t * c[1].Y + 3 * u * t * t * c[2].Y + t * t * t * c[3].Y;
+            double hx = 3 * u * u * (c[1].X - c[0].X) + 6 * u * t * (c[2].X - c[1].X) + 3 * t * t * (c[3].X - c[2].X);
+            double hy = 3 * u * u * (c[1].Y - c[0].Y) + 6 * u * t * (c[2].Y - c[1].Y) + 3 * t * t * (c[3].Y - c[2].Y);
+            double len = Math.Sqrt(hx * hx + hy * hy);
+            yield return (x, y, len > 1e-9 ? (hx / len, hy / len) : (0, 0));
+        }
+    }
+
+    /// <summary>
+    /// Whether another of <paramref name="pieces"/> runs alongside <paramref name="piece"/>: a point of it, half a tile or
+    /// more from this piece's ends (where a switch's pieces only meet), within 0.9 tiles of this piece's middle (half a tile
+    /// or more from its ends), heading within 30 degrees of it. The pieces of a switch, where the game refuses a stop
+    /// ("Cannot build train stop in intersection", m5-plan C5): the session's <c>STOPFIT</c> readings refuse stops on both
+    /// sides of the three pieces beside the branch's first curve, and take the ones before the switch. A crossing, at a
+    /// wide angle, isn't.
+    /// </summary>
+    public static bool RunsAlongside(RailPiece piece, IEnumerable<RailPiece> pieces)
+    {
+        var ends = Ends(piece);
+        bool AwayFromEnds((double X, double Y, (double X, double Y) Heading) s) =>
+            ends.All(e => (e.X - s.X) * (e.X - s.X) + (e.Y - s.Y) * (e.Y - s.Y) >= 0.5 * 0.5);
+        var own = Samples(piece, 16).Where(AwayFromEnds).ToList();
+        double cos30 = Math.Cos(Math.PI / 6);
+        foreach (var other in pieces)
+        {
+            if (other == piece || other.Elevated != piece.Elevated) continue;
+            foreach (var (x, y, h) in Samples(other, 16).Where(AwayFromEnds))
+                foreach (var (ox, oy, oh) in own)
+                    if ((ox - x) * (ox - x) + (oy - y) * (oy - y) < 0.9 * 0.9 && Math.Abs(h.X * oh.X + h.Y * oh.Y) > cos30)
+                        return true;
+        }
+        return false;
+    }
+
     /// <summary>How far a point is from a piece's centre line (sampled along <see cref="CentreLine"/>).</summary>
     public static double DistanceTo(RailPiece piece, double x, double y)
     {

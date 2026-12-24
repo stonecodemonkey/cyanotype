@@ -25,12 +25,24 @@ public sealed class RailArt
     // by picture direction (0-7): its variations, each the layers of every part, bottom up
     private readonly IReadOnlyList<SpriteLayer>[]?[] _pieces;
     private readonly IReadOnlyList<SpriteLayer>[]? _endings; // by 16-way direction
+    private readonly SpriteLayer?[] _segmentMiddles = new SpriteLayer?[8]; // by picture direction
+    private SpriteLayer? _segmentEndings; // the sheet's first frame, pointing north
 
     private RailArt(IReadOnlyList<SpriteLayer>[]?[] pieces, IReadOnlyList<SpriteLayer>[]? endings)
     {
         _pieces = pieces;
         _endings = endings;
     }
+
+    /// <summary>The white line a piece in <paramref name="direction"/> shows its block's colour with (<c>segment_visualisation_middle</c>), untinted.</summary>
+    public SpriteLayer? SegmentMiddle(int direction) => _segmentMiddles[(direction / 2) % 8];
+
+    /// <summary>
+    /// A block's end mark (<c>segment_visualisation_endings</c>: frames across, 16 directions down), pointing out along
+    /// <paramref name="direction"/>, untinted; <paramref name="frame"/> as <see cref="RailBlocks.Arrow"/> and so on.
+    /// </summary>
+    public SpriteLayer? SegmentEnding(int direction, int frame) =>
+        _segmentEndings is { } s ? s with { X = s.X + frame * s.Width, Y = s.Y + ((direction % 16 + 16) % 16) * s.Height } : null;
 
     /// <summary>The picture of a piece in <paramref name="direction"/> (16-way, even), in the variation picked by its position.</summary>
     public IReadOnlyList<SpriteLayer>? Picture(int direction, double x, double y)
@@ -90,7 +102,14 @@ public sealed class RailArt
             any = true;
         }
         if (!any) return null;
-        return new RailArt(pieces, ReadEndings(pictures, layerNames));
+        var art = new RailArt(pieces, ReadEndings(pictures, layerNames));
+        for (int k = 0; k < Keys.Length; k++)
+            if (pictures.TryGetProperty(Keys[k], out var set) && set.ValueKind == JsonValueKind.Object
+                && set.TryGetProperty("segment_visualisation_middle", out var middle) && middle.ValueKind == JsonValueKind.Object)
+                art._segmentMiddles[k] = SpriteReader.ReadLayer(middle, 0);
+        if (pictures.TryGetProperty("segment_visualisation_endings", out var endings) && endings.ValueKind == JsonValueKind.Object)
+            art._segmentEndings = SpriteReader.ReadLayer(endings, 0);
+        return art;
     }
 
     private static IReadOnlyList<SpriteLayer>[]? ReadEndings(JsonElement pictures, JsonElement layerNames)

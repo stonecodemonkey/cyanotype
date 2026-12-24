@@ -770,6 +770,10 @@ public sealed class BlueprintCanvas : FrameworkElement
             DrawRailArrows(dc, ghost, sprites: false);
             return;
         }
+        // The track's blocks and the free spots, with a signal or stop in hand.
+        if (sprites && ghost.Overlay is { Count: > 0 } overlay)
+            foreach (var o in overlay)
+                if (_sprites!.Get(o.Layer) is { } image) DrawLayer(dc, image, o.X, o.Y, o.Layer);
         // Placed buildings as they would become, whole, shadows first as the scene draws them; then the hand, see-through.
         if (sprites)
         {

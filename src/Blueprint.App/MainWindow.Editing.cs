@@ -383,6 +383,8 @@ public partial class MainWindow
                     : null,
                 Wires = info.Pole is not null && check.Verdict != Verdict.Refused ? GhostWires(entity, check.Clears) : null,
                 PlacedSupply = info.Pole is not null ? PlacedSupply() : null,
+                // A signal or stop: the track's blocks and the free spots, as the game shows them.
+                Overlay = TakesTrackFacing(info) ? TrackOverlay(info, entity) : null,
             };
     }
 

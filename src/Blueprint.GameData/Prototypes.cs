@@ -396,8 +396,42 @@ public sealed class Prototypes
     /// <summary>Alt mode's arrow at a connection fluid goes both ways through (<c>fluid_indication_arrow_both_ways</c>).</summary>
     public SpriteLayer? FluidArrowBothWays { get; private set; }
 
+    /// <summary>The colours blocks of track show in with a signal in hand (<c>utility-constants.rail_segment_colors</c>), in the game's order.</summary>
+    public IReadOnlyList<Tint> RailSegmentColors { get; private set; } = [];
+
+    /// <summary>
+    /// The marks on free spots with a signal or stop in hand (<c>utility-sprites</c>): a signal spot's green square,
+    /// the grey one on a spot the too-close rule closes, a stop spot's, and the legs (upright) that join them to the track.
+    /// </summary>
+    public SpriteLayer? SignalSpotMark { get; private set; }
+    public SpriteLayer? ClosedSignalSpotMark { get; private set; }
+    public SpriteLayer? StopSpotMark { get; private set; }
+    public SpriteLayer? SpotMarkLeg { get; private set; }
+    public SpriteLayer? ClosedSpotMarkLeg { get; private set; }
+
     /// <summary>The mark of a filter that takes any quality (<c>utility-sprites.any_quality</c>).</summary>
     public IconLayer? AnyQuality { get; private set; }
+
+    private static List<Tint> ReadSegmentColors(JsonElement raw)
+    {
+        var result = new List<Tint>();
+        if (!raw.TryGetProperty("utility-constants", out var constants) || constants.ValueKind != JsonValueKind.Object) return result;
+        foreach (var c in constants.EnumerateObject())
+            if (c.Value.TryGetProperty("rail_segment_colors", out var colors) && colors.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var color in colors.EnumerateArray())
+                {
+                    double Part(int i, string name) => color.ValueKind == JsonValueKind.Array
+                        ? (color.GetArrayLength() > i ? color[i].GetDouble() : 1)
+                        : color.TryGetProperty(name, out var v) ? v.GetDouble() : 1;
+                    double r = Part(0, "r"), g = Part(1, "g"), b = Part(2, "b");
+                    if (r > 1 || g > 1 || b > 1) (r, g, b) = (r / 255, g / 255, b / 255);
+                    result.Add(new Tint(r, g, b, 1));
+                }
+                break;
+            }
+        return result;
+    }
 
     private static SpriteLayer? ReadUtilitySprite(JsonElement raw, string name)
     {
@@ -637,6 +671,12 @@ public sealed class Prototypes
         result.IndicationLine = ReadUtilitySprite(raw, "indication_line");
         result.FluidArrow = ReadUtilitySprite(raw, "fluid_indication_arrow");
         result.FluidArrowBothWays = ReadUtilitySprite(raw, "fluid_indication_arrow_both_ways");
+        result.SignalSpotMark = ReadUtilitySprite(raw, "rail_signal_placement_indicator");
+        result.ClosedSignalSpotMark = ReadUtilitySprite(raw, "grey_rail_signal_placement_indicator");
+        result.StopSpotMark = ReadUtilitySprite(raw, "train_stop_placement_indicator");
+        result.SpotMarkLeg = ReadUtilitySprite(raw, "placement_indicator_leg");
+        result.ClosedSpotMarkLeg = ReadUtilitySprite(raw, "grey_placement_indicator_leg");
+        result.RailSegmentColors = ReadSegmentColors(raw);
         if (ReadUtilitySprite(raw, "any_quality") is { } anyQuality) result.AnyQuality = new IconLayer(anyQuality.File, 64);
         result._fluidRecipes = ReadFluidRecipes(raw, result._recipes);
         if (tiles.ValueKind == JsonValueKind.Object)
