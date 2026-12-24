@@ -1,6 +1,6 @@
 # Library search: spec
 
-**Status: draft 8, 2026-12-24,** with the user's answers to draft 1's questions (§10) and review rounds 1 to 7 folded in; round 7 found no real issues. **Approved by the user (2026-12-24).**
+**Status: draft 8, 2026-12-24,** with the user's answers to draft 1's questions (§10) and review rounds 1 to 7 folded in; round 7 found no real issues. **Approved by the user (2026-12-24).** Built (steps 1 and 2, `1cdf1be`; 627 tests) and checked by the user (step 3, 2026-12-24): **done**.
 
 ## 1. What it is
 
@@ -163,5 +163,5 @@ The App's part (focus, keys, expansion restore, kept-shown rows) is checked by t
 
 1. **The matcher and the index:** `LibrarySearch`, `LibraryIndex` format 2, and their tests, the timing test included.
 2. **The box and the filter:** the box, count line, `IsShown`, highlight, Ctrl+F and Esc, letter keys left to the box, expansion saved and restored, re-applied after a refresh, kept-shown rows; measured on a generated library of 30,000 rows.
-3. **The user's check:** a checks list (search, open, rename, drop, delete, auto-save, clear and see the tree as it was), tested by the user.
+3. **The user's check:** a checks list (search, open, rename, drop, delete, auto-save, clear and see the tree as it was), tested by the user. Done (2026-12-24).
 Descriptions and book strings (`LibraryIndex` format 2) are part of steps 1 and 2.

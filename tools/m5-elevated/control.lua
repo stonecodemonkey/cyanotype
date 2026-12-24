@@ -786,7 +786,7 @@ local function run_trains()
       for s = 1, #rows, ROWS_PER_SHOT do
         local ents = {}
         for r = s, math.min(s + ROWS_PER_SHOT - 1, #rows) do for _, e in ipairs(rows[r]) do ents[#ents + 1] = e end end
-        local id = "ramp-" .. name .. "-" .. h[1] .. "-" .. ((s - 1) // ROWS_PER_SHOT + 1)
+        local id = "ramp-" .. name .. "-" .. h[1] .. "-" .. (math.floor((s - 1) / ROWS_PER_SHOT) + 1)
         local c = layout_record(id, ents)
         view(id .. ".png", name .. " going " .. h[1] .. " the ramp, offset rows " .. s .. " on", c.x, c.y, 1)
       end
