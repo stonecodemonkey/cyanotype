@@ -6,7 +6,7 @@
 #     normally (its main window, as a player would) and copies the results and shots to -Dest\<case> (game art:
 #     keep them out of the repo). It never forces the game closed: if the game won't close, close it yourself.
 #   By the user (D7 items 2, 3, 6): support-spots | plan-ramp | plan-end | plan-turn | plan-diagonal | plan-down |
-#     plan-ghost | two-layers
+#     plan-ghost | plan-rotate | two-layers
 #     A panel in the game says what the case tests, the steps and what to expect; results are recorded as you go.
 #     Close the game when done.
 #   run.ps1 -Remove     deletes the scenario
@@ -15,7 +15,7 @@ param([string]$Case, [string]$Dest = "C:\My\factorio\game-reference\rails\elevat
   [string]$Factorio = "C:\Program Files (x86)\Steam\steamapps\common\Factorio\bin\x64\factorio.exe",
   [switch]$Remove)
 $unattended = "reach", "pictures", "trains"
-$byUser = "support-spots", "plan-ramp", "plan-end", "plan-turn", "plan-diagonal", "plan-down", "plan-ghost", "two-layers"
+$byUser = "support-spots", "plan-ramp", "plan-end", "plan-turn", "plan-diagonal", "plan-down", "plan-ghost", "plan-rotate", "two-layers"
 $cases = $unattended + $byUser
 $scenario = "$env:APPDATA\Factorio\scenarios\bpd-m5-elevated"
 $out = "$env:APPDATA\Factorio\script-output\bpd-m5-elevated"

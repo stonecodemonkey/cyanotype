@@ -1147,6 +1147,21 @@ CASES["plan-ghost"] = plan_case({ title = "Planner: the ramp run again as ghosts
   expect = "Unknown: ghost supports where plan-ramp put real ones, or none.",
   rings = { { 20, 0 }, { 40, 0 }, { 60, 0 } } })
 
+CASES["plan-rotate"] = plan_case({ title = "Planner: R turns the plan's end piece", start = "end",
+  tests = "What R and Shift+R do while a plan shows: how far each press turns the end piece, and whether the turn carries "
+    .. "over to the next click. Each click's last piece records the heading.",
+  steps = plan_steps({
+    "4. Ring 1: hover it, press nothing, left-click (the planner's own end).",
+    "5. Ring 2: hover it, press R once, left-click.",
+    "6. Ring 3: hover it, press R twice, left-click.",
+    "7. Ring 4: hover it, press Shift+R once, left-click.",
+    "8. Ring 5: hover it, press nothing, left-click (does the last turn carry over?).",
+    "9. Ring 6: hover it and press R again and again, counting presses until the end piece is back where it",
+    "   started. Type the count (and anything R skipped or refused) in the box, press Save note. Don't click.",
+    "   The rings run east; pan right if you can't see the next one." }),
+  expect = "Unknown: 16 or 8 headings, or only the ones the plan can reach.",
+  rings = { { 14, 0 }, { 28, 0 }, { 42, 0 }, { 56, 0 }, { 70, 0 }, { 84, 0 } } })
+
 local LAYER_CHOICES = { "ground", "elevated", "both", "none" }
 local HIGHLIGHT = { "the elevated piece", "the support", "ground track", "nothing" }
 CASES["two-layers"] = {
@@ -1334,6 +1349,10 @@ script.on_event(defines.events.on_built_entity, function(event)
     local ok, text = pcall(c.built, e, name)
     if not ok then text = "error " .. tostring(text) end
     if text and r then r.result = (ghost and "ghost " or "") .. text end
+  elseif r then
+    -- cases without their own reading (the planner's): show that the click was recorded
+    r.n = (r.n or 0) + 1
+    r.result = string.format("recorded: %d built%s (last %s)", r.n, ghost and " as ghosts" or "", name)
   end
   panel()
 end)
