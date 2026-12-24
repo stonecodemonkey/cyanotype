@@ -232,25 +232,102 @@ They export it and paste it in the game, and it builds piece for piece as drawn 
 
 ## 5. Stage B: trains
 
-- **Drawn:**
-  - each vehicle from its `orientation`, with the right one of its rotated frames;
-  - wheels at its two joints;
-  - the colour mask tinted by `color`;
-  - the artillery wagon's cannon and the shadows.
-- **In the palette:** locomotive, cargo wagon, fluid wagon, artillery wagon (the hidden infinity wagon only round-trips).
-- **In hand:**
-  - a vehicle snaps onto the ground rail under the cursor, along the track, curves included, from §3.1 item 2;
-  - R turns it end for end;
-  - off the rails it is refused with the game's message ("__1__ must be built on rails").
-- **Next to a vehicle:** it joins as the game joins them, at the game's spacing along the track, and writes `stock_connections` in the shape §3.1 item 7 shows.
-- **Turning and flipping** a held blueprint with vehicles in it changes their `orientation` and positions as the game writes them (§3.1 item 7). `Flipping.cs` gains rolling stock.
-- **Windows:** the locomotive (colour, copy colour from the stop, fuel), the cargo wagon (filters, bar), the fluid wagon and the artillery wagon (automatic targeting). Their spec is written into this doc from §3.1 item 8's screenshots, reviewed and approved before stage B is built, as M4's windows were.
-- **A train's schedule, read-only,** in the locomotive's window: its stations in order, each with its wait conditions in words, and its interrupts by name, with the train group. Nothing is editable until stage E.
-- **Schedules** go with their trains on copy, paste, delete and fast replace, as `Schedules` already does for hubs (keyed on `locomotives`).
+Draft 6 (2026-12-24; review rounds 1 to 5 folded in, the last with no must-fix issues), to be reviewed and approved before it is built. Measured facts are from the probe (§3.1, §3.3), the dump and the game's window shots in `game-reference\rails` (`window-1-locomotive.png`, `window-2-cargo-wagon.png`, `window-4-artillery-wagon.png`, `window-5-locomotive.png`).
+
+### B1. What a train is in a blueprint (from the probe's exports)
+
+- **Each vehicle** is an entity with `position` and `orientation` (0 to 1, clockwise from north; a train running east is 0.25), and no `direction`. Every exported vehicle has `enable_logistics_while_moving` (false in all exports): kept as read, never shown.
+  - locomotive: `color` only when set (the default, the prototype's red, is not written); fuel as an insert plan in `items` (`in_inventory`, inventory 1, stack and count);
+  - cargo wagon: `inventory` with `bar` and `filters` (index, name, quality, comparator), or `inventory: null` when it has neither (kept distinct from a missing `inventory`);
+  - artillery wagon: `artillery_auto_targeting` (true in the exports; the prototype's default);
+  - fluid wagon: nothing of its own.
+  - every vehicle may carry `color` and `copy_color_from_train_stop` (the API gives both to all rolling stock); the exports leave `copy_color_from_train_stop` out, which fits "written when it differs from the prototype's `default_copy_color_from_train_stop`" (true for the locomotive, false for wagons): confirmed in the session (B7, item 4).
+- **`stock_connections`**, a top-level array: one record per vehicle, `{stock, front, back}` by entity number, `front`/`back` left out at a train's ends. **A lone vehicle has a record too** (`{stock: 14}` in train-diagonal, `{stock: 7}` in train-ramp). `front` is the neighbour the vehicle's `orientation` points at.
+- **`schedules`**, a top-level array keyed on `locomotives`, as the hub's (M4 3b): `records` (station, wait conditions with `compare_type`), `group`, `interrupts` (name, conditions, targets, `inside_interrupt`).
+- **Spacing:** vehicles stand 7 tiles apart along the track (`joint_distance` 4 plus `connection_distance` 3, for all four vehicles); a train of n vehicles is 7n − 1 tiles long by its selection boxes (7(n − 1) between the first and last vehicles plus one 6-tile box); it fits where its joints, 7n − 3 tiles apart end to end, have track under them (B4).
+- **Turned and flipped** (the probe built the same blueprint turned and flipped): turning a quarter adds 0.25 to every `orientation`; a horizontal flip writes 1 − o, a vertical flip 0.5 − o (mod 1); positions turn and flip as any entity's. `stock_connections` is unchanged: each vehicle keeps its neighbours in the same `front`/`back` slots, as its orientation turns and mirrors with it (train-turned-east, train-flip-h, train-flip-v). A test holds the three exports to this; they are all east–west trains, so the flips of a diagonal train and of one on a curve are exported in the session (B7, item 12) before B5 is built.
+- **What placing writes** (`PlacedDefaults`, as M4's): every vehicle `orientation` and `enable_logistics_while_moving: false`; a cargo wagon `inventory: null`; an artillery wagon `artillery_auto_targeting: true`; and a `{stock}` record in `stock_connections`.
+
+### B2. How a vehicle stands on track
+
+- Its two **joints** stand on the track's centre line, `joint_distance` (4) apart; the body is at their midpoint, its `orientation` the heading from the back joint to the front. On straight track this is the centre line itself; on a curve the body sits inside it.
+- Checked against the probe's 16 snaps on curves (`RollingStockProbeTests`): the joints lie 0.05 to 0.16 tiles from the designer's centre line, the body 0.15 to 0.22. The rest is likely the designer's curve, a Bézier close to the game's. **Decision:** up to 0.25 tiles on curves is accepted for drawing and placing by hand (a vehicle read from a blueprint stands exactly where it was written). The session's trains on curves (B7, item 10) show whether it is visible; if it is, the curve is measured (a slow drive round a curve in a probe run) before C.
+- Along straight track, a vehicle created by script keeps its exact position (15.25 stays 15.25) and only moves onto the line. What placing by hand does is checked in the session (B7, item 1).
+
+### B3. Drawn
+
+- **Body:** `pictures.rotated`, layers in order. Every rotated layer keeps `apply_projection` at its default, true, so the frame comes from the *projected* orientation: the heading (sin 2πo, −cos 2πo) seen through the game's 45° view (its y shortened), turned back into an orientation p. With N = `direction_count`, the frame is round(p × N) mod N; a layer with `back_equals_front` (the cargo, fluid and infinity cargo wagons, N = 128; the locomotive and the artillery wagon are N = 256 without it) covers half a turn: round((p mod 0.5) × 2N) mod N. The projection's exact factor is fitted to the probe's shots of trains on a diagonal and on curves (`loop-train.png`, `curves.png`; train-diagonal stands at o = 0.125) and held in a test. Frames run along `filenames` (`line_length` 4, `lines_per_file` 8). `sloped` pictures are for ramps (stage D).
+- **Colour:** whichever layer has `apply_runtime_tint` is tinted by the vehicle's `color`, else the prototype's `color`. In the base game those are the locomotive's, the cargo wagon's and the (hidden) infinity cargo wagon's; the fluid and artillery wagons have none and show no colour.
+- **Wheels:** `wheels` drawn at each joint, under the body. The joints are at the position ± `joint_distance`/2 along the orientation (exact, by B2); each wheel turns to the track's heading at its joint where there is track, else to the orientation.
+- **Artillery wagon:** `cannon_base_pictures` and `cannon_barrel_pictures` over the body, parked along the wagon: their frame from the wagon's own orientation (projected as the body's), raised by `cannon_base_height` (1.672) and moved by `cannon_base_shift_when_vertical` / `_horizontal` by its heading; checked against `window-4` and `window-5`.
+- **Shadows:** the `draw_as_shadow` layers, with the other shadows.
+- **Selection box:** what the yellow hover box and the right button use, turned to `orientation` as rails' are (A3). The prototype's `selection_box` is off centre on the wagons (−2.703 to 3.297) and the API doesn't describe `vertical_selection_shift` (−0.5 locomotive, −0.797 wagons), so the box is taken from the game: the session's scenario reads `LuaEntity.selection_box` (and `secondary_selection_box`) of each vehicle at orientations 0, 0.125, 0.25 and 0.5 by script (B7, item 13), and tests hold the designer to those readings.
+- **Zoomed out,** where sprites aren't drawn: each vehicle's `minimap_representation` (the sprite the game's map draws trains with), turned to `orientation`, with joined vehicles linked in the chart's `vehicle_wagon_connection_color`; the collision box in `vehicle_inner_color` and `vehicle_outer_color` only if a vehicle has no representation (a mod's).
+- Front lights and doors are not drawn (they show only when moving or at stops).
+
+### B4. In the palette and in hand
+
+- **In the palette:** locomotive, cargo wagon, fluid wagon, artillery wagon, in their group as in the game. The hidden infinity cargo wagon only round-trips.
+- **In hand,** the vehicle snaps onto the ground track under the cursor: the nearest point of any centre line within 2 tiles; its joints 2 tiles either way along the track from there, following joined pieces through curves; drawn as B3.
+- **Facing:** along the track, the way nearest the hand's facing; R (and Shift+R) turns it end for end. A locomotive's facing matters (it pulls forwards); a wagon's only for its picture.
+- **R over a placed vehicle:** until the session answers (B7, item 3), it does nothing; a vehicle never gets a `direction` (the placed-turn path, `PlacedTurn`, leaves rolling stock out).
+- **Off track,** or where the track runs out before both joints: drawn red at the cursor, and a click is refused with the game's message `no-rail-for-train`, "__1__ must be built on rails" (the vehicle's name in `__1__`). A blueprint in hand pasting a vehicle off track shows `no-rail-for-ghost-train`, "Train ghosts must be built on rails", as the game words refusals for ghosts.
+- **Surfaces:** every rolling stock has `surface_conditions` gravity ≥ 1, so M2's surface rule refuses it on a space platform, with the surface conditions' message.
+- **Elevated track and ramps:** refused in B; stage D.
+- **Overlaps:** a vehicle overlapping another vehicle is refused (their turned collision boxes); buildings beside the track don't block it. A gate's collision mask includes the `train` layer: whether a vehicle may stand over a gate across track is learned in the session (B7, item 14), and the designer does the same.
+- **A drag** places nothing more: one vehicle per click, as in the game.
+- **Track under vehicles:** a blueprint is drawn as written, vehicles with or without track under them. Pasting a held blueprint places a vehicle only where track (pasted with it or already there) carries both its joints; the others are skipped and drawn red, as a paste skips what can't go. Removing a rail a vehicle stands on is refused as the game refuses it (its message is learned in the session, B7, item 8).
+
+### B5. Joining a train
+
+- When the vehicle in hand would stand within 2 tiles (along the track) of the spot where it joins a vehicle already there, it snaps to that spot, exactly 7 tiles from it along the track, facing as the hand does, and the ghost shows the join. The game's snap distance is checked in the session (B7, item 2).
+- A click then writes its own record and fills the joined ends in `stock_connections` (the new vehicle's `front` or `back`, as its facing puts the neighbour ahead or behind, and the neighbour's matching end), as one step of undo. A vehicle joining nothing gets a lone `{stock}` record.
+- **Removing** a vehicle (right button, cut, the deconstruction planner) removes its record and the neighbours' references to it; a locomotive's number leaves `schedules`, as hubs' do; a schedule left with no locomotive is removed.
+- **Bookkeeping, for round trips:** a blueprint left unedited keeps its records in their order. New records are appended. A blueprint with no `stock_connections` gets the array where the game writes it: after `schedules` if there is one, else right after `entities` (train-diagonal, train-ramp); one session export holds a train with a wire and tiles, to fix its place among those (B7, item 17). When the last vehicle goes, the array goes too, unless the blueprint was read with it empty. A vehicle joined without a record of its own (a blueprint written before the field, or edited by hand) gets one when it or a neighbour is edited.
+- **Copy, cut and paste** keep `stock_connections` among the vehicles copied, renumbered; a reference to a vehicle not copied is dropped, leaving that end open (a vehicle with no neighbours left keeps a lone `{stock}`). Schedules go with their locomotives, as `Schedules` already does for hubs.
+- **Schedules as trains join and split.** A schedule's `locomotives` lists every locomotive of its train (train-straight lists both). So: a locomotive joining a train with a schedule is added to its `locomotives`; a train split by removing a middle vehicle, and two trains with schedules joined, follow what the game exports for them (B7, item 7). Until the session answers, B builds the first rule and leaves split and joined schedules on the half or train holding the locomotive listed first.
+- **Turning and flipping** a held blueprint changes `orientation` as B1 says; `Flipping.cs` gains rolling stock.
+- **Fast replace:** the game lets rolling stock be fast-replaced by hand, between kinds too ("Rolling stock can now be manually fast-replaced", and a later fix for "different prototypes", in the changelog), though no rolling stock has a `fast_replaceable_group`. So a vehicle dropped on a placed one replaces it in place, keeping its connections and, for a locomotive replaced by a locomotive, its schedule. The new vehicle keeps the old one's orientation for now. Its schedule follows the Removing rule when a locomotive gives way to a wagon (its number leaves `locomotives`; a schedule left with no locomotive goes). What it keeps of the old vehicle's settings, and whether it takes the old facing or the hand's, is learned in the session (B7, item 16).
+- **Upgrade planner and super-forced build:** the game lets rolling stock be marked for upgrade and overbuilt by super-forced build (changelog). The base game gives rolling stock no `next_upgrade`, so `UpgradeRules` has no rule for it and the planner changes nothing; a mod's `next_upgrade` on rolling stock is followed as for any building, replacing in place as fast replace does. Ctrl+Shift+click over vehicles works as fast replace does over one vehicle; over anything else in the way it removes it as for other buildings.
+
+### B6. Windows (from the game's shots)
+
+The game's window layout in MonolithTheme, as M4's windows: the title, the vehicle's picture in a preview, a status line shown still as its shot shows it ("Normal" with a green dot; the artillery wagon "No ammo" with a red dot when it holds no shells), then its settings. Live parts (Drive remotely, Automatic/Manual) keep their place, shown still, as M4 settled.
+
+- **Locomotive** (`window-1-locomotive.png`):
+  - header: the train's group name with its pencil (still in B: groups are stage E); then, left to right as in the shot, the eyedropper (pick a colour from another vehicle or stop: in B, still), the colour swatch, which opens the lamp's colour flyout (M4) and writes `color`, and the "copy colour from train stop" toggle, writing `copy_color_from_train_stop` when it differs from the prototype's default (B1; checked in the session, B7, item 4);
+  - tabs **Schedule** and **Fuel**. Schedule, read-only until stage E: "Train is in a group" (a bare label, its ⓘ as in the shot) when the schedule has a `group`, whose name stands in the header with the pencil; each station in order with its wait conditions in words and the and/or between them (`Full cargo inventory`, `10 s passed`, `Empty cargo inventory`, `5 s of inactivity`, `Circuit: A > 0`, as the shot words them), then Interrupts by name. A train with no `group` shows what the game shows (a screenshot in the session, B7, item 15). Fuel: the locomotive's 3 fuel slots, set as M4 sets a building's insert plan (an item picker of fuels and a count), written to `items`.
+- **Cargo wagon** (`window-2-cargo-wagon.png`): its slots (40 at normal quality; since the prototype sets `quality_affects_inventory_size`, at higher quality times the quality's `cargo_wagon_inventory_size_multiplier`: 50, 60, 70 and 100 for uncommon to legendary); a slot's filter set from the item picker (a click on an empty slot) and cleared with the right button, written to `inventory.filters` as `{index, name, quality, comparator: "="}` (quality "normal" unless the picker's quality is set), as train-straight writes them; the red-X bar as the chests' limit (M4), written to `inventory.bar`. With no filter and no bar left, `inventory` goes back to `null`. Wagons' `color` round-trips and is drawn on the cargo wagon, but is not set in B (the shot shows no swatch).
+- **Fluid wagon:** its window didn't open by script. In B, the preview and "Holds 50,000 fluid" at normal quality: the prototype's `capacity` times the quality's `fluid_wagon_capacity_multiplier` (which defaults to its `default_multiplier`, 1 + 0.3 × level) where the prototype sets `quality_affects_capacity`. The quality mod sets it on the base fluid wagon, so on this install 50,000, 65,000, 80,000, 95,000 and 125,000 from normal to legendary; without it, 50,000 at every quality. Both are read from the game data, nothing settable; the session (B7, item 5) shows the game's.
+- **Artillery wagon** (`window-4-artillery-wagon.png`): "Auto targeting", writing `artillery_auto_targeting` (the game's exports write it even when true; one with it off is exported in the session, B7, item 6), and its ammo slot as an insert plan of artillery shells, in the inventory the session's export shows (B7, item 6; the probe exported none).
+- **Copy and paste of settings** (M4 6a's `SettingsPaste`): between cargo wagons, filters and bar; colour between locomotives. Schedules pasted from locomotive to locomotive wait for stage E. What the game pastes between rolling stock is checked in the session (B7, item 9).
+
+### B7. The session, in a prepared scenario (`tools/m5-trains`)
+
+A scenario sets everything up, as the drag session's did: research, a kitted character, infinity chests of rolling stock, fuel and shells, and labelled cases on lab tiles. The user does each case and saves one blueprint; the designer imports it. It answers:
+1. where a vehicle placed by hand stands along straight and curved track (does it snap along the track, and to what);
+2. how near an existing vehicle a new one snaps to join it;
+3. what R does to a vehicle in hand, over a placed lone vehicle, and over a joined one;
+4. `copy_color_from_train_stop`: its name and when it is written (one locomotive with it turned off by the user; one cargo wagon with it turned on and one given a colour, both set by script, since a wagon's window has neither; the script leaves them standing in the export area, so the user's one blueprint captures them);
+5. the fluid wagon's window (a screenshot);
+6. an artillery wagon with Auto targeting off, and one holding shells, exported;
+7. schedules as trains change, each exported: a locomotive added to a train with a schedule; two trains with schedules joined; a scheduled train split by removing a middle wagon;
+8. removing a rail a vehicle stands on (the game's message), and a blueprint holding a train pasted where there is no track;
+9. Shift+right and Shift+left between two cargo wagons, two locomotives, and a train stop and a locomotive: what is pasted;
+10. trains placed on curves, to compare their positions with the designer's (B2's decision);
+11. a train placed on each of `1-1 Station` to `1-4 Station`, as the stage B check below, to compare with the designer's;
+12. a diagonal train and a train on a curve, each flipped both ways and exported (by script, as the probe flipped its trains);
+13. by script: each vehicle's `selection_box` and `secondary_selection_box` at orientations 0, 0.125, 0.25 and 0.5;
+14. a vehicle placed over a gate across track;
+15. a locomotive with a schedule but no group (a screenshot of its window);
+16. a cargo wagon with filters dropped on a placed locomotive with a schedule, and a locomotive on a cargo wagon: what each keeps, and whether it takes the old vehicle's facing or the hand's;
+17. one blueprint holding a train, a wired pair of poles and some tiles: where `stock_connections` stands among `wires` and `tiles`.
+
+Items 12 and 13, and item 4's wagons, are done by script when the scenario starts (written to `script-output`, or set up for the user to export); the rest are the user's, labelled on the map as the drag session's cases were.
 
 ### Stage B check
 
-- **`1-1 Station`, `1-2 Station`, `1-3 Station`, `1-4 Station`:** the user places a 1-N train by hand on each, from one end of the track (the stop snap comes in C). It fits the track as in the game: n vehicles take 7n − 1 tiles, which gives 13, 20, 27 and 34 against tracks of 14, 20, 28 and 34.
+- **`1-1 Station`, `1-2 Station`, `1-3 Station`, `1-4 Station`:** the user places a 1-N train by hand on each (B7, item 11), from one end of the track (the stop snap comes in C). It fits the track as in the game (B1): n vehicles take 7n − 1 tiles by their selection boxes, which gives 13, 20, 27 and 34 against tracks of 14, 20, 28 and 34; the check is that each joint has track under it.
 - **`RailCartLoader`, `RailCartUnloader`:** they hold no rails, so the user lays a straight track beside them first. The wagons then line up with the inserters.
 - **`1-1 Tank Station Loader`, `Unloader`:** the fluid wagon lines up with the pumps (`pump_*_rail_targets`).
 - **The game:** exported and pasted, each train stands where it was drawn.
@@ -262,7 +339,7 @@ They export it and paste it in the game, and it builds piece for piece as drawn 
 - **A stop in hand** snaps beside straight track, 2 tiles to the right of the direction of travel; elsewhere it is refused with "__1__ must be built next to rails".
 - **Paste grid:** train stops paste on the 2-tile grid. The prototype docs force it to 2, but the dump gives `train-stop` no `build_grid_size`, so `PrototypeInfo.PasteGrid` gives 1 today. A fix.
 - **Gates across track:** a gate built across straight track draws its rail pictures (`horizontal_rail_animation_*`, `vertical_rail_*`, `*_rail_base`), where §3.1 item 9 allows it. `Safe Crossing` has gates and a signal without rails; the check adds track under it.
-- **A locomotive near a stop** snaps to it (`max_snap_to_train_stop_distance` 3), and "copy colour from train stop" takes the stop's colour.
+- **A locomotive near a stop** snaps to it (`max_snap_to_train_stop_distance` 3, the API's default; the dump leaves it out), and "copy colour from train stop" takes the stop's colour.
 - **Rail block colours:** with a signal in hand, the track's blocks are coloured, from the segment pictures and `rail_segment_colors`. Which colour each block takes and when they show is engine behaviour: to confirm against a game screenshot (§10, item 7).
 - **Windows:** the rail signal, chain signal and train stop windows already exist (M4 step 4a).
 
@@ -321,7 +398,7 @@ The game's schedule editor (records, wait conditions, interrupts, train groups) 
 5. **Stage D:** where the planner puts supports, worked out from the table in §7 and checked by one drag.
 6. ~~**A4, the drag session:** the goal's position and direction at the cursor.~~ Answered (2026-12-24): the end nearest the cursor, among those within reach; no direction (§4 A4, the drag session's results).
 7. **Stage C:** what a signal shows in a blueprint or as a ghost (§3.1 item 5), and how the rail block colours are chosen.
-8. **Stage B:** the shapes of `stock_connections` and `schedules` for trains, and how turning and flipping write `orientation` (§3.1 item 7).
+8. ~~**Stage B:** the shapes of `stock_connections` and `schedules` for trains, and how turning and flipping write `orientation` (§3.1 item 7).~~ Answered 2026-12-24 by the probe (§5 B1); the flips of a diagonal and a curved train wait for B7, item 12.
 9. ~~**The user, before A4:** whether the curves in `Train Stuff` were laid with the game's planner.~~ Answered (2026-12-23): every rail blueprint there was designed in the game.
 
 ## 11. Not in M5
