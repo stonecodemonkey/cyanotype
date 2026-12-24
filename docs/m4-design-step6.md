@@ -29,7 +29,7 @@ The principles of m4-design §1 hold throughout: the game is the bar, and every 
 3. **6b, copper wire by hand** (§3).
 4. **6c, sagging wires and their shadows** (§4).
 5. ~~**6d, the Ratio window**~~: struck; see [mod-support.md](mod-support.md).
-6. **6e, the done check** (§6).
+6. **6e, the done check** (§6): passed, 2026-12-23, as [m4-done-check.md](m4-done-check.md) records.
 
 The user tests each part before the next. 6a to 6c are vanilla. 6d, and §2.4, are the only parts that know a mod.
 
@@ -190,6 +190,8 @@ Shots too short to measure (1, 2 and 3 tiles at chests and poles) are checked by
 Struck (mod-support.md §8 step 0, approved 2026-12-23): it was built and then reverted (`1c3ca50`), because it worked only from the mod's source. A Ratio building opens on Fields only ([mod-support.md](mod-support.md) §6.1).
 
 ## 6. The done check (M4 plan step 11)
+
+The check that was run is in [m4-done-check.md](m4-done-check.md); it passed on 2026-12-23. What follows is the sketch it replaced.
 
 Made vanilla (mod-support.md §8 step 0, approved 2026-12-23); the Ratio build moved to mod-support §8 step 6. A wired circuit setup made in the designer from an empty blueprint works in game:
 - a supply chest, an inserter, an assembler 2 making iron gear wheels, an inserter and an output chest;
