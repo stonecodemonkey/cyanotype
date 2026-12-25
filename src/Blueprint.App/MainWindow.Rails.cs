@@ -238,6 +238,27 @@ public partial class MainWindow
     /// The piece of track under the cursor (the nearest centre line within reach) as its two ends, the one
     /// nearest the cursor first: the end a click continues from. Null off track.
     /// </summary>
+    /// <summary>
+    /// How far the cursor is from a piece's centre line where the piece is drawn: elevated track raised, a ramp rising
+    /// from its ground end to its elevated end. (Measured on the ground, an east-west ramp's top end, drawn three tiles
+    /// up, was out of reach: a click there laid a straight on open ground. The user, 2026-12-25.)
+    /// </summary>
+    private static double DrawnDistance(RailPiece piece, Point world)
+    {
+        if (piece.Shape != RailShape.Ramp || Rails.Ends(piece) is not { Length: 2 } ends)
+            return Rails.DistanceTo(piece, world.X, world.Y + Up(piece.Elevated));
+        double best = double.PositiveInfinity;
+        const int Steps = 16;
+        for (int n = 0; n <= Steps; n++)
+        {
+            double t = (double)n / Steps;
+            double x = ends[0].X + (ends[1].X - ends[0].X) * t;
+            double y = ends[0].Y + (ends[1].Y - ends[0].Y) * t - (Up(ends[0].Elevated) * (1 - t) + Up(ends[1].Elevated) * t);
+            best = Math.Min(best, (x - world.X) * (x - world.X) + (y - world.Y) * (y - world.Y));
+        }
+        return Math.Sqrt(best);
+    }
+
     private (RailEnd Hot, RailEnd Other)? RailUnder(Point world)
     {
         if (_history is null) return null;
@@ -251,7 +272,7 @@ public partial class MainWindow
             foreach (var e in _history.Blueprint.Entities)
             {
                 if (Math.Abs(e.X - world.X) > 4 + nearest || Math.Abs(e.Y - world.Y) > 4 + nearest || RailPieceOf(e) is not { } piece) continue;
-                double d = Rails.DistanceTo(piece, world.X, world.Y + Up(piece.Elevated)); // elevated track where it is drawn
+                double d = DrawnDistance(piece, world); // track where it is drawn: elevated raised, a ramp rising
                 if (d <= nearest)
                 {
                     nearest = d;
@@ -460,7 +481,37 @@ public partial class MainWindow
             if (type == "gate" && GateCrosses(other, rail)) continue;
             if (!found.Contains(i)) found.Add(i);
         }
+        // Track crosses track, but not a ramp: wider than track and solid (its mask holds rail, object and elevated_rail),
+        // it takes neither ground nor elevated track across it, nor a ramp other track. Pieces joined at a ramp's ends meet
+        // without overlapping. By the ramp's collision box: its selection box is a small square in its middle, which the
+        // points above miss. (The M5 done check, 2026-12-25: a straight laid across a ramp's top end, which the game drops.)
+        if (_prototypes!.Find(rail.Name) is { } mine)
+        {
+            var entities = _history.Blueprint.Entities;
+            for (int i = 0; i < entities.Count; i++)
+            {
+                var other = entities[i];
+                if (Math.Abs(other.X - piece.X) > 12 || Math.Abs(other.Y - piece.Y) > 12) continue;
+                if (RailPieceOf(other) is not { } theirs || theirs == piece || _prototypes.Find(other.Name) is not { } info) continue;
+                bool hit = piece.Shape == RailShape.Ramp ? RampHits(piece, mine.CollisionBox, theirs, info.CollisionBox)
+                    : theirs.Shape == RailShape.Ramp && RampHits(theirs, info.CollisionBox, piece, mine.CollisionBox);
+                if (hit && !found.Contains(i)) found.Add(i);
+            }
+        }
         return found;
+    }
+
+    /// <summary>
+    /// Whether a piece of track runs across a ramp: its body (<see cref="Rails.CollisionHits"/>) meets the ramp's
+    /// collision box, turned with the ramp (quarter turns only) and shortened at each end by the track's half width, so
+    /// a piece joined at the ramp's end does not count.
+    /// </summary>
+    private static bool RampHits(RailPiece ramp, Box rampBox, RailPiece track, Box trackBox)
+    {
+        double across = rampBox.Width / 2, along = rampBox.Height / 2 - trackBox.Width / 2;
+        bool northSouth = ramp.Direction % 8 == 0;
+        double hx = northSouth ? across : along, hy = northSouth ? along : across;
+        return Rails.CollisionHits(track, trackBox, ramp.X - hx, ramp.Y - hy, ramp.X + hx, ramp.Y + hy);
     }
 
     /// <summary>

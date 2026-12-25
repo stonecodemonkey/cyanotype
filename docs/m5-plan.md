@@ -710,6 +710,8 @@ The game's schedule editor (records, wait conditions, interrupts, train groups) 
 
 **Planner:** track laid with the planner, curves and elevated included, with a stop, signals and a train with a schedule on it. It builds in the game exactly as drawn, compared piece for piece, and the train stands where it was drawn.
 
+**Done (2026-12-25), M5 done.** Rails: the stage C check (`tools/m5-check-c`) built `Right Angle Junction` with its signals and matched the game's shots. Planner (`tools/m5-check-f`: `run.ps1`, `control.lua`, `compare.py`): the user laid `Stage F check` (the TESTS book) in the designer: ground and elevated curves, a diagonal run, two ramps with the planner's supports, rail and chain signals on both layers, a stop, a locomotive and wagon with a schedule and an interrupt. The game pasted it (`build_blueprint`, normal mode) and built it: 145 of 146 pieces at the same positions and directions with every field the same, the train where drawn, its schedule the same key for key; the user found everything matched in the game's windows. The 146th, a straight laid by accident across a ramp's top end, got a ghost the game dropped once the ramp was built. Two fixes followed: track across a ramp is refused (`RampHits`: ramps are wider than track and solid, their mask holding rail, object and elevated_rail; pieces joined at a ramp's ends still meet), and a ramp under the cursor is found where it is drawn, rising to the elevated end (`DrawnDistance`; the game's selection box is a small square in its middle, and an east-west ramp's top end was out of reach).
+
 ## 10. To confirm
 
 1. ~~**Before A1, the user:** keep the measured geometry table in the repo's code, or in `%APPDATA%`.~~ Answered (2026-12-23): in the repo's code.
