@@ -51,12 +51,14 @@ Stages A and B are specified in full. Section 1 lists the sources and sections 2
   - **Positions count from the grid cell's corner.** Basic Block's tiles run 0..99, Round-About's 1..100, and Extension's buildings run from 0.5 up to 31.5 against a 24-tall cell, so contents may spill past their cell.
   - **Key order** as the game exports a blueprint:
     - `description`, `snap-to-grid`, `absolute-snapping`, `position-relative-to-grid`, `icons`, `entities`, `wires`, `tiles`, `parameters`, `item`, `label`, `version`;
-    - about 40 older blueprints have `item, label, description, entities, version`, so keys are always placed relative to those present (§5). A new blueprint (`CreateFile`, which writes `item, label, version`) gets its new keys before `item`, as the game's order puts them.
+    - about 40 older blueprints have `item, label, description, entities, version`, so keys are always placed relative to those present (§5). A new blueprint (`CreateFile`, which writes `item, label, version`) gets its new keys before `item`, as the game's order puts them. The check confirmed this order with every key present.
+    - book: `blueprints`, `item`, `label`, `description`, `icons`, `active_index`, `version` (the check);
+    - planner: `settings` (`entity_filters`…, `tile_selection_mode`, then `icons`; `mappers`, then `description`), `item`, `label`, `version`. An upgrade planner with no mappers exports `settings` as null, dropping its icons (the check).
 - **The game session** `tools/blueprint-setup-session` (2026-12-25), with shots in `game-reference\windows\blueprint-setup\`:
   - `setup.png`: the window.
   - `setup-absolute.png`, after ticking Snap to grid:
-    - Grid size 9×14 (the blueprint's size), Grid position 0,0, and Absolute selected with 5,2. The session's steps had the tester choose Absolute after ticking, so this shot doesn't show what ticking alone selects. The tick-only shot was not taken; *the check session reads it by script.*
-    - The preview's green dashed frame is the cell. A red flag stands near the cell's middle, not at its corner. *What it marks is to confirm, perhaps the point the hand holds.*
+    - Grid size 9×14 (the blueprint's size), Grid position 0,0, and Absolute selected with 5,2. The session's steps had the tester choose Absolute after ticking, so this shot doesn't show what ticking alone selects. The check's tick-only shot (`setup-grid.png`) shows that ticking alone selects Absolute.
+    - The preview's green dashed frame is the cell. A red flag marks the cell's centre: it stayed there when a Shift+click moved the contents (`setup-shift.png`).
   - `book.png` and `planner.png`: the book's and the planner's windows.
   - `grid-hand.png`: in hand, a gridded blueprint shows no grid lines.
   - Placing:
@@ -91,13 +93,14 @@ The game's window has a settings column on the left and a preview on the right. 
   - A book isn't open in the canvas, so its edits **save at once and can't be undone**. The panel says so in its footer ("Changes are saved at once").
   - A book folder's fields go in its `book.json`. A book string `.txt` is edited inside the string.
   - **A book string that is open in the canvas** (one of its blueprints shown) is edited in memory, in the open file, and saved through the auto-save, so the next save never writes stale fields back. F2 on such a book does the same.
-- **Planners:** the deconstruction and upgrade windows exist already. Their name row gains Icon and Description beneath it, written inside `settings`.
+- **Planners:** the deconstruction and upgrade windows exist already. The pencil by a planner's name opens the game's small edit dialog, "Deconstruction tool edit" or "Upgrade tool edit" (`planner-edit.png`): Name (with the rich-text image button), Description, Icon (four slots and the big icon), and Confirm. The fields are written inside `settings`.
   - They undo through the planner's own history (`PlannerView.History`) and save as the planner does now (`PlannerChanged`: a library planner to its file, a bar planner to settings.json).
-  - *Where the game shows a planner's icons and description (`planner.png` shows only the name and a pencil) is to confirm; this is the designer's own placement either way.*
+  - The dialog applies on Confirm as one step, and × discards, as the game's does.
 - **Deliberate differences from the game:**
   1. There is no Save button: the designer auto-saves.
   2. Icons are filled in when a blueprint with none gains contents (§3.3), where the game fills them only when a blueprint is made.
   3. Default icons keep following the contents while they haven't been changed by hand (§3.3).
+  4. The Ctrl+arrow keys move the grid of the blueprint in hand, not the library's blueprint (§4.3).
 
 ## 3. Stage A: the setup panel
 
@@ -117,7 +120,8 @@ Top to bottom, as in `setup.png`.
   - Inside a book string (a `.txt` holding a book), only the inner blueprint's label changes, never the file's name.
   - A blueprint outside the library (opened from a string) has no file; nothing is renamed.
 - **F2 / Rename on the open blueprint** goes through the same edit, which fixes the bug in §1. On anything else it stays as it is.
-- An **empty name** is allowed and removes `label` (never writing `"label": ""`), since the library holds 15 such blueprints. The header and the box show "Unnamed blueprint" in grey, and the file keeps its name. *Whether the game refuses an empty name (`label-cannot-be-empty`), and its length limit, are to confirm.*
+- An **empty name** is allowed and removes `label` (never writing `"label": ""`), since the library holds 15 such blueprints. The game agrees: an empty label removes it. The header and the box show "Unnamed blueprint" in grey, and the file keeps its name.
+- **The limit is 200 characters**, as the game's (longer labels are cut to 200). The box takes no more.
 - **Planner and book names** follow their own windows' rules (§2), with `label` placed right after `item`, as in both planner orders the game writes. The existing planner rename places it so already.
   - A library planner's file is renamed with its label, as a blueprint's is: at once, with every path holder following.
   - A bar planner has no file.
@@ -125,7 +129,7 @@ Top to bottom, as in `setup.png`.
 ### 3.2 Icons
 
 - Four slots, as the game's, with the big combined icon to their left: the tree's own drawing of up to 4 icons, made larger.
-- **A click opens Select a signal**, the existing signal picker, with its quality row. It offers items, fluids, virtual signals, entities, recipes, space locations, asteroid chunks and qualities, but no wildcards. *Which types the game's icon picker offers beyond items and virtual signals is to confirm.*
+- **A click opens Select a signal**, the existing signal picker, with its quality row. It offers items, fluids, virtual signals, entities, recipes, space locations, asteroid chunks and qualities, but no wildcards. The check confirms the game takes and exports every one of these types, an item with a quality, and gaps (slots 1 and 3).
 - **A right click clears the slot.**
 - **Writing:** `icons` is a list of `{signal, index}` sorted by index.
   - Gaps keep their index: slots 1 and 3 filled are written as indexes 1 and 3.
@@ -152,22 +156,16 @@ The game fills a new blueprint's icons from its contents (`default_icons`; `prev
 | D7 | 2 inserters on 20 concrete | inserter |
 | D8 | a big pole | big pole |
 
-**The rule.** Its shape:
+**The rule**, settled by the check (`tools/blueprint-setup-check`, 2026-12-25: ten more groups, §10):
 
-1. Count each building by the item that places it (the `Blueprintable` map). A curved rail counts as the rail items it takes (`placeable_by` count, 3 for a curve). Modules and fuel don't count.
-2. Score each item: count × footprint.
-3. Sort high first, ties by item order (group, subgroup, item: the palette's order).
-4. Take the first, and the second too if its score passes a threshold against the first's. Never more than two.
-5. With no buildings, do the same with tiles, by count.
+1. Count each building by the item that places it (the `Blueprintable` map). Curved rails and straight rails are all the item `rail`. Rolling stock counts (a locomotive is its own item). Modules and fuel don't count.
+2. Score each item: the sum, over its buildings, of the **collision box's area, unrounded**. A belt scores 0.64, an inserter 0.09, an assembler 5.76, a straight rail 4, a curved rail A 7.55, a locomotive 6.24.
+3. Sort high first. Ties go by item order (group, subgroup, item: the palette's order).
+4. Take the first. Take the second if its score is more than **0.38** of the first's. The 18 groups measured put the boundary between 0.26 (left out) and 0.39 (taken), and the library matches best at the top of that range (170 of 208). Never more than two.
+5. Tiles count only when there are no buildings (200 concrete beside one inserter: inserter alone). Then the same rule applies to tiles, by count.
 6. An empty blueprint gets no icons.
 
-*Three versions fit all eight groups, and the session's step 1 decides between them with two more groups (1 belt + 1 inserter; 4 rails + 1 locomotive) and a library check:*
-
-- (a) the footprint in whole tiles (`EntityInfo`'s tile size, as `FootprintOf` uses: a train stop is 2×2), the second if more than 0.5 of the first.
-- (b) the same footprint, threshold 0.4, with rolling stock left out.
-- (c) the raw collision-box area, threshold 0.4.
-
-The library's best so far (b) matches 138 of the 208 blueprints that have both icons and entities; (a) and (c) are to count with the same script before the session. Its misses are icons picked by hand, such as reactor builds showing heat pipes.
+Rounded-tile footprints are ruled out (1 belt + 1 inserter gave the belt alone), and so is selection-box area (it contradicts itself on the groups). The library's remaining misses are icons picked by hand: signal icons, three or four icons, a second icon dropped.
 
 **When:**
 
@@ -185,6 +183,7 @@ The library's best so far (b) matches 138 of the 208 blueprints that have both i
 ### 3.4 Description
 
 - A multi-line box, as tall as the game's, holding `description`. Leaving the box writes it as a key-level edit, and an empty box removes the key.
+- **The limit is 500 characters**, as the game's (longer descriptions are cut to 500). The box takes no more.
 - **The image button** opens Select a signal and inserts the game's rich-text tag at the caret: `[item=iron-plate]`, `[fluid=water]`, `[virtual-signal=signal-A]` and so on. The box shows the tags as text.
 - **The library tree's tooltip shows the description** under the name (audit row 5), with tags drawn as icons by the rich-text code the logistic sections already use (`MainWindow.Logistics.cs`).
 - **The tree's icon:** `ReadIcons` searches only the first 4096 characters of a file's JSON, and `description` comes before `icons`, so a long description would hide the icons.
@@ -195,7 +194,7 @@ The library's best so far (b) matches 138 of the 208 blueprints that have both i
 
 ### 3.5 Components
 
-- The building items the blueprint needs, each an icon with its count, sorted by count (high first), then by item order, as in `setup.png`. Curved rails count as above (§3.3). Tiles follow in the same way. Modules, counted from insert plans, follow the tiles. *Whether the game lists modules is to confirm.*
+- The items the blueprint needs, each an icon with its count, sorted by count (high first), then by item order, as in `setup.png`. Modules are listed with them, counted from insert plans (`components-modules.png`: two speed and two efficiency modules first, then the beacon and the assembler). Curved rails count as above (§3.3). Tiles are listed in the same way.
 - The tooltip gives the item's name and count.
 - **Alt+Ctrl+right click** on one removes every building of that kind (or every tile of that kind), as one undo step through the existing `RemoveEntities` and `RemoveTiles` (wires and schedules handled as a delete handles them), as the game's does. The game's Alt+Ctrl+left click "adds them back", which undo does here.
 
@@ -211,21 +210,21 @@ The library's best so far (b) matches 138 of the 208 blueprints that have both i
 These sit below Description in the blueprint panel, as in `setup.png`. **Only what the user types is checked.** A blueprint read from a file is never corrected or refused: Basic Block, made by the game, has an odd absolute offset over even tiles with a rail.
 
 - **Snap to grid**, a checkbox.
-  - **Ticking** writes `snap-to-grid` as the blueprint's size, from its outline (the game wrote 9×14), and selects Relative. *Whether the game selects Absolute on ticking is to confirm (§1).*
+  - **Ticking** writes `snap-to-grid` as the blueprint's size, from its outline (the game wrote 9×14), and **selects Absolute**, as the game does (`setup-grid.png`). The offset is the outline's top-left corner before the move, modulo the size: where the contents stood, so the blueprint places back where it was made. The game gave 5,2 for a blueprint made at −40,−40 (−40 mod 9 = 5, −40 mod 14 = 2).
     - In the same step it moves the contents so the outline's top-left is the cell's corner. That is Grid position 0,0, as the game showed; without the move, a blueprint centred on 0,0 would get a cell covering a quarter of it.
     - On the 2-tile grid, an odd size is rounded up to even, and the move is by even tiles. The outline may then start at 1, not 0, and Grid position shows that.
     - An empty blueprint gets 1×1.
   - **Clearing** removes `snap-to-grid`, `absolute-snapping` and `position-relative-to-grid`.
   - When it is clear, the fields below are disabled and empty, as the game shows them.
-- **Grid size**, Width and Height: whole numbers from 1. *The upper limit is to confirm.* On the 2-tile grid (rails, the cargo landing pad: `PasteGrid`), a typed odd value shows "Snap to grid value for this blueprint has to be multiple of 2." and the field keeps its old value.
-- **Grid position**, X and Y: where the contents sit in their cell.
+- **Grid size**, Width and Height: whole numbers from 1. The game's upper limit wasn't sought; the box takes up to 1,000 (the library's largest is 100). On the 2-tile grid (rails, the cargo landing pad: `PasteGrid`), a typed odd value shows "Snap to grid value for this blueprint has to be multiple of 2." and the field keeps its old value.
+- **Grid position**, X and Y: the cell's corner counted from the contents' outline, so the negative of where the contents sit in their cell. The game showed 0,0 on ticking, and −4,−8 after a Shift+click moved the contents by +4,+8, unchanged on reopening (`setup-shift.png`, `setup-reopen.png`). Contents may stand outside the cell.
   - The string stores no such field; positions count from the cell's corner (§1). Changing Grid position **moves every building and tile** by the difference: one undo step, wires and schedules unaffected.
-  - *What the field shows on reopening is to confirm.* The game showed 0,0 on ticking; the session reads it again after a Shift+click and after reopening. Until then, it shows the outline's top-left corner counted from the cell's corner.
+  - The field is worked out from the positions each time; nothing else stores it.
   - A Shift+left click on the canvas sets it, as the game's Shift+click in its preview does: the cell's corner moves to the clicked tile.
   - On the 2-tile grid, a change by an odd number of tiles, typed or clicked, is refused with the game's `grid-position-value-has-to-be-multiple`, so rails never leave their grid.
   - *The parity rules (`grid-position-value-has-to-be-multiple`, `grid-position-and-absolute-position-need-to-match`) are applied to typed values only once the session has shown what they compare;* Basic Block and Round-About-Block are their test cases.
 - **Absolute** and **Relative**, radio buttons. They decide how the blueprint is placed later (§4.3). The open blueprint's own coordinates never move with the absolute offset.
-  - **Absolute** writes `absolute-snapping: true` and `position-relative-to-grid`, with X and Y beside it. *How the game picked 5,2 for a 9×14 blueprint is to confirm;* until then, 0,0.
+  - **Absolute** writes `absolute-snapping: true` and `position-relative-to-grid`, with X and Y beside it; choosing it after Relative uses the same default as ticking.
   - **Relative** removes both keys, as Round-About-Block has neither.
 
 ### 4.2 The grid drawn
@@ -245,22 +244,22 @@ These sit below Description in the blueprint panel, as in `setup.png`. **Only wh
 
 The rules below replace `SnapPrint`'s 1- or 2-tile step for a held blueprint with a grid.
 
-- **Relative, a click:** the blueprint centres on the cursor, as now. *Whether the game rounds this to the grid's size or to 1 tile is to confirm.*
+- **Relative, a click:** the blueprint centres on the cursor, rounded to whole tiles, exactly as `SnapPrint` does now. The grid's size plays no part in a click (the check: 4×4 and 3×5, turned too).
 - **Relative, a drag:** copies go along one line, as now, but a grid cell apart (Width or Height) instead of the blueprint's length, anchored where the drag started. This is what the session's 4×4 drag did.
 - **Absolute:**
   - "The world" is the blueprint being edited: its coordinates are the canvas's, and the game's world when it is built at its own origin.
-  - The hand's `Cell` corner is moved onto a point `position-relative-to-grid` + (*i* × W, *j* × H), choosing *i* and *j* so the contents' centre comes nearest the cursor. A drag lays copies cell by cell along one line.
+  - The hand's `Cell` corner is moved onto a point `position-relative-to-grid` + (*i* × W, *j* × H): the cell under the cursor (the check: every placement of the 4×4, the 3×5 and Basic Block). A drag lays copies cell by cell along one line.
   - The test: the session's 4×4 with offset 1,1 has its cell's left and top edges on tiles ≡ 1 (mod 4).
-  - **On the 2-tile grid,** the contents must stay on even tiles. Basic Block (rails, offset 17,69) shows that the game's rule isn't simply "corner on the offset". *Provisionally,* the corner goes to the nearest point on that grid that keeps the rails on even tiles. The check session places Basic Block in the game and reads where its rails land; the rule follows that.
+  - **On the 2-tile grid,** if that corner would put the rails off their grid, it moves one tile further, right or down, in that axis. The check: a 6×4 cell with offset 1,1 and a rail at 1,1 landed with its corner on 2,2 (mod 6, 4), in every direction. Basic Block, whose rails sit on even tiles inside its cell, landed exactly on its offset, 17,69.
 - **Turning (R) and flipping (H, V):**
   - The contents and the `Cell` turn together about a tile corner, as `PrintPivot` does now, so they never land on half tiles (a 9×14 cell's centre is at 4.5, 7).
   - The cell's Width and Height swap with a quarter turn by themselves.
   - With rails, the pivot is on even tiles (as `PrintPivot` is), so a turned odd-size cell may have its corner on an odd tile. `Encode` then counts positions from the corner rounded down to even, so rails stay on their grid.
-  - *How the game turns the absolute offset is to confirm.* Tested with 9×14 and with rails.
-- **The hand's keys:**
-  - `toggle-blueprint-snap-to-grid` cycles relative, absolute and off for this hand, with the game's three messages.
-  - `move-blueprint-absolute-grid-*` moves the absolute grid by a tile.
-  - Both change only the hand. *The game's default keys, and whether the game writes these back into the item, are to confirm.*
+  - The absolute offset doesn't change with a turn. A turned 3×5 with offset 2,1 became a 5×3 cell still on offset 2,1, the contents turned within it (the check, all four directions; the rail case also gets the parity step above).
+- **The hand's keys**, as the game's (`controls-snap.png`, `controls-absolute-grid.png`):
+  - Ctrl+Up, Down, Left and Right move the absolute grid by a tile. The game shows no message and writes the new offset into the item (the Keys test went from 1,1 to 16,7, not reduced by the size).
+  - The designer moves the hand's grid only: the hand is a paste, not the library's item. That is a fourth deliberate difference (§2). The offset is kept reduced by the size.
+  - Toggle blueprint snap to grid has no key by default; the designer has none either.
 - **Unchanged:** force build, super-forced build, settings paste and foundation work as now. Only where the blueprint lands changes.
 
 ## 5. Code
@@ -394,28 +393,46 @@ The prompt is shown in `parametrised-build-named.png`.
 - Label colour (no game control).
 - The blueprint tool's include toggles and reassigning contents (audit gap 10, item 4 of the order).
 - Rich text drawn as icons inside the description box (the tooltip draws them).
+- The setup window's "Filters: Modules" checkbox, shown for a blueprint with modules (`components-modules.png`): with audit gap 10, the blueprint tool's include toggles.
 
 ## 9. Still to confirm
 
-All of these go to the §6 step 1 session.
+Nothing for stages A and B: the check's two parts (§10) settled every point. Stage C's questions are in §7.6.
 
-1. **Icons:**
-   - the icon picker's signal types (§3.2);
-   - the label's length limit, and whether an empty label is refused (§3.1).
-2. **Key order:**
-   - `description` against the grid keys;
-   - a book's `description`;
-   - `icons` and `description` within a planner's `settings` (§1).
-3. **Default icons:** versions (a), (b) and (c), decided with two new groups (1 belt + 1 inserter; 4 rails + 1 locomotive), curved rails, and tiles beside buildings (§3.3).
-4. **Components:** whether modules are listed (§3.5).
-5. **Grid settings:**
-   - the size limit;
-   - what Grid position shows on reopening, and what its parity rules compare;
-   - whether ticking alone selects Absolute (read by script: the tick-only shot was never taken), and how the game picks the absolute default (5,2 for 9×14);
-   - what the red flag marks (§1, §4.1).
-6. **Placing:**
-   - Basic Block (absolute, rails, offset 17,69) placed in the game: where its rails land;
-   - a relative click's rounding;
-   - turning a gridded blueprint's absolute offset;
-   - the hand's keys, and whether they write back (§4.3).
-7. **Planners:** where the game puts a planner's icons and description (§2).
+## 10. The check's results
+
+`tools/blueprint-setup-check`, unattended part, 2026-12-25. The results are in `%APPDATA%\Factorio\script-output\bpd-blueprint-setup-check\results.txt`.
+
+- **Default icons**, ten new groups, game's choice and the second's score against the first, raw collision area:
+
+  | Group | Game's icons | Ratio |
+  |---|---|---|
+  | G1 1 belt + 1 inserter | belt | 0.14 |
+  | G2 4 straight rails + 1 locomotive | rail, locomotive | 0.39 |
+  | G3 1 assembler + 4 belts | assembler, belt | 0.44 |
+  | G4 1 assembler + 5 belts | assembler, belt | 0.56 |
+  | G5 2 assemblers + 9 belts | assembler, belt | 0.50 |
+  | G6 2 curved rails A + 2 straight | rail | one item |
+  | G7 1 inserter on 200 concrete | inserter | tiles ignored |
+  | G8 1 big pole + 3 inserters | big pole | 0.16 |
+  | G9 1 big pole + 2 belts | big pole, belt | 0.76 |
+  | G10 3 belts + 2 undergrounds | belt, underground | 0.67 |
+
+  With the first session's eight (D5 at 0.26 left out), the boundary lies between 0.26 and 0.39.
+- **Icons:** every signal type set by script was kept and exported (item, item with quality, fluid, virtual, entity, recipe, space location, asteroid chunk, quality, `parameter-0`), and gaps keep their index.
+- **Labels:** cut to 200 characters; an empty label removes it. **Descriptions:** cut to 500.
+- **Key orders:** as in §1.
+- **Placing** (`build_blueprint`, which agrees with the earlier hand placement):
+  - absolute 4×4, offset 1,1: always on tiles ≡ 1 (mod 4), in the cell under the cursor, in all four directions;
+  - relative: centred on the cursor, rounded to tiles;
+  - absolute 3×5, offset 2,1, turned: a 5×3 cell on the same offset;
+  - rails 6×4, offset 1,1, rail at 1,1: corner on 2,2, one tile on, to keep the rail on its grid;
+  - Basic Block: corner exactly on 17,69, also turned.
+
+**Hands part** (`run.ps1 -Hands`, the user, 2026-12-25; shots `setup-grid`, `setup-shift`, `setup-reopen`, `controls-snap`, `controls-absolute-grid`, `components-modules`, `planner-edit`):
+
+- Ticking Snap to grid selects Absolute, offset 5,2 from where the blueprint was made, and moves the contents to the cell's corner.
+- A Shift+click moved the contents +4,+8. Grid position reads −4,−8, the same on reopening. The red flag stays at the cell's centre.
+- Ctrl+arrows move the absolute grid and are written back into the item, with no message. The snap toggle has no key by default.
+- Components lists modules. A blueprint with modules gets a Filters: Modules checkbox.
+- A planner's pencil opens "Deconstruction tool edit": Name, Description, Icon, Confirm.
