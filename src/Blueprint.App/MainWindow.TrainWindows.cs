@@ -67,7 +67,7 @@ public partial class MainWindow
         }
         column.Children.Add(tabs);
         if (_trainFuelTab) FuelTab(column, entity, train);
-        else ScheduleTab(column, entity, schedule);
+        else column.Children.Add(ScheduleEditor(TrainOwner(entity, train)));
     }
 
     /// <summary>The schedule this locomotive rides (its entry in <c>schedules</c>), or null.</summary>
@@ -104,77 +104,6 @@ public partial class MainWindow
         name.Children.Add(new TextBlock { Text = "\uE70F", FontFamily = new FontFamily("Segoe MDL2 Assets"), Margin = new Thickness(6, 0, 0, 0), Opacity = 0.6, VerticalAlignment = VerticalAlignment.Center });
         row.Children.Add(name);
         return row;
-    }
-
-    /// <summary>
-    /// The Schedule tab, shown still until stage E: "Train is in a group" when it is; each station in order (red where the
-    /// blueprint has no stop of that name), its wait conditions in words with the and/or between them; then Interrupts.
-    /// </summary>
-    private void ScheduleTab(StackPanel column, BlueprintEntity entity, JsonObject? schedule)
-    {
-        if (schedule is null)
-        {
-            column.Children.Add(Text("No schedule.", muted: true));
-            return;
-        }
-        if (schedule["group"] is not null) column.Children.Add(Heading("Train is in a group \u24D8", 2));
-        var stops = _history?.Blueprint.Entities.Select(e => Str(e.Json["station"])).OfType<string>().ToHashSet() ?? [];
-        var red = new SolidColorBrush(Color.FromRgb(0xE8, 0x6A, 0x5A));
-        if (schedule["records"] is JsonArray records)
-            foreach (var record in records.OfType<JsonObject>())
-            {
-                string station = Str(record["station"]) ?? "(a temporary stop)";
-                column.Children.Add(new TextBlock
-                {
-                    Text = station, Margin = new Thickness(0, 8, 0, 2), FontWeight = FontWeights.Bold,
-                    Foreground = stops.Contains(station) ? (Brush)FindResource("TextBrush") : red,
-                });
-                if (record["wait_conditions"] is JsonArray conditions)
-                {
-                    bool first = true;
-                    foreach (var c in conditions.OfType<JsonObject>())
-                    {
-                        string joint = first ? "" : (Str(c["compare_type"]) == "or" ? "OR  " : "AND  ");
-                        column.Children.Add(Text(joint + WaitWords(c), top: 1));
-                        first = false;
-                    }
-                }
-            }
-        if (schedule["interrupts"] is JsonArray interrupts && interrupts.Count > 0)
-        {
-            column.Children.Add(Heading("Interrupts \u24D8", 10));
-            foreach (var i in interrupts.OfType<JsonObject>())
-                column.Children.Add(Text("\u25B6  " + (Str(i["name"]) ?? ""), top: 2));
-        }
-        column.Children.Add(Text("The schedule is edited in stage E; it is kept as it is.", muted: true, top: 10));
-    }
-
-    /// <summary>A wait condition in the game's words (as window-1-locomotive.png words them).</summary>
-    private static string WaitWords(JsonObject c)
-    {
-        string type = Str(c["type"]) ?? "";
-        double Seconds() => (Int(c["ticks"]) ?? 0) / 60.0;
-        string Condition()
-        {
-            if (c["condition"] is not JsonObject k) return "";
-            string first = k["first_signal"]?["name"] is JsonValue f && f.TryGetValue(out string? fs) ? Pretty(fs) : "?";
-            string comparator = Str(k["comparator"]) ?? "<";
-            string second = k["second_signal"]?["name"] is JsonValue s && s.TryGetValue(out string? ss) ? Pretty(ss) : (Int(k["constant"]) ?? 0).ToString();
-            return $"{first} {comparator} {second}";
-        }
-        return type switch
-        {
-            "time" => $"{Seconds():0.#} s passed",
-            "inactivity" => $"{Seconds():0.#} s of inactivity",
-            "full" => "Full cargo inventory",
-            "empty" => "Empty cargo inventory",
-            "circuit" => "Circuit: " + Condition(),
-            "item_count" => "Item count: " + Condition(),
-            "fluid_count" => "Fluid count: " + Condition(),
-            "fuel_item_count_any" => "Fuel (any): " + Condition(),
-            "fuel_item_count_all" => "Fuel (all): " + Condition(),
-            _ => Pretty(type.Replace('_', '-')) + (c["condition"] is not null ? ": " + Condition() : ""),
-        };
     }
 
     /// <summary>

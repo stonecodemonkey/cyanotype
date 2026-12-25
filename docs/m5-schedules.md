@@ -283,7 +283,7 @@ As M4 6a's `SettingsPaste` (m4-design-step6), extended with what E1 found (`copy
 
 **Then build**, each step tested by the user:
 1. `Blueprint.Format`: `ScheduleEdits` (add, remove, move, set a field, add a condition with defaults, interrupts by name, groups, a train split off its shared entry) and `SetSchedules`, with tests, the round trip among them. **Built** (2026-12-25): `ScheduleDraft`, `SetSchedules`, `ScheduleEdits` in `ScheduleEdits.cs`; 11 tests in `ScheduleEditsTests`, one rebuilding E1's exported group schedule edit by edit to the same JSON; 658 tests pass.
-2. `ScheduleEditor` in the locomotive window: records, conditions, the and/or column, the time editor, Add station, dragging.
+2. `ScheduleEditor` in the locomotive window: records, conditions, the and/or column, the time editor, Add station, dragging. **Built and tested by the user** (2026-12-25): `MainWindow.Schedules.cs`; labels from the game's locale (`GameLocale`).
 3. Interrupts: Add interrupt, Edit interrupt, sharing by name; train groups.
 4. The hub: the editor in the route plan, Unload, the platform lists, Request satisfied's filter, Any planet import zero.
 5. Settings paste of schedules (as E1 found); the library index learns station names, interrupts and groups.
