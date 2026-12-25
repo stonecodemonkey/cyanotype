@@ -266,11 +266,40 @@ public sealed class Scene
                 && Rails.Ends(piece).FirstOrDefault(end => end.Direction == (e.Direction + 8) % 16) is var backEnd && railEnds(backEnd) > 1)
                 layers.AddRange(section);
         }
+        if (piece.Shape == RailShape.Ramp && e.Direction is 4 or 12) layers = SliceRamp(layers);
         if (railEnds is not null)
             foreach (var end in Rails.Ends(piece))
                 if (railEnds(end) <= 1 && art.Ending(end.Direction) is { } ending)
                     foreach (var l in ending) layers.Add(l with { ShiftX = l.ShiftX + end.X - e.X, ShiftY = l.ShiftY + end.Y - e.Y });
         return layers;
+    }
+
+    /// <summary>How tall each strip of a sliced ramp is, in tiles, and where it sorts from its own middle.</summary>
+    public static double RampStrip { get; set; } = 0.5;
+    public static double RampStripSort { get; set; }
+
+    /// <summary>
+    /// An east or west ramp's picture in the object layer, cut across into strips, each sorted at its own row
+    /// (<c>slice_origin</c>, undocumented; fitted to the game's shots of trains on a ramp, D8 step 5): its front draws
+    /// over a train on it, its back under.
+    /// </summary>
+    private static List<SpriteLayer> SliceRamp(List<SpriteLayer> layers)
+    {
+        var result = new List<SpriteLayer>(layers.Count + 32);
+        foreach (var l in layers)
+        {
+            if (l.Layer != RenderLayers.Object || l.Shadow || l.Angle != 0 || l.Scale <= 0) { result.Add(l); continue; }
+            double tilesPerPixel = l.Scale * l.Stretch / SpriteLayer.PixelsPerTile;
+            int step = Math.Max(1, (int)Math.Round(RampStrip / tilesPerPixel));
+            double top = l.ShiftY - l.TilesHigh / 2;
+            for (int r0 = 0; r0 < l.Height; r0 += step)
+            {
+                int r1 = Math.Min(l.Height, r0 + step);
+                double middle = top + (r0 + r1) / 2.0 * tilesPerPixel;
+                result.Add(l with { Y = l.Y + r0, Height = r1 - r0, ShiftY = middle, SortY = middle + RampStripSort });
+            }
+        }
+        return result;
     }
 
     /// <summary>The blueprint's tiles, one merged shape per colour, drawn under everything.</summary>
@@ -376,6 +405,9 @@ public sealed class Scene
     /// an edit left its tiles alone (they are most of the cost: 34 of 43 ms on a 19,000-tile platform).
     /// </summary>
     /// <param name="platform">Draw it as on a space platform (or not); null works it out from the blueprint.</param>
+    /// <summary>Dev (step 5b timing): called with a stage's name as each stage of <see cref="Build"/> ends.</summary>
+    public static Action<string>? Mark { get; set; }
+
     public static Scene Build(Format.Blueprint blueprint, Prototypes? prototypes, IReadOnlyList<TileShape>? tiles = null, bool? platform = null)
     {
         var entities = blueprint.Entities;
@@ -396,11 +428,13 @@ public sealed class Scene
             AddWall(walls, i, entities[i], prototypes);
             AddRailEnds(railEnds, entities[i], prototypes);
         }
+        Mark?.Invoke("maps");
         Func<RailEnd, int> railAt = end => railEnds.GetValueOrDefault(RailKey(end));
         // Vehicles turn their wheels to the track under them.
         TrainTrack? track = entities.Any(e => e.Orientation is not null)
             ? new TrainTrack(entities.Select(e => RailOf(e, prototypes?.Find(e.Name))).OfType<RailPiece>())
             : null;
+        var below = track is null ? null : VehiclesBelow(entities);
         StreamGeometry? railLines = null, elevatedLines = null;
         if (railEnds.Count > 0)
         {
@@ -423,14 +457,22 @@ public sealed class Scene
         Func<double, double, int, int?> signalTurn = (x, y, d) => signalSpots.TryGetValue(SignalArt.SpotKey(x, y, d % 16, d >= 16), out int t) ? t : null;
         Func<int, int, EntityInfo?> pipeAt = (x, y) => pipes.TryGetValue((x, y), out var p) ? p.Info : null;
         Func<int, int, WallAt?> wallAt = (x, y) => walls.TryGetValue((x, y), out var w) ? w : null;
+        Mark?.Invoke("rails");
         var facings = FacingsOf(blueprint, prototypes);
+        Mark?.Invoke("facings");
         var straightAt = StraightAt(entities, prototypes);
         for (int i = 0; i < items.Length; i++)
             items[i] = Layout(entities[i], prototypes, onPlatform, circuitWired.Contains(entities[i].EntityNumber), at, ports.Contains, pipeAt, wallAt,
-                facings.TryGetValue(entities[i].EntityNumber, out int picture) ? picture : null, railAt, track, signalTurn, straightAt);
+                facings.TryGetValue(entities[i].EntityNumber, out int picture) ? picture : null, railAt, track, signalTurn, straightAt, below);
+        Mark?.Invoke("layout");
         AddConnections(items, entities, prototypes, onPlatform);
         AddBeltReaders(items, entities, prototypes, circuitWired, at);
-        return new Scene(items, tiles ?? BuildTiles(blueprint, prototypes), BuildWires(blueprint, items, prototypes, at, facings))
+        Mark?.Invoke("connections");
+        var wires = BuildWires(blueprint, items, prototypes, at, facings);
+        Mark?.Invoke("wires");
+        var builtTiles = tiles ?? BuildTiles(blueprint, prototypes);
+        Mark?.Invoke("tiles");
+        return new Scene(items, builtTiles, wires)
         {
             PoleFacings = facings,
             Conveyors = conveyors,
@@ -836,7 +878,7 @@ public sealed class Scene
         Func<int, int, Conveyor?>? conveyors = null, Func<(int X, int Y, int Way, string Category), bool>? joined = null,
         Func<int, int, EntityInfo?>? pipes = null, Func<int, int, WallAt?>? walls = null, int? picture = null,
         Func<RailEnd, int>? railEnds = null, TrainTrack? track = null, Func<double, double, int, int?>? signalTurn = null,
-        Func<double, double, bool, RailPiece?>? straightAt = null)
+        Func<double, double, bool, RailPiece?>? straightAt = null, ISet<Format.BlueprintEntity>? below = null)
     {
         EntityInfo? info = prototypes?.Find(e.Name);
         int dir4 = picture ?? SpriteReader.Direction4(e.Direction); // a pole's picture follows its wires
@@ -909,7 +951,7 @@ public sealed class Scene
             var (dx, dy) = signal.SelectionShift(SignalArt.Slot(e.Direction, e.X, e.Y, turn ?? SignalArt.Straight));
             item.Select = new Rect(item.Select.X + dx, item.Select.Y + dy, item.Select.Width, item.Select.Height);
         }
-        if (info?.Train is { } train && e.Orientation is { } orientation) LayOutVehicle(ref item, e, info, train, orientation, track);
+        if (info?.Train is { } train && e.Orientation is { } orientation) LayOutVehicle(ref item, e, info, train, orientation, track, below?.Contains(e) == true);
         if (info?.Inserter is { } inserter)
         {
             var arm = inserter.Layers(e.Direction, e.Mirror);
@@ -960,27 +1002,71 @@ public sealed class Scene
     private static bool IsElevated(Format.BlueprintEntity e) =>
         e.Json["rail_layer"] is System.Text.Json.Nodes.JsonValue v && v.TryGetValue(out string? layer) && layer == "elevated";
 
+    /// <summary>
+    /// The vehicles that stand under another (D6): a blueprint stores no layer for a vehicle, only its position and
+    /// orientation, and the game exports a ground vehicle under an elevated one as two at one place. The first there
+    /// takes the elevated track, the next the ground.
+    /// </summary>
+    public static ISet<Format.BlueprintEntity> VehiclesBelow(IEnumerable<Format.BlueprintEntity> entities)
+    {
+        var below = new HashSet<Format.BlueprintEntity>(ReferenceEqualityComparer.Instance);
+        var seen = new HashSet<(long, long)>();
+        foreach (var e in entities)
+            if (e.Orientation is not null && !seen.Add(((long)Math.Round(e.X * 64), (long)Math.Round(e.Y * 64)))) below.Add(e);
+        return below;
+    }
+
+    /// <summary>
+    /// Where a vehicle at (x, y) stands (D6): the track running its way under it, a ramp first, then elevated unless
+    /// <paramref name="below"/>, then the ground; with its height and rise there (climbing the way it faces).
+    /// </summary>
+    public static (TrackPoint Point, TrackLevel Level, double Height, double Rise)? StandOf(TrainTrack track, double x, double y, double orientation, bool below)
+    {
+        if (track.PointUnder(x, y, orientation, 1, below) is not { } p) return null;
+        double a = orientation * 2 * Math.PI;
+        double way = p.Hx * Math.Sin(a) - p.Hy * Math.Cos(a) >= 0 ? 1 : -1;
+        return (p, track.LevelOf(p), track.HeightAt(p), track.SlopeAt(p) * way);
+    }
+
     private static void LayOutVehicle(ref SceneItem item, Format.BlueprintEntity e, EntityInfo info, RollingStockArt train,
-        double orientation, TrainTrack? track)
+        double orientation, TrainTrack? track, bool below = false)
     {
         double a = orientation * 2 * Math.PI, hx = Math.Sin(a), hy = -Math.Cos(a), half = train.JointDistance / 2;
-        double? front = track?.HeadingAt(e.X + hx * half, e.Y + hy * half), back = track?.HeadingAt(e.X - hx * half, e.Y - hy * half);
+        var stand = track is null ? null : StandOf(track, e.X, e.Y, orientation, below);
+        // The wheels on the vehicle's layer (a ramp's ends run on to either).
+        bool wheelsBelow = stand is { Level: TrackLevel.Ground } || below;
+        var frontStand = track is null ? null : StandOf(track, e.X + hx * half, e.Y + hy * half, orientation, wheelsBelow);
+        var backStand = track is null ? null : StandOf(track, e.X - hx * half, e.Y - hy * half, orientation, wheelsBelow);
+        static double? Heading((TrackPoint Point, TrackLevel Level, double Height, double Rise)? s)
+        {
+            if (s is not { } t) return null;
+            double o = Math.Atan2(t.Point.Hx, -t.Point.Hy) / (2 * Math.PI);
+            return o < 0 ? o + 1 : o;
+        }
         // A wheel takes the track's heading the vehicle's way round.
         static double? Along(double? heading, double o) =>
             heading is { } h && Math.Abs(Math.IEEERemainder(h - o, 1)) > 0.25 ? (h + 0.5) % 1 : heading;
-        item.Sprites = train.Layers(orientation, ColorOf(e), Along(front, orientation), Along(back, orientation));
+        Lift? lift = stand is { } st && st.Level != TrackLevel.Ground
+            ? new Lift(st.Height, st.Rise, frontStand?.Height ?? st.Height, frontStand?.Rise ?? st.Rise,
+                backStand?.Height ?? st.Height, backStand?.Rise ?? st.Rise, st.Level == TrackLevel.Ramp,
+                // over elevated track once a wheel is on it (the top of a ramp), as the game draws it
+                st.Level == TrackLevel.Elevated || frontStand?.Level == TrackLevel.Elevated || backStand?.Level == TrackLevel.Elevated)
+            : null;
+        item.Sprites = train.Layers(orientation, ColorOf(e), Along(Heading(frontStand), orientation), Along(Heading(backStand), orientation), lift);
         item.Vehicle = true;
         item.Minimap = train.Minimap;
         var corners = RollingStockArt.Corners(train.Collision, e.X, e.Y, orientation);
         item.Outline = corners.Select(c => new Point(c.X, c.Y)).ToArray();
         double left = corners.Min(c => c.X), top = corners.Min(c => c.Y);
         (item.X, item.Y, item.W, item.H) = (left, top, corners.Max(c => c.X) - left, corners.Max(c => c.Y) - top);
+        // A raised vehicle is picked where it is drawn, as elevated track is.
+        double raise = lift?.Height ?? 0;
         var (ox, oy) = RollingStockArt.SelectionOffset(info.Type, orientation);
-        item.Select = new Rect(e.X + ox - 1, e.Y + oy - 3, 2, 6);
+        item.Select = new Rect(e.X + ox - 1, e.Y + oy - 3 - raise, 2, 6);
         item.SelectAngle = orientation * 360;
         item.Facing = 0;
         double side = Math.Min(item.W, item.H) * 0.8;
-        (item.IconX, item.IconY, item.IconSize) = (e.X - side / 2, e.Y - side / 2, side);
+        (item.IconX, item.IconY, item.IconSize) = (e.X - side / 2, e.Y - raise - side / 2, side);
     }
 
     /// <summary>A vehicle's own <c>color</c>, or null for the prototype's.</summary>

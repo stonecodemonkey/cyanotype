@@ -28,20 +28,49 @@ public partial class MainWindow
     /// <summary>How near a joint must be to the track to stand on it, and to another vehicle's joint spot to join it.</summary>
     private const double JointReach = 0.3;
 
-    private (Scene? Scene, Format.Blueprint? Blueprint, TrainTrack Track)? _trainTrack;
+    private (Scene? Scene, Format.Blueprint? Blueprint, TrainTrack Track, ISet<BlueprintEntity> Below)? _trainTrack;
 
     /// <summary>A locomotive or wagon in hand: its art; else null.</summary>
     private RollingStockArt? VehicleInHand => _hand is not null && _prototypes?.Find(_hand) is { Train: { } train } ? train : null;
 
-    /// <summary>The ground track of the open blueprint, as vehicles see it; made again when the scene is.</summary>
+    /// <summary>The track of the open blueprint, both layers and ramps, as vehicles see it; made again when the scene is.</summary>
     private TrainTrack PlacedTrack()
     {
         var scene = Canvas.Scene;
         var blueprint = _history?.Blueprint;
         if (_trainTrack is { } c && scene is not null && ReferenceEquals(c.Scene, scene) && ReferenceEquals(c.Blueprint, blueprint)) return c.Track;
         var track = new TrainTrack(blueprint?.Entities.Select(RailPieceOf).OfType<RailPiece>() ?? []);
-        _trainTrack = (scene, blueprint, track);
+        _trainTrack = (scene, blueprint, track, Scene.VehiclesBelow(blueprint?.Entities ?? []));
         return track;
+    }
+
+    /// <summary>Which track a placed vehicle stands on (D6, as the scene draws it); null off track.</summary>
+    private TrackLevel? LevelOf(BlueprintEntity e)
+    {
+        var track = PlacedTrack();
+        return e.Orientation is { } o && Scene.StandOf(track, e.X, e.Y, o, _trainTrack!.Value.Below.Contains(e)) is { } stand ? stand.Level : null;
+    }
+
+    /// <summary>
+    /// The track under the cursor for a vehicle in hand: elevated track and ramps where they are drawn (raised by their
+    /// height), winning by half a tile over ground track (their <c>selection_priority</c>, D6); null with none in reach.
+    /// </summary>
+    private static TrackPoint? SnapTrack(TrainTrack track, Point world)
+    {
+        TrackPoint? best = null;
+        double bestD = double.MaxValue;
+        void Take(TrackPoint? p, double height, double bias)
+        {
+            if (p is not { } q) return;
+            double d = Distance(q.X, q.Y - height, world.X, world.Y) - bias;
+            if (d < bestD) (best, bestD) = (q, d);
+        }
+        Take(track.Nearest(world.X, world.Y, TrainTrackReach, TrackLevel.Ground), 0, 0);
+        Take(track.Nearest(world.X, world.Y + Rails.ElevatedHeight, TrainTrackReach, TrackLevel.Elevated), Rails.ElevatedHeight, 0.5);
+        for (double dy = 0; dy <= Rails.ElevatedHeight + 1e-9; dy += 0.25)
+            if (track.Nearest(world.X, world.Y + dy, 0.75, TrackLevel.Ramp) is { } r && Math.Abs(track.HeightAt(r) - dy) < 0.3)
+                Take(r, track.HeightAt(r), 0.5);
+        return bestD <= TrainTrackReach ? best : null;
     }
 
     /// <summary>What a click with a vehicle in hand would do.</summary>
@@ -84,10 +113,11 @@ public partial class MainWindow
     }
 
     /// <summary>A vehicle's joint on the track, and the way out of the vehicle from it; null where no track runs under it.</summary>
-    private static (TrackPoint Point, int Way)? JointOnTrack(TrainTrack track, BlueprintEntity e, RollingStockArt art, double orientation, bool front)
+    private static (TrackPoint Point, int Way)? JointOnTrack(TrainTrack track, BlueprintEntity e, RollingStockArt art, double orientation, bool front,
+        TrackLevel? level)
     {
         var (x, y) = JointAt(e, art, orientation, front);
-        if (track.Nearest(x, y, JointReach) is not { } p) return null;
+        if (track.NearestOn(x, y, JointReach, level) is not { } p) return null;
         int way = TrainTrack.WayFor(p, orientation);
         return (p, front ? way : -way);
     }
@@ -110,18 +140,20 @@ public partial class MainWindow
         }
         var track = PlacedTrack();
         string offTrack = $"{Pretty(info.Name)} must be built on rails.";
-        if (track.Nearest(world.X, world.Y, TrainTrackReach) is not { } at)
+        if (SnapTrack(track, world) is not { } at)
             return new VehiclePlan(NewVehicle(info, world.X, world.Y, _handFacing), new PlacementCheck(Verdict.Refused, offTrack), []);
+        var level = track.LevelOf(at);
         // Near the spot where it joins a vehicle's end, it snaps there: 7 tiles along the track from the vehicle.
         double best = TrainJoinSnap;
         foreach (var (_, other, art, o) in PlacedVehicles())
         {
             if (Distance(other.X, other.Y, at.X, at.Y) > art.Spacing + TrainJoinSnap + 1) continue;
+            var otherLevel = LevelOf(other);
             foreach (bool front in new[] { true, false })
             {
-                if (JointOnTrack(track, other, art, o, front) is not { } joint) continue;
+                if (JointOnTrack(track, other, art, o, front, otherLevel) is not { } joint) continue;
                 double along = (art.ConnectionDistance + train.ConnectionDistance) / 2 + train.JointDistance / 2;
-                if (track.WalkOn(joint.Point, along, joint.Way) is not { } spot) continue;
+                if (track.WalkOn(joint.Point, along, joint.Way) is not { } spot || !TrainTrack.Meet(track.LevelOf(spot.Point), level)) continue;
                 double d = Distance(spot.Point.X, spot.Point.Y, at.X, at.Y);
                 if (d < best) (best, at) = (d, spot.Point);
             }
@@ -129,25 +161,28 @@ public partial class MainWindow
         double facing = _handFacing;
         // With no join near, a locomotive snaps to a stop it faces the way of: its centre 2 tiles to the stop's right and
         // 3 back, within 3 tiles of there (max_snap_to_train_stop_distance, exclusive; m5-plan C7, C8 item 11). The join wins.
-        if (best >= TrainJoinSnap && info.Type == "locomotive" && StopSnap(track, at, facing) is { } stopSpot)
+        if (best >= TrainJoinSnap && info.Type == "locomotive" && StopSnap(track, at, facing, level) is { } stopSpot)
             (at, facing) = stopSpot;
         if (track.Stand(at, TrainTrack.WayFor(at, facing), train.JointDistance) is not { } stand)
             return new VehiclePlan(NewVehicle(info, at.X, at.Y, _handFacing), new PlacementCheck(Verdict.Refused, offTrack), []);
         var entity = NewVehicle(info, stand.X, stand.Y, stand.Orientation);
-        return new VehiclePlan(entity, CheckVehicle(info, train, entity), JoinsOf(track, entity, train));
+        var standLevel = Scene.StandOf(track, entity.X, entity.Y, entity.Orientation ?? 0, false)?.Level ?? level;
+        return new VehiclePlan(entity, CheckVehicle(info, train, entity, level: standLevel), JoinsOf(track, entity, train, standLevel));
     }
 
     /// <summary>How near a stop's locomotive spot a locomotive in hand snaps to it (the API's default; the dump sets none).</summary>
     private const double StopSnapReach = 3;
 
     /// <summary>The spot of the nearest stop a locomotive at <paramref name="at"/> facing <paramref name="facing"/> snaps to, with its facing; null for none.</summary>
-    private (TrackPoint Point, double Facing)? StopSnap(TrainTrack track, TrackPoint at, double facing)
+    private (TrackPoint Point, double Facing)? StopSnap(TrainTrack track, TrackPoint at, double facing, TrackLevel level)
     {
         (TrackPoint, double)? found = null;
         double best = StopSnapReach;
         foreach (var stop in _history!.Blueprint.Entities)
         {
             if (Math.Abs(stop.X - at.X) > 8 || Math.Abs(stop.Y - at.Y) > 8 || _prototypes!.Find(stop.Name)?.Type != "train-stop") continue;
+            // a stop serves track of its own layer
+            if ((stop.Json["rail_layer"]?.GetValue<string>() == "elevated") != (level == TrackLevel.Elevated)) continue;
             int d = stop.Direction;
             var (hx, hy) = Rails.Heading(d);
             var (rx, ry) = Rails.Heading((d + 4) % 16);
@@ -157,23 +192,24 @@ public partial class MainWindow
             // facing against the stop it doesn't snap (11f)
             double turn = Math.Abs(((facing - d / 16.0) % 1 + 1.5) % 1 - 0.5);
             if (turn >= 0.25) continue;
-            if (track.Nearest(sx, sy, 0.5) is not { } point) continue;
+            if (track.NearestOn(sx, sy, 0.5, level) is not { } point) continue;
             (best, found) = (gap, (point, d / 16.0));
         }
         return found;
     }
 
     /// <summary>The placed vehicles a vehicle standing at its place would join: one whose joint stands just past either end.</summary>
-    private List<VehicleJoin> JoinsOf(TrainTrack track, BlueprintEntity entity, RollingStockArt train)
+    private List<VehicleJoin> JoinsOf(TrainTrack track, BlueprintEntity entity, RollingStockArt train, TrackLevel? level)
     {
         var joins = new List<VehicleJoin>();
         if (entity.Orientation is not { } o) return joins;
         foreach (bool ourFront in new[] { true, false })
         {
-            if (JointOnTrack(track, entity, train, o, ourFront) is not { } joint) continue;
+            if (JointOnTrack(track, entity, train, o, ourFront, level) is not { } joint) continue;
             foreach (var (_, other, art, oo) in PlacedVehicles())
             {
                 if (ReferenceEquals(other.Json, entity.Json) || joins.Any(j => j.Neighbour == other.EntityNumber)) continue;
+                if (level is { } ours && LevelOf(other) is { } otherLevel && !TrainTrack.Meet(ours, otherLevel)) continue;
                 double gap = (art.ConnectionDistance + train.ConnectionDistance) / 2;
                 if (track.WalkOn(joint.Point, gap, joint.Way) is not { } spot) continue;
                 foreach (bool front in new[] { true, false })
@@ -190,7 +226,7 @@ public partial class MainWindow
     /// Whether a vehicle can stand where it is: nothing in its way by the collision masks (another vehicle, a gate; not
     /// the track nor what stands beside it), its boxes turned with it; then the surface's conditions (gravity on a platform).
     /// </summary>
-    private PlacementCheck CheckVehicle(EntityInfo info, RollingStockArt train, BlueprintEntity entity, int ignore = -1)
+    private PlacementCheck CheckVehicle(EntityInfo info, RollingStockArt train, BlueprintEntity entity, int ignore = -1, TrackLevel? level = null)
     {
         if (_history is null || _prototypes is null || entity.Orientation is not { } o) return PlacementCheck.Allowed;
         var corners = RollingStockArt.Corners(train.Collision, entity.X, entity.Y, o);
@@ -203,6 +239,9 @@ public partial class MainWindow
             if (i == ignore || i >= entities.Count) continue;
             var other = entities[i];
             if (_prototypes.Find(other.Name) is not { } otherInfo) continue;
+            // Layers (D6): a vehicle on elevated track passes over ground vehicles and buildings, one on a ramp meets both.
+            if (level == TrackLevel.Elevated && otherInfo.Train is null) continue;
+            if (level is { } ours && otherInfo.Train is not null && LevelOf(other) is { } otherLevel && !TrainTrack.Meet(ours, otherLevel)) continue;
             bool collides = mask is { } own && otherInfo.Rules?.Mask is { } theirs ? own.Collides(theirs) : otherInfo.Train is not null;
             if (!collides) continue;
             (double X, double Y)[] them;
@@ -333,6 +372,6 @@ public partial class MainWindow
             var (x, y) = JointAt(e, train, o, front);
             if (track.Nearest(x, y, JointReach) is null) return new PlacementCheck(Verdict.Refused, "Train ghosts must be built on rails.");
         }
-        return CheckVehicle(info, train, e);
+        return CheckVehicle(info, train, e, level: Scene.StandOf(track, e.X, e.Y, o, false)?.Level);
     }
 }

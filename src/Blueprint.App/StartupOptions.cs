@@ -49,6 +49,9 @@ public sealed record StartupOptions
     /// <summary>Dev: with --hand and --mouse, moves the cursor this many tiles east a tile at a time, timing each ghost (written beside the PNG).</summary>
     public int GhostBench { get; init; }
 
+    /// <summary>Dev: times edits on the blueprint opened and writes the report to this file (m5-plan D8 step 5b).</summary>
+    public string? TimeEdits { get; init; }
+
     private static System.Windows.Point? Point(string? text) =>
         text?.Split(',') is [var x, var y] && double.TryParse(x, System.Globalization.CultureInfo.InvariantCulture, out double px)
             && double.TryParse(y, System.Globalization.CultureInfo.InvariantCulture, out double py) ? new System.Windows.Point(px, py) : null;
@@ -78,6 +81,7 @@ public sealed record StartupOptions
                 case "--key": if (Next() is { } key) o = o with { Steps = [.. o.Steps, key] }; break;
                 case "--mouse": o = o with { Mouse = Point(Next()) }; break;
                 case "--turn": o = o with { Turn = true }; break;
+                case "--time-edits": o = o with { TimeEdits = Next() }; break;
                 case "--ghost-bench": o = o with { GhostBench = int.TryParse(Next(), out int steps) ? steps : 0 }; break;
                 case "--library": o = o with { LibraryFolder = Next() }; break;
                 case "--center":

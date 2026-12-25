@@ -10,26 +10,42 @@ public readonly record struct TrackPoint(int Piece, double S, double X, double Y
 public readonly record struct VehicleStand(double X, double Y, double Orientation, double FrontX, double FrontY,
     double BackX, double BackY, TrackPoint At, int Way);
 
+/// <summary>Which track a centre line is: on the ground, elevated, or a ramp between the two.</summary>
+public enum TrackLevel { Ground, Elevated, Ramp }
+
 /// <summary>
-/// Ground track as a vehicle sees it: each piece's centre line (<see cref="Rails.CentreLine"/>) cut into short straight
-/// steps, joined to the pieces that continue it, so a point can be found near the cursor and walked along through
-/// curves. Elevated track and ramps are stage D: they are left out.
+/// Track as a vehicle sees it: each piece's centre line (<see cref="Rails.CentreLine"/>) cut into short straight
+/// steps, joined to the pieces that continue it on the same layer (a ramp joins one of each), so a point can be found
+/// near the cursor and walked along through curves and up and down ramps (m5-plan D6).
 /// </summary>
 public sealed class TrainTrack
 {
+    /// <summary>
+    /// How high a vehicle stands on a ramp by its centre's offset from the ramp's centre, toward the elevated end
+    /// (D7 item 5's <c>draw_data</c>: the same for every vehicle and both ways, symmetric about 1.5), and its slope.
+    /// </summary>
+    private static readonly (double Offset, double Height, double Slope)[] RampTable =
+    [
+        (-8, 0.019, 0.0094), (-6, 0.160, 0.080), (-4, 0.425, 0.192), (-2, 0.892, 0.271), (0, 1.5, 0.297),
+        (2, 2.108, 0.271), (4, 2.575, 0.192), (6, 2.840, 0.080), (8, 2.981, 0.0094),
+    ];
+
+    private readonly List<TrackLevel> _levels = [];
+    private readonly List<bool> _rampUpAlong = []; // a ramp's centre line climbs from its first point to its last
     private const int Steps = 24;
     private const double Cell = 8;
 
     private readonly List<(double X, double Y)[]> _lines = [];
     private readonly List<double[]> _lengths = []; // cumulative length at each step's start, the last the piece's length
     private readonly Dictionary<(long, long), List<int>> _cells = [];
-    private readonly Dictionary<(long, long), List<(int Piece, bool AtStart)>> _ends = [];
+    private readonly Dictionary<(long, long, bool), List<(int Piece, bool AtStart)>> _ends = [];
 
     public TrainTrack(IEnumerable<RailPiece> pieces)
     {
         foreach (var piece in pieces)
         {
-            if (piece.Elevated || piece.Shape == RailShape.Ramp || Rails.CentreLine(piece) is not { } c) continue;
+            if (Rails.CentreLine(piece) is not { } c) continue;
+            var pieceEnds = Rails.Ends(piece);
             var points = new (double X, double Y)[Steps + 1];
             var lengths = new double[Steps + 1];
             for (int n = 0; n <= Steps; n++)
@@ -42,6 +58,8 @@ public sealed class TrainTrack
             int index = _lines.Count;
             _lines.Add(points);
             _lengths.Add(lengths);
+            _levels.Add(piece.Shape == RailShape.Ramp ? TrackLevel.Ramp : piece.Elevated ? TrackLevel.Elevated : TrackLevel.Ground);
+            _rampUpAlong.Add(pieceEnds.Length == 2 && pieceEnds[1].Elevated && !pieceEnds[0].Elevated);
             var cells = new HashSet<(long, long)>();
             foreach (var p in points) cells.Add(CellOf(p.X, p.Y));
             foreach (var cell in cells)
@@ -49,15 +67,80 @@ public sealed class TrainTrack
                 if (!_cells.TryGetValue(cell, out var list)) _cells[cell] = list = [];
                 list.Add(index);
             }
-            AddEnd(points[0], index, true);
-            AddEnd(points[^1], index, false);
+            // The centre line runs from the piece's first end to its second; each end on its own layer.
+            AddEnd(points[0], pieceEnds[0].Elevated, index, true);
+            AddEnd(points[^1], pieceEnds[1].Elevated, index, false);
         }
     }
 
     public int Count => _lines.Count;
 
+    /// <summary>Which track a point is on.</summary>
+    public TrackLevel LevelOf(TrackPoint p) => _levels[p.Piece];
+
+    /// <summary>How high a vehicle centred at this point stands: 0 on the ground, 3 elevated, along a ramp by its table.</summary>
+    public double HeightAt(TrackPoint p) => RampAt(p).Height;
+
+    /// <summary>The slope there (height per tile, rising the way the piece's centre line runs); 0 off ramps.</summary>
+    public double SlopeAt(TrackPoint p) => RampAt(p).Slope;
+
+    private (double Height, double Slope) RampAt(TrackPoint p)
+    {
+        switch (_levels[p.Piece])
+        {
+            case TrackLevel.Ground: return (0, 0);
+            case TrackLevel.Elevated: return (Rails.ElevatedHeight, 0);
+        }
+        double length = _lengths[p.Piece][^1];
+        bool up = _rampUpAlong[p.Piece];
+        double offset = (up ? p.S : length - p.S) - length / 2;
+        double height, slope;
+        if (offset <= RampTable[0].Offset) (height, slope) = (RampTable[0].Height, RampTable[0].Slope);
+        else if (offset >= RampTable[^1].Offset) (height, slope) = (RampTable[^1].Height, RampTable[^1].Slope);
+        else
+        {
+            int i = 0;
+            while (RampTable[i + 1].Offset < offset) i++;
+            var (a, b) = (RampTable[i], RampTable[i + 1]);
+            double t = (offset - a.Offset) / (b.Offset - a.Offset);
+            (height, slope) = (a.Height + t * (b.Height - a.Height), a.Slope + t * (b.Slope - a.Slope));
+        }
+        return (height, up ? slope : -slope);
+    }
+
+    /// <summary>
+    /// The track a vehicle at (x, y) facing <paramref name="orientation"/> stands on (a blueprint says nothing of its layer,
+    /// D6): the nearest point within <paramref name="reach"/> on a centre line running along it (a bridge crossing over at
+    /// an angle doesn't count); a ramp first, as no other track shares its place; then elevated track, unless
+    /// <paramref name="elevatedTaken"/> (another vehicle there already took it), then the ground.
+    /// </summary>
+    public TrackPoint? PointUnder(double x, double y, double orientation, double reach, bool elevatedTaken = false)
+    {
+        double a = orientation * 2 * Math.PI, hx = Math.Sin(a), hy = -Math.Cos(a);
+        bool Along(TrackPoint p) => Math.Abs(p.Hx * hx + p.Hy * hy) > 0.9;
+        TrackPoint? On(TrackLevel level) => Nearest(x, y, reach, level, Along);
+        return On(TrackLevel.Ramp) ?? (elevatedTaken ? null : On(TrackLevel.Elevated)) ?? On(TrackLevel.Ground) ?? On(TrackLevel.Elevated);
+    }
+
+    /// <summary>
+    /// The nearest point within <paramref name="reach"/> on track of <paramref name="level"/>, else on a ramp (whose ends
+    /// run on to both layers); for a vehicle on a ramp, on any track. Null <paramref name="level"/>: any track.
+    /// </summary>
+    public TrackPoint? NearestOn(double x, double y, double reach, TrackLevel? level) => level switch
+    {
+        null => Nearest(x, y, reach),
+        TrackLevel.Ramp => Nearest(x, y, reach, TrackLevel.Ramp) ?? Nearest(x, y, reach),
+        { } l => Nearest(x, y, reach, l) ?? Nearest(x, y, reach, TrackLevel.Ramp),
+    };
+
+    /// <summary>Whether vehicles on these two levels share track: the same level, or one on a ramp.</summary>
+    public static bool Meet(TrackLevel a, TrackLevel b) => a == b || a == TrackLevel.Ramp || b == TrackLevel.Ramp;
+
     /// <summary>The nearest point of any centre line within <paramref name="reach"/> of (x, y), or null.</summary>
-    public TrackPoint? Nearest(double x, double y, double reach)
+    public TrackPoint? Nearest(double x, double y, double reach) => Nearest(x, y, reach, null, null);
+
+    /// <summary>The nearest point within <paramref name="reach"/> of (x, y) on track of one level (all with null), passing <paramref name="keep"/>.</summary>
+    public TrackPoint? Nearest(double x, double y, double reach, TrackLevel? level, Func<TrackPoint, bool>? keep = null)
     {
         TrackPoint? best = null;
         double bestD = reach;
@@ -70,6 +153,7 @@ public sealed class TrainTrack
                     foreach (int piece in list)
                     {
                         if (!seen.Add(piece)) continue;
+                        if (level is { } only && _levels[piece] != only) continue;
                         var line = _lines[piece];
                         for (int n = 0; n < Steps; n++)
                         {
@@ -79,9 +163,11 @@ public sealed class TrainTrack
                             double px = a.X + t * dx, py = a.Y + t * dy;
                             double d = Math.Sqrt((px - x) * (px - x) + (py - y) * (py - y));
                             if (d >= bestD) continue;
-                            bestD = d;
                             double len = Math.Sqrt(len2);
-                            best = new TrackPoint(piece, _lengths[piece][n] + t * len, px, py, dx / len, dy / len);
+                            var point = new TrackPoint(piece, _lengths[piece][n] + t * len, px, py, dx / len, dy / len);
+                            if (keep is not null && !keep(point)) continue;
+                            bestD = d;
+                            best = point;
                         }
                     }
         return best;
@@ -114,10 +200,11 @@ public sealed class TrainTrack
             // Off this piece's end: on to the piece meeting it there and running on the same way.
             var line = _lines[piece];
             var endPoint = dir > 0 ? line[^1] : line[0];
+            bool endElevated = EndElevated(piece, atStart: dir < 0);
             var (hx, hy) = dir > 0 ? Unit(line[^2], line[^1]) : Unit(line[1], line[0]);
             (int Piece, bool AtStart)? next = null;
             double bestDot = 0.5;
-            if (_ends.TryGetValue(Key(endPoint), out var meeting))
+            if (_ends.TryGetValue(Key(endPoint, endElevated), out var meeting))
                 foreach (var (other, atStart) in meeting)
                 {
                     if (other == piece) continue;
@@ -156,9 +243,12 @@ public sealed class TrainTrack
     }
 
     /// <summary>The track's heading at a point in turns (0 north, clockwise), for a wheel there; null off track.</summary>
-    public double? HeadingAt(double x, double y)
+    public double? HeadingAt(double x, double y) => HeadingAt(x, y, null);
+
+    /// <summary>As <see cref="HeadingAt(double, double)"/>, on track of one level, or that level and a ramp.</summary>
+    public double? HeadingAt(double x, double y, TrackLevel? level)
     {
-        if (Nearest(x, y, 0.5) is not { } p) return null;
+        if ((level is { } l ? Nearest(x, y, 0.5, l) ?? Nearest(x, y, 0.5, TrackLevel.Ramp) : Nearest(x, y, 0.5)) is not { } p) return null;
         double o = Math.Atan2(p.Hx, -p.Hy) / (2 * Math.PI);
         return o < 0 ? o + 1 : o;
     }
@@ -178,14 +268,21 @@ public sealed class TrainTrack
         return new TrackPoint(piece, s, a.X + t * (b.X - a.X), a.Y + t * (b.Y - a.Y), hx, hy);
     }
 
-    private void AddEnd((double X, double Y) p, int piece, bool atStart)
+    private bool EndElevated(int piece, bool atStart) => _levels[piece] switch
     {
-        var key = Key(p);
+        TrackLevel.Ground => false,
+        TrackLevel.Elevated => true,
+        _ => atStart != _rampUpAlong[piece],
+    };
+
+    private void AddEnd((double X, double Y) p, bool elevated, int piece, bool atStart)
+    {
+        var key = Key(p, elevated);
         if (!_ends.TryGetValue(key, out var list)) _ends[key] = list = [];
         list.Add((piece, atStart));
     }
 
-    private static (long, long) Key((double X, double Y) p) => ((long)Math.Round(p.X * 4), (long)Math.Round(p.Y * 4));
+    private static (long, long, bool) Key((double X, double Y) p, bool elevated) => ((long)Math.Round(p.X * 4), (long)Math.Round(p.Y * 4), elevated);
 
     private static (long, long) CellOf(double x, double y) => ((long)Math.Floor(x / Cell), (long)Math.Floor(y / Cell));
 

@@ -18,7 +18,8 @@ public readonly record struct Tint(double R, double G, double B, double A)
 public sealed record SpriteLayer(
     string File, int X, int Y, int Width, int Height,
     double ShiftX, double ShiftY, double Scale,
-    bool Shadow, Tint Tint, bool RuntimeTint, int Layer = RenderLayers.Object, double Angle = 0, double Stretch = 1, bool Overlay = false)
+    bool Shadow, Tint Tint, bool RuntimeTint, int Layer = RenderLayers.Object, double Angle = 0, double Stretch = 1, bool Overlay = false,
+    double SortY = 0)
 {
     public const double PixelsPerTile = 32;
     public double TilesWide => Width * Scale / PixelsPerTile;

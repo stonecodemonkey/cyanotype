@@ -51,7 +51,7 @@ public sealed class BlueprintCanvas : FrameworkElement
 
     private readonly List<int> _visible = [];
     /// <summary>Sprite draws of a frame: render layer, then entity order from the top down, then the entity's own layer order.</summary>
-    private readonly List<(int Layer, int Rank, int Item, int Index)> _draws = [];
+    private readonly List<(int Layer, double Y, int Rank, int Item, int Index)> _draws = [];
     private readonly List<int> _sorted = [];
     private SpriteCache? _sprites;
     private readonly List<int> _cells = [];
@@ -519,16 +519,17 @@ public sealed class BlueprintCanvas : FrameworkElement
                 int byY = items[a].PosY.CompareTo(items[b].PosY);
                 return byY != 0 ? byY : items[a].PosX.CompareTo(items[b].PosX);
             });
-            // Then by render layer: the hub's lower parts sit under the bays' tops beside it, and so on.
+            // Then by render layer: the hub's lower parts sit under the bays' tops beside it, and so on; within a layer by
+            // position, a sliced picture's strips each at its own (SortY: a ramp's front over a train on it).
             _draws.Clear();
             for (int rank = 0; rank < _sorted.Count; rank++)
             {
                 var layers = items[_sorted[rank]].Sprites!;
                 for (int k = 0; k < layers.Count; k++)
-                    if (!layers[k].Shadow) _draws.Add((layers[k].Layer, rank, _sorted[rank], k));
+                    if (!layers[k].Shadow) _draws.Add((layers[k].Layer, items[_sorted[rank]].PosY + layers[k].SortY, rank, _sorted[rank], k));
             }
             _draws.Sort();
-            foreach (var (_, _, i, k) in _draws)
+            foreach (var (_, _, _, i, k) in _draws)
             {
                 ref readonly var it = ref items[i];
                 var layer = it.Sprites![k];

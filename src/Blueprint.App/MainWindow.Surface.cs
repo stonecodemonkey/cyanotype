@@ -74,6 +74,22 @@ public partial class MainWindow
         : _surface?.Platform == true && _prototypes is not null ? _prototypes.EmptySpace
         : null;
 
+    /// <summary>Counts the edits that laid or took tiles: what was read from the tiles stays good until it moves.</summary>
+    private int _tileVersion;
+
+    private (Format.Blueprint? Blueprint, int Version, Prototypes? Prototypes) _tilesReadFor;
+
+    /// <summary>The tiles' names and masks, read again only when the tiles may have changed (step 5b: 11 ms on a 19,000-tile platform).</summary>
+    private void ReadTileMasksIfStale(Format.Blueprint blueprint)
+    {
+        var key = (blueprint, _tileVersion, _prototypes);
+        if (_tilesReadFor == key) return;
+        ReadTileMasks(blueprint);
+        _tilesReadFor = key;
+        _looseFor = default;
+        _surfaceChecks.Clear();
+    }
+
     private void ReadTileMasks(Format.Blueprint blueprint)
     {
         ReadTileNames(blueprint);
@@ -184,6 +200,22 @@ public partial class MainWindow
     /// cell): the game takes it, as a ghost, but builds it only once it joins the platform
     /// (checked by the user, 2026-12-19). Without a hub (a part of a ship) nothing is checked.
     /// </summary>
+    private (Format.Blueprint? Blueprint, int Version, Surface? Surface, string Hubs) _looseFor;
+
+    /// <summary>As <see cref="LooseFoundation"/>, walked again only when the tiles, the surface or a hub moved.</summary>
+    private HashSet<(int X, int Y)> LooseFoundationIfStale(Format.Blueprint blueprint)
+    {
+        var hubs = new System.Text.StringBuilder();
+        if (_prototypes is not null)
+            foreach (var e in blueprint.Entities)
+                if (_prototypes.Find(e.Name) is { Type: "space-platform-hub" }) hubs.Append(e.X).Append(',').Append(e.Y).Append(',').Append(e.Direction).Append(';');
+        var key = (blueprint, _tileVersion, _surface, hubs.ToString());
+        if (_looseFor == key) return _looseTiles;
+        LooseFoundation(blueprint);
+        _looseFor = key;
+        return _looseTiles;
+    }
+
     private HashSet<(int X, int Y)> LooseFoundation(Format.Blueprint blueprint)
     {
         _looseTiles = [];
@@ -227,9 +259,27 @@ public partial class MainWindow
     }
 
     /// <summary>Tints the placed buildings the game wouldn't build as they stand, and says how many there are.</summary>
+    /// <summary>
+    /// Each building's last surface check, by its JSON, with what it was checked at: good while the tiles and the surface
+    /// stay (cleared when they change) and the building keeps its name, place and direction.
+    /// </summary>
+    private readonly Dictionary<System.Text.Json.Nodes.JsonObject, (string Name, double X, double Y, int Direction, Surface? Surface, PlacementCheck Check)> _surfaceChecks =
+        new(ReferenceEqualityComparer.Instance);
+
+    private PlacementCheck CheckSurfaceCached(EntityInfo info, BlueprintEntity e)
+    {
+        if (_surfaceChecks.TryGetValue(e.Json, out var c) && c.Name == e.Name && c.X == e.X && c.Y == e.Y && c.Direction == e.Direction
+            && ReferenceEquals(c.Surface, _surface))
+            return c.Check;
+        var check = CheckSurface(info, e);
+        _surfaceChecks[e.Json] = (e.Name, e.X, e.Y, e.Direction, _surface, check);
+        return check;
+    }
+
     private string CheckPlaced(Format.Blueprint blueprint, Scene scene)
     {
-        ReadTileMasks(blueprint);
+        ReadTileMasksIfStale(blueprint);
+        if (_surfaceChecks.Count > 2 * blueprint.Entities.Count + 1000) _surfaceChecks.Clear(); // removed buildings' entries
         var problems = new List<(Rect, bool)>();
         _problemWhy = [];
         _hoverProblem = -1;
@@ -240,7 +290,7 @@ public partial class MainWindow
             {
                 var e = blueprint.Entities[i];
                 if (_prototypes.Find(e.Name) is not { } info) continue;
-                var check = CheckSurface(info, e);
+                var check = CheckSurfaceCached(info, e);
                 if (check.Verdict == Verdict.Allowed) continue;
                 ref readonly var it = ref scene.Items[i];
                 problems.Add((new Rect(it.X, it.Y, it.W, it.H), check.Verdict == Verdict.Refused));
@@ -248,7 +298,7 @@ public partial class MainWindow
                 first ??= check.Why;
                 if (check.Why is not null) _problemWhy[i] = check.Why;
             }
-        var loose = LooseFoundation(blueprint);
+        var loose = LooseFoundationIfStale(blueprint);
         foreach (var (x, y) in loose) problems.Add((new Rect(x, y, 1, 1), false));
         Canvas.Problems = problems;
         var parts = new List<string>();

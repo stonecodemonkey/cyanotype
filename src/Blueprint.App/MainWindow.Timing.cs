@@ -1,0 +1,132 @@
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Blueprint.Render;
+
+namespace Blueprint.App;
+
+/// <summary>
+/// Dev (<c>--time-edits FILE</c>, m5-plan D8 step 5b): times the work an edit does on the UI thread on the blueprint
+/// opened (the edit, the scene laid out again, the view drawn), each several times, and writes the report to FILE.
+/// </summary>
+public partial class MainWindow
+{
+    private const int TimingRepeats = 7;
+
+    private async Task TimeEditsAsync(string report)
+    {
+        var lines = new List<string>();
+        if (_history is null || Canvas.Scene is not { } first || _options.BlueprintFile is not { } file)
+        {
+            File.WriteAllText(report, "No blueprint open.");
+            Close();
+            return;
+        }
+        await Task.Delay(2500); // sprites load in the background
+        var bounds = first.Bounds;
+        Canvas.CenterOn(new Point(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2), 16);
+        lines.Add($"{Path.GetFileName(file)}: {_history.Blueprint.Entities.Count:N0} entities, view {Canvas.ActualWidth:F0} x {Canvas.ActualHeight:F0}");
+
+        void Time(string what, Action setUp, Action act, Action? after = null)
+        {
+            var ms = new List<double>();
+            for (int k = 0; k < TimingRepeats; k++)
+            {
+                setUp();
+                var watch = Stopwatch.StartNew();
+                act();
+                ms.Add(watch.Elapsed.TotalMilliseconds);
+                after?.Invoke();
+            }
+            ms.Sort();
+            lines.Add($"{what,-34} median {ms[ms.Count / 2],7:F1} ms   max {ms[^1],7:F1} ms");
+        }
+        void Draw()
+        {
+            var target = new RenderTargetBitmap((int)Canvas.ActualWidth, (int)Canvas.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+            target.Render(Canvas);
+        }
+
+        string text = File.ReadAllText(file);
+        double right = bounds.Right + 4, middle = Math.Floor(bounds.Y + bounds.Height / 2) + 0.5;
+        var spot = new Point(Math.Floor(right) + 0.5, middle);
+        // a spot a belt can go, with room for a drag of one more (on a platform, on its foundation)
+        Take("transport-belt");
+        foreach (var t in _history.Blueprint.Tiles)
+        {
+            var p = new Point(t.X + 0.5, t.Y + 0.5);
+            if (Canvas.Scene!.ItemAt(p) >= 0 || Canvas.Scene.ItemAt(new Point(p.X, p.Y + 1)) >= 0) continue;
+            int before = _history.Blueprint.Entities.Count;
+            _mouseWorld = p;
+            Place(p, first: true);
+            if (_history.Blueprint.Entities.Count == before) continue;
+            Undo();
+            spot = p;
+            break;
+        }
+        Take(null);
+        lines.Add($"belt spot {spot}");
+
+        Time("scene laid out (Scene.Build)", () => { }, () => Scene.Build(_history.Blueprint, _prototypes, Canvas.Scene?.Tiles, _surface?.Platform));
+        {
+            var stages = new Dictionary<string, List<double>>();
+            var clock = new Stopwatch();
+            Scene.Mark = stage => { (stages.TryGetValue(stage, out var l) ? l : stages[stage] = []).Add(clock.Elapsed.TotalMilliseconds); clock.Restart(); };
+            for (int k = 0; k < TimingRepeats; k++)
+            {
+                clock.Restart();
+                var built = Scene.Build(_history.Blueprint, _prototypes, Canvas.Scene?.Tiles, _surface?.Platform);
+                Scene.Mark("constructor (index)");
+            }
+            Scene.Mark = null;
+            foreach (var (stage, ms) in stages) { ms.Sort(); lines.Add($"   {stage,-31} median {ms[ms.Count / 2],7:F1} ms"); }
+        }
+        {
+            // what an edit does after the scene: Rebuild's other steps and OnEdited's
+            var ms = new List<double>();
+            var parts = new Dictionary<string, List<double>>();
+            void Part(string name, Action a) { var w = Stopwatch.StartNew(); a(); (parts.TryGetValue(name, out var l) ? l : parts[name] = []).Add(w.Elapsed.TotalMilliseconds); }
+            for (int k = 0; k < TimingRepeats; k++)
+            {
+                Scene? scene = null;
+                Part("Scene.Build", () => scene = Scene.Build(_history.Blueprint, _prototypes, Canvas.Scene?.Tiles, _surface?.Platform));
+                Part("Canvas.Scene =", () => Canvas.Scene = scene);
+                Part("ShowCounts", () => ShowCounts(_history.Blueprint, scene!));
+                Part("  ReadTileMasks (uncached)", () => ReadTileMasks(_history.Blueprint));
+                Part("  LooseFoundation (uncached)", () => LooseFoundation(_history.Blueprint));
+                Part("  CheckSurface x all (uncached)", () => { foreach (var e in _history.Blueprint.Entities) if (_prototypes!.Find(e.Name) is { } info) CheckSurface(info, e); });
+                Part("UpdateGhost", UpdateGhost);
+                Part("UpdateUndoButtons", UpdateUndoButtons);
+                Part("RefreshSettings", RefreshSettings);
+                Part("view drawn", Draw);
+            }
+            foreach (var (name, l) in parts) { l.Sort(); lines.Add($"   edit: {name,-25} median {l[l.Count / 2],7:F1} ms"); }
+        }
+        Time("view drawn, zoom 16", () => { }, Draw);
+        Time("view drawn, zoom 4 (icons)", () => Canvas.CenterOn(new Point(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2), 4), Draw,
+            () => Canvas.CenterOn(new Point(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2), 16));
+        Time("ghost of a belt in hand", () => { Take("transport-belt"); _mouseWorld = spot; }, UpdateGhost);
+        Time("belt placed (click)", () => { Take("transport-belt"); _mouseWorld = spot; }, () => Place(spot, first: true), () => Undo());
+        Time("undo of a placed belt", () => { Take("transport-belt"); Place(spot, first: true); }, () => Undo());
+        Time("belt drag, one tile more", () => { Take("transport-belt"); Place(spot, first: true); },
+            () => Place(new Point(spot.X, spot.Y + 1), first: false), () => { Undo(); });
+        var victim = _history.Blueprint.Entities[_history.Blueprint.Entities.Count / 2];
+        Time("one building deleted", () => { }, () => _history.Apply(new Blueprint.Format.RemoveEntities([victim])), () => Undo());
+        Take(null);
+        var quarter = new Rect(bounds.X, bounds.Y, bounds.Width / 2, bounds.Height / 2);
+        Time("copy of a quarter (box)", () => SetTool(Tool.Copy), () => SelectionDone(quarter));
+        var pasteAt = new Point(Math.Floor(right + quarter.Width / 2) + 0.5, Math.Floor(bounds.Y + quarter.Height / 2) + 0.5);
+        Time("paste of that quarter", () => { SetTool(Tool.Copy); SelectionDone(quarter); _mouseWorld = pasteAt; UpdateGhost(); },
+            () => PlacePrintAt(pasteAt, first: true), () => Undo());
+        Time("ghost of the quarter in hand", () => { SetTool(Tool.Copy); SelectionDone(quarter); _mouseWorld = pasteAt; }, UpdateGhost);
+        Take(null);
+        Time("blueprint opened (decode + scene)", () => { }, () => Open(text, Path.GetFileName(file)));
+
+        File.WriteAllLines(report, lines);
+        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
+        Close();
+    }
+}

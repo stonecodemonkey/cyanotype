@@ -106,7 +106,8 @@ public partial class MainWindow : Window
         if (_options.BlueprintFile is { } path) Open(File.ReadAllText(path), Path.GetFileName(path));
         if (_options.Generate is { } count || _options.Bench) Generate(_options.Generate ?? 20000);
         if (_options.Bench) await RunBenchmarkAsync();
-        if (_options.Screenshot is { } shot) await SaveScreenshotAsync(shot);
+        if (_options.TimeEdits is { } times) await TimeEditsAsync(times);
+        else if (_options.Screenshot is { } shot) await SaveScreenshotAsync(shot);
     }
 
     /// <summary>Saves every blueprint string in a text file into the library folder, reports what it made, and closes.</summary>

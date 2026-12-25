@@ -47,6 +47,13 @@ public sealed record RotatedPicture(IReadOnlyList<RotatedLayer> Layers)
 /// A locomotive's or wagon's prototype as the designer uses it (m5-plan §5): how it stands on track, how it is drawn,
 /// its boxes, and what its window shows.
 /// </summary>
+/// <summary>
+/// How a vehicle stands off the ground (D6): its height and rise (height per tile, climbing the way it faces) at its
+/// centre and at each joint; <see cref="OnRamp"/> picks the sloped pictures, <see cref="Raised"/> the elevated layers.
+/// </summary>
+public readonly record struct Lift(double Height, double Rise, double FrontHeight, double FrontRise, double BackHeight, double BackRise,
+    bool OnRamp, bool Raised);
+
 public sealed record RollingStockArt(
     double JointDistance, double ConnectionDistance, Box Collision, Tint Color, bool CopyColorDefault,
     RotatedPicture? Body, RotatedPicture? Wheels, RotatedPicture? CannonBase, RotatedPicture? CannonBarrel,
@@ -58,6 +65,34 @@ public sealed record RollingStockArt(
 
     /// <summary>A cargo wagon's slots (<c>inventory_size</c>); an artillery wagon's ammo slots.</summary>
     public int InventorySize { get; init; }
+
+    /// <summary>
+    /// The pictures on a ramp (<c>sloped</c>): per straight heading (north, east, south, west; north and east only where
+    /// the back looks like the front), 40 frames, the 20th level, fewer climbing the way it faces, more going down.
+    /// </summary>
+    public RotatedPicture? BodySloped { get; init; }
+    public RotatedPicture? WheelsSloped { get; init; }
+    public RotatedPicture? CannonBaseSloped { get; init; }
+    public RotatedPicture? CannonBarrelSloped { get; init; }
+
+    /// <summary>Degrees of apparent slope between sloped frames (<c>slope_angle_between_frames</c>).</summary>
+    public double SlopeStep { get; init; } = 1.333;
+
+    /// <summary>
+    /// The sloped frame for a heading and a rise (height per tile, climbing the way it faces): the apparent angle,
+    /// atan(rise × <see cref="ProjectionY"/>), in steps of <see cref="SlopeStep"/> from the heading's level frame
+    /// (fitted to the game's shots of a locomotive at every 2 tiles along a ramp, up and down, D8 step 5).
+    /// </summary>
+    public SpriteLayer SlopedFrame(RotatedLayer layer, double orientation, double rise)
+    {
+        int headings = Math.Max(1, layer.Count / 40);
+        int h = (int)Math.Round(((orientation % 1) + 1) % 1 * 4) % 4;
+        if (h >= headings) { h -= 2; rise = -rise; }
+        h = Math.Clamp(h, 0, headings - 1);
+        int k = (int)Math.Round(Math.Atan(Math.Abs(rise) * ProjectionY) * 180 / Math.PI / SlopeStep);
+        int i = rise >= 0 ? 20 - Math.Min(k, 20) : 20 + Math.Min(k, 19);
+        return layer.Frames[Math.Clamp(h * 40 + i, 0, layer.Count - 1)];
+    }
 
     /// <summary>The types that are rolling stock.</summary>
     public static readonly IReadOnlySet<string> Types = new HashSet<string>(StringComparer.Ordinal)
@@ -92,6 +127,11 @@ public sealed record RollingStockArt(
         bool Flag(string name) => p.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
         RotatedPicture? Rotated(string name) =>
             p.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Object && v.TryGetProperty("rotated", out var r) ? RotatedPicture.Read(r) : null;
+        RotatedPicture? Sloped(string name) =>
+            p.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Object && v.TryGetProperty("sloped", out var r) ? RotatedPicture.Read(r) : null;
+        double SlopeStep(string name) =>
+            p.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Object && v.TryGetProperty("slope_angle_between_frames", out var s)
+            && s.ValueKind == JsonValueKind.Number ? s.GetDouble() : 1.333;
 
         Box collision = p.TryGetProperty("collision_box", out var cb) && Prototypes.TryReadBox(cb, out var b) ? b : new Box(-0.6, -2.4, 0.6, 2.4);
         var color = new Tint(0.92, 0.07, 0, 1);
@@ -108,6 +148,9 @@ public sealed record RollingStockArt(
         {
             FuelCategories = fuel == 0 ? [] : FuelCategoriesOf(es),
             InventorySize = (int)Num("inventory_size", 0),
+            BodySloped = Sloped("pictures"), WheelsSloped = Sloped("wheels"),
+            CannonBaseSloped = Sloped("cannon_base_pictures"), CannonBarrelSloped = Sloped("cannon_barrel_pictures"),
+            SlopeStep = SlopeStep("pictures"),
         };
     }
 
@@ -125,37 +168,62 @@ public sealed record RollingStockArt(
     /// <paramref name="wheelHeadings"/> where track runs under it; an artillery wagon's cannon, parked along it.
     /// Shifts are relative to the vehicle's position.
     /// </summary>
-    public List<SpriteLayer> Layers(double orientation, Tint? color, double? frontWheel = null, double? backWheel = null)
+    public List<SpriteLayer> Layers(double orientation, Tint? color, double? frontWheel = null, double? backWheel = null, Lift? lift = null)
     {
         var layers = new List<SpriteLayer>();
         double p = Project(orientation);
         double a = orientation * 2 * Math.PI, hx = Math.Sin(a), hy = -Math.Cos(a), half = JointDistance / 2;
-        if (Wheels is { } wheels)
-            foreach (var (sx, wheel) in new[] { (half, frontWheel), (-half, backWheel) })
+        var l0 = lift ?? default;
+        bool sloped = lift is { OnRamp: true };
+        // Raised: drawn up by the height, in the elevated layers; the shadow stays on the ground, moved east by
+        // train_on_elevated_rail_shadow_shift_multiplier's x times the height (D6).
+        // The wheels keep their own layer, under the deck, each at its joint's height but sorted with the body, so the
+        // ramp's front hides them as in the game.
+        SpriteLayer Raise(SpriteLayer f, double height, bool keepLayer = false) => height <= 0 && l0.Height <= 0 ? f
+            : f.Shadow ? f with { ShiftX = f.ShiftX + ShadowShift * height }
+            : f with { ShiftY = f.ShiftY - height, Layer = l0.Raised && !keepLayer ? ElevatedLayer : f.Layer,
+                SortY = !l0.OnRamp || (l0.Raised && !keepLayer) ? f.SortY : f.SortY - l0.Height + RampSort - (keepLayer ? WheelSort : 0) };
+        if (((sloped ? WheelsSloped : null) ?? Wheels) is { } wheels)
+            foreach (var (sx, wheel, height, rise) in new[] { (half, frontWheel, l0.FrontHeight, l0.FrontRise), (-half, backWheel, l0.BackHeight, l0.BackRise) })
                 foreach (var l in wheels.Layers)
                 {
-                    var f = l.Frame(Project(wheel ?? orientation));
-                    layers.Add(f with { ShiftX = f.ShiftX + hx * sx, ShiftY = f.ShiftY + hy * sx });
+                    var f = sloped && WheelsSloped is not null ? SlopedFrame(l, orientation, rise) : l.Frame(Project(wheel ?? orientation));
+                    layers.Add(Raise(f with { ShiftX = f.ShiftX + hx * sx, ShiftY = f.ShiftY + hy * sx }, height, keepLayer: true));
                 }
-        if (Body is { } body)
+        if (((sloped ? BodySloped : null) ?? Body) is { } body)
             foreach (var l in body.Layers)
             {
-                var f = l.Frame(p);
-                layers.Add(f.RuntimeTint ? f with { Tint = color ?? Color, RuntimeTint = false, Overlay = true } : f);
+                var f = sloped && BodySloped is not null ? SlopedFrame(l, orientation, l0.Rise) : l.Frame(p);
+                layers.Add(Raise(f.RuntimeTint ? f with { Tint = color ?? Color, RuntimeTint = false, Overlay = true } : f, l0.Height));
             }
         // The cannon parks along the wagon: moved along its heading by the shift for a wagon running up and down or
         // across the screen, blended by the heading in between.
         double along = CannonShiftHorizontal * hx * hx + CannonShiftVertical * hy * hy;
         double up = CannonHeight * CannonRise;
-        foreach (var part in new[] { CannonBarrel, CannonBase }) // the base covers the barrel's inner end
-            if (part is not null)
-                foreach (var l in part.Layers)
+        foreach (var (part, slopedPart) in new[] { (CannonBarrel, CannonBarrelSloped), (CannonBase, CannonBaseSloped) }) // the base covers the barrel's inner end
+            if (((sloped ? slopedPart : null) ?? part) is { } picture)
+                foreach (var l in picture.Layers)
                 {
-                    var f = l.Frame(p);
-                    layers.Add(f with { ShiftX = f.ShiftX + hx * along, ShiftY = f.ShiftY + hy * along - (f.Shadow ? 0 : up) });
+                    var f = sloped && slopedPart is not null ? SlopedFrame(l, orientation, l0.Rise) : l.Frame(p);
+                    layers.Add(Raise(f with { ShiftX = f.ShiftX + hx * along, ShiftY = f.ShiftY + hy * along - (f.Shadow ? 0 : up) }, l0.Height));
                 }
         return layers;
     }
+
+    /// <summary>How far east a raised vehicle's shadow moves per tile of height (<c>train_on_elevated_rail_shadow_shift_multiplier</c> x).</summary>
+    public static double ShadowShift { get; set; } = Math.Sqrt(2);
+
+    /// <summary>
+    /// On a ramp a vehicle stays in its own layer, sorted by where it is drawn (its position less its height, plus
+    /// this), among the ramp's strips (<c>slice_origin</c>), so the ramp's front draws over it as in the game's shots.
+    /// </summary>
+    public static double RampSort { get; set; }
+
+    /// <summary>How much earlier a vehicle's wheels sort on a ramp than its body: behind the ramp's rails, as the game hides them.</summary>
+    public static double WheelSort { get; set; } = 1;
+
+    /// <summary>The render layer of a vehicle on elevated track (a ramp's keeps its own).</summary>
+    public static readonly int ElevatedLayer = RenderLayers.Of("elevated-object");
 
     /// <summary>
     /// The selection box's centre offset from the vehicle's position, in screen terms, as the game's

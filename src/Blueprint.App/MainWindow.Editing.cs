@@ -126,6 +126,7 @@ public partial class MainWindow
     private void OnEdited(IEdit edit)
     {
         _tilesChanged = TouchesTiles(edit);
+        if (_tilesChanged) _tileVersion++;
         Rebuild();
         UpdateUndoButtons();
         RefreshSettings();
