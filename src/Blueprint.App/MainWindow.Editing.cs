@@ -128,7 +128,7 @@ public partial class MainWindow
 
     private bool _tilesChanged;   // the last edit laid or took tiles: draw them afresh
 
-    private static bool TouchesTiles(IEdit edit) => edit is SetTiles or RemoveTiles || edit is CombinedEdit c && c.Edits.Any(TouchesTiles);
+    private static bool TouchesTiles(IEdit edit) => edit is SetTiles or RemoveTiles or MoveAll || edit is CombinedEdit c && c.Edits.Any(TouchesTiles);
 
     private void OnEdited(IEdit edit)
     {
@@ -137,6 +137,7 @@ public partial class MainWindow
         if (!InfoOnly(edit)) Rebuild();
         else if (Canvas.Scene is { } scene) ShowCounts(_history!.Blueprint, scene); // label, description, icons: nothing drawn changes
         ShowHeaderName(_history!.Blueprint);
+        ShowGridCell(_history.Blueprint);
         UpdateUndoButtons();
         RefreshSettings();
         RefreshSetup();
@@ -604,6 +605,7 @@ public partial class MainWindow
         }
         if (SettingsOpen && e.Key == Key.Escape && Keyboard.FocusedElement == BuildingSearchBox && CloseBuildingSearch()) return true;
         if (Keyboard.FocusedElement is TextBox) return false;
+        if (MoveHandGrid(e)) return true;
         // Esc with an empty hand closes the setup panel (over a planner's window too), as the game's windows close.
         if (SetupOpen && e.Key == Key.Escape && modifiers == ModifierKeys.None && !(HandFull || _tool != Tool.None || _cursorItem is not null || _copied is not null))
         {

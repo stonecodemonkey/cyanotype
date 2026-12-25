@@ -206,6 +206,46 @@ public sealed class BlueprintCanvas : FrameworkElement
     private IReadOnlyList<(Rect Box, CursorBox Art, double Angle)> _cursorBoxes = [];
 
     /// <summary>
+    /// A gridded blueprint's cell, in world tiles (docs/blueprint-setup.md §4.2): a green dashed frame, as the game's
+    /// preview draws it, and faint ones a cell around it to line neighbours up by. Null for none.
+    /// </summary>
+    public Rect? GridCell
+    {
+        get => _gridCell;
+        set
+        {
+            if (_gridCell == value) return;
+            _gridCell = value;
+            InvalidateVisual();
+        }
+    }
+
+    private Rect? _gridCell;
+
+    private static readonly Brush GridCellBrush = Frozen(new SolidColorBrush(Color.FromRgb(0x50, 0xE0, 0x50)));
+    private static readonly Brush GridRepeatBrush = Frozen(new SolidColorBrush(Color.FromArgb(0x60, 0x50, 0xE0, 0x50)));
+
+    private static Brush Frozen(Brush brush)
+    {
+        brush.Freeze();
+        return brush;
+    }
+
+    private void DrawGridCell(DrawingContext dc)
+    {
+        if (_gridCell is not { } cell) return;
+        double s = Scale;
+        var repeat = new Pen(GridRepeatBrush, 1 / s) { DashStyle = new DashStyle([4, 4], 0) };
+        repeat.Freeze();
+        for (int i = -1; i <= 1; i++)
+            for (int j = -1; j <= 1; j++)
+                if (i != 0 || j != 0) dc.DrawRectangle(null, repeat, new Rect(cell.X + i * cell.Width, cell.Y + j * cell.Height, cell.Width, cell.Height));
+        var pen = new Pen(GridCellBrush, 2 / s) { DashStyle = new DashStyle([4, 3], 0) };
+        pen.Freeze();
+        dc.DrawRectangle(null, pen, cell);
+    }
+
+    /// <summary>
     /// The game's marks over everything, at points in world tiles, each layer turned its way: an
     /// inserter's yellow bar where it picks up and yellow triangle where it drops.
     /// </summary>
@@ -634,6 +674,7 @@ public sealed class BlueprintCanvas : FrameworkElement
     /// <summary>The cursor boxes, the mining bar and the copy and cut tools' box, over everything. Drawn in world tiles.</summary>
     private void DrawTools(DrawingContext dc)
     {
+        DrawGridCell(dc);
         DrawCursorBoxes(dc);
         foreach (var (x, y, sprite) in _marks)
             if (_sprites?.Get(sprite) is { } image) DrawLayer(dc, image, x, y, sprite);

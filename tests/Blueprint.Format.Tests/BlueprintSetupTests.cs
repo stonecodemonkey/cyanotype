@@ -173,4 +173,73 @@ public sealed class BlueprintSetupTests
         history.Apply(new SetKeys("Icons", [("icons", new JsonArray())]));
         Assert.AreEqual("2", BlueprintSetup.Label(bp.Json));
     }
+
+    [TestMethod]
+    public void GridKeysAreReadAndWrittenWhereTheGameHasThem()
+    {
+        var basic = Parse("""{"snap-to-grid":{"x":100,"y":100},"absolute-snapping":true,"position-relative-to-grid":{"x":17,"y":69},"icons":[],"entities":[],"item":"blueprint","version":1}""");
+        Assert.AreEqual(new GridSettings(100, 100, true, 17, 69), BlueprintSetup.Grid(basic.Json));
+        var relative = Parse("""{"snap-to-grid":{"x":16,"y":24},"icons":[],"entities":[],"item":"blueprint","version":1}""");
+        Assert.AreEqual(new GridSettings(16, 24), BlueprintSetup.Grid(relative.Json));
+        Assert.IsNull(BlueprintSetup.Grid(Parse("""{"item":"blueprint"}""").Json));
+
+        // Written in the export order, and undone to the same JSON.
+        var bp = Parse("""{"description":"D","icons":[],"entities":[],"item":"blueprint","label":"A","version":1}""");
+        string before = bp.Json.ToJsonString();
+        var history = new EditHistory(bp);
+        history.Apply(new SetKeys("Grid", BlueprintSetup.GridValues(new GridSettings(9, 14, true, 5, 2))));
+        Assert.AreEqual("description,snap-to-grid,absolute-snapping,position-relative-to-grid,icons,entities,item,label,version", Keys(bp.Json));
+        history.Apply(new SetKeys("Relative", BlueprintSetup.GridValues(new GridSettings(9, 14))));
+        Assert.AreEqual("description,snap-to-grid,icons,entities,item,label,version", Keys(bp.Json));
+        history.Undo();
+        history.Undo();
+        Assert.AreEqual(before, bp.Json.ToJsonString());
+
+        Assert.AreEqual(5, BlueprintSetup.Mod(-40, 9));
+        Assert.AreEqual(2, BlueprintSetup.Mod(-40, 14));
+    }
+
+    [TestMethod]
+    public void MoveAllMovesBuildingsAndTilesAndUndoesExactly()
+    {
+        var bp = Parse("""{"entities":[{"entity_number":1,"name":"wooden-chest","position":{"x":0.5,"y":1.5}}],"tiles":[{"position":{"x":-1,"y":2},"name":"concrete"}],"item":"blueprint","version":1}""");
+        string before = bp.Json.ToJsonString();
+        var history = new EditHistory(bp);
+        history.Apply(new MoveAll(4, -2));
+        Assert.AreEqual((4.5, -0.5), (bp.Entities[0].X, bp.Entities[0].Y));
+        Assert.AreEqual(new BlueprintTile("concrete", 3, 0), bp.Tiles[0]);
+        history.Undo();
+        Assert.AreEqual(before, bp.Json.ToJsonString());
+    }
+
+    [TestMethod]
+    public void TheCellInHandTurnsAndFlipsWithTheContents()
+    {
+        // A 9x14 cell from 0,0, a chest at its corner tile; turned about a tile corner, the cell stays whole tiles around it.
+        var held = new HeldBlueprint([(JsonObject)JsonNode.Parse("""{"entity_number":1,"name":"wooden-chest","position":{"x":0.5,"y":0.5}}""")!], [], [], 1);
+        held.SetGrid(new GridSettings(9, 14, true, 5, 2));
+        held.Rotate(4, 8, clockwise: true, e => e.Direction);
+        Assert.AreEqual((-2, 4, 14, 9), held.Cell);
+        Assert.AreEqual((14, 9), (held.Grid!.Width, held.Grid.Height));
+        var chest = held.Entities[0];
+        Assert.IsTrue(chest.X > held.Cell.X && chest.X < held.Cell.X + 14 && chest.Y > held.Cell.Y && chest.Y < held.Cell.Y + 9);
+        Assert.AreEqual((5, 2), (held.Grid.OffsetX, held.Grid.OffsetY), "a turn keeps the offset");
+        held.Rotate(4, 8, clockwise: false, e => e.Direction);
+        Assert.AreEqual((0, 0, 9, 14), held.Cell);
+        held.Flip(4, 8, horizontal: true, e => (e.Direction, e.Mirror));
+        Assert.AreEqual((-1, 0, 9, 14), held.Cell);
+        Assert.AreEqual(7.5, held.Entities[0].X); // the chest at the cell's far corner tile
+        held.Move(3, 5);
+        Assert.AreEqual((2, 5, 9, 14), held.Cell);
+
+        // Encoded, positions count from the cell's corner and the grid is written.
+        var json = (JsonObject)BlueprintString.Decode(held.Encode())["blueprint"]!;
+        Assert.AreEqual(new GridSettings(9, 14, true, 5, 2), BlueprintSetup.Grid(json));
+        var e = (JsonObject)json["entities"]![0]!;
+        Assert.AreEqual(8.5, e["position"]!["x"]!.GetValue<double>());
+        Assert.AreEqual(0.5, e["position"]!["y"]!.GetValue<double>());
+
+        held.MoveAbsoluteGrid(-6, 13);
+        Assert.AreEqual((8, 1), (held.Grid!.OffsetX, held.Grid.OffsetY));
+    }
 }

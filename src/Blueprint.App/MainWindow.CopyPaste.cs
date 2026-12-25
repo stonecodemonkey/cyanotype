@@ -181,8 +181,10 @@ public partial class MainWindow
             Message("That blueprint is empty.");
             return;
         }
+        held.SetGrid(BlueprintSetup.Grid(blueprint.Json)); // blueprint-setup §4.3
         TakePrint(held);
-        Message($"{blueprint.Label ?? "Blueprint"} in hand ({Count(held.Entities.Count, held.Tiles.Count)}): click to place, R turns, H and V flip, Q puts it away.");
+        string grid = held.Grid is { } g ? $", on a {g.Width}×{g.Height} grid{(g.Absolute ? " (absolute: Ctrl+arrows move it)" : "")}" : "";
+        Message($"{blueprint.Label ?? "Blueprint"} in hand ({Count(held.Entities.Count, held.Tiles.Count)}{grid}): click to place, R turns, H and V flip, Q puts it away.");
     }
 
     /// <summary>A blueprint string's blueprint: itself, or a book's active one (else its first).</summary>
@@ -220,22 +222,25 @@ public partial class MainWindow
     // ---- Where a blueprint in hand stands ----
 
     /// <summary>Everything in hand's outline, in whole tiles: the buildings' footprints and the tiles.</summary>
-    private Rect PrintBounds()
+    private Rect PrintBounds() => ContentsBounds(_print!.Entities, _print.Tiles) ?? new Rect(0, 0, 1, 1);
+
+    /// <summary>The outline of buildings and tiles in whole tiles (footprints and tiles), or null for none.</summary>
+    private Rect? ContentsBounds(IEnumerable<BlueprintEntity> entities, IEnumerable<BlueprintTile> tiles)
     {
         double left = double.MaxValue, top = double.MaxValue, right = double.MinValue, bottom = double.MinValue;
-        foreach (var e in _print!.Entities)
+        foreach (var e in entities)
         {
             var info = _prototypes?.Find(e.Name);
             var r = info is not null ? FootprintOf(info, e) : new Rect(e.X - 0.5, e.Y - 0.5, 1, 1);
             left = Math.Min(left, r.Left); top = Math.Min(top, r.Top);
             right = Math.Max(right, r.Right); bottom = Math.Max(bottom, r.Bottom);
         }
-        foreach (var t in _print.Tiles)
+        foreach (var t in tiles)
         {
             left = Math.Min(left, t.X); top = Math.Min(top, t.Y);
             right = Math.Max(right, t.X + 1); bottom = Math.Max(bottom, t.Y + 1);
         }
-        if (left > right) return new Rect(0, 0, 1, 1);
+        if (left > right) return null;
         left = Math.Floor(left + 0.01); top = Math.Floor(top + 0.01);
         return new Rect(left, top, Math.Max(1, Math.Ceiling(right - 0.01) - left), Math.Max(1, Math.Ceiling(bottom - 0.01) - top));
     }
@@ -246,11 +251,42 @@ public partial class MainWindow
     /// <summary>Moves the blueprint in hand so its outline is centred on the cursor, snapped to its grid.</summary>
     private void SnapPrint(Point world)
     {
+        if (_print!.Grid is { Absolute: true } absolute)
+        {
+            SnapPrintAbsolute(world, absolute);
+            return;
+        }
         var bounds = PrintBounds();
         int grid = PrintGrid;
         int dx = (int)Math.Round((world.X - bounds.Width / 2 - bounds.Left) / grid) * grid;
         int dy = (int)Math.Round((world.Y - bounds.Height / 2 - bounds.Top) / grid) * grid;
         _print!.Move(dx, dy);
+    }
+
+    /// <summary>
+    /// An absolute grid (blueprint-setup §4.3): the cell's corner onto offset + k × size, the cell under the cursor.
+    /// With rails, a tile further in an axis where that would put them off their grid, as the game moves it.
+    /// </summary>
+    private void SnapPrintAbsolute(Point world, GridSettings grid)
+    {
+        var (x, y, w, h) = _print!.Cell;
+        int dx = grid.OffsetX + (int)Math.Floor((world.X - grid.OffsetX) / w) * w - x;
+        int dy = grid.OffsetY + (int)Math.Floor((world.Y - grid.OffsetY) / h) * h - y;
+        if (PrintGrid == 2)
+        {
+            if (_print.Entities.Select(RailPieceOf).OfType<RailPiece>().Select(p => (Piece: p, Data: Rails.Data(p.Shape, p.Direction)))
+                    .FirstOrDefault(r => r.Data is not null) is { Data: { } d } rail)
+            {
+                if (BlueprintSetup.Mod((int)Math.Round(rail.Piece.X) + dx, 2) != d.ParityX) dx++;
+                if (BlueprintSetup.Mod((int)Math.Round(rail.Piece.Y) + dy, 2) != d.ParityY) dy++;
+            }
+            else
+            {
+                dx += BlueprintSetup.Mod(dx, 2);
+                dy += BlueprintSetup.Mod(dy, 2);
+            }
+        }
+        _print.Move(dx, dy);
     }
 
     /// <summary>The tile corner a blueprint in hand turns and flips about: its middle, on even tiles (rails keep their grid).</summary>
@@ -467,7 +503,9 @@ public partial class MainWindow
             _printDragAxis = Math.Abs(dx) >= Math.Abs(dy) ? 1 : 2;
         }
         int grid = PrintGrid;
-        double length = _printDragAxis == 1 ? _printDragFrom.Width : _printDragFrom.Height;
+        // A gridded blueprint goes a cell apart, not its own length apart (blueprint-setup §4.3).
+        double length = _print!.Grid is not null ? (_printDragAxis == 1 ? _print.Cell.Width : _print.Cell.Height)
+            : _printDragAxis == 1 ? _printDragFrom.Width : _printDragFrom.Height;
         int step = (int)(Math.Ceiling(length / grid) * grid);
         int reach = (int)Math.Round((_printDragAxis == 1 ? dx : dy) / step);
         if (reach == _printDragReach) return;

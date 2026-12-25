@@ -42,6 +42,26 @@ public sealed class HeldBlueprint
 
     public bool IsEmpty => _entities.Count == 0 && _tiles.Count == 0;
 
+    /// <summary>The grid it snaps to (a pasted string's, §4.3), or null; its Width and Height are the cell's as it stands now.</summary>
+    public GridSettings? Grid { get; private set; }
+
+    /// <summary>The grid cell in whole tiles, moved, turned and flipped with the contents; empty without a grid.</summary>
+    public (int X, int Y, int Width, int Height) Cell { get; private set; }
+
+    /// <summary>Gives it a grid: the cell starts at 0,0, where the blueprint's positions count from.</summary>
+    public void SetGrid(GridSettings? grid)
+    {
+        Grid = grid;
+        Cell = grid is null ? default : (0, 0, grid.Width, grid.Height);
+    }
+
+    /// <summary>Moves the absolute grid by whole tiles (Ctrl+arrows, §4.3), kept within one cell.</summary>
+    public void MoveAbsoluteGrid(int dx, int dy)
+    {
+        if (Grid is not { Absolute: true } g) return;
+        Grid = g with { OffsetX = BlueprintSetup.Mod(g.OffsetX + dx, Cell.Width), OffsetY = BlueprintSetup.Mod(g.OffsetY + dy, Cell.Height) };
+    }
+
     /// <summary>
     /// What the copy tool takes from a blueprint: the buildings given, in the blueprint's own order,
     /// the wires with both ends among them, and the tiles given.
@@ -75,6 +95,7 @@ public sealed class HeldBlueprint
             e.Y += dy;
         }
         _tiles = _tiles.Select(t => t with { X = t.X + dx, Y = t.Y + dy }).ToList();
+        if (Grid is not null) Cell = (Cell.X + dx, Cell.Y + dy, Cell.Width, Cell.Height);
     }
 
     /// <summary>
@@ -91,6 +112,10 @@ public sealed class HeldBlueprint
         _tiles = _tiles.Select(t => clockwise
             ? t with { X = cx + cy - t.Y - 1, Y = cy + t.X - cx }
             : t with { X = cx + t.Y - cy, Y = cy + cx - t.X - 1 }).ToList();
+        if (Grid is null) return;
+        var (x, y, w, h) = Cell;
+        Cell = clockwise ? (cx + cy - (y + h), cy + x - cx, h, w) : (cx + y - cy, cy + cx - (x + w), h, w);
+        Grid = Grid with { Width = h, Height = w };
     }
 
     /// <summary>Flips everything left to right (<paramref name="horizontal"/>) or top to bottom about the tile corner (cx, cy).</summary>
@@ -98,6 +123,9 @@ public sealed class HeldBlueprint
     {
         Transform.Flip(_entities, cx, cy, horizontal, flipped);
         _tiles = _tiles.Select(t => horizontal ? t with { X = 2 * cx - t.X - 1 } : t with { Y = 2 * cy - t.Y - 1 }).ToList();
+        if (Grid is null) return;
+        var (x, y, w, h) = Cell;
+        Cell = horizontal ? (2 * cx - (x + w), y, w, h) : (x, 2 * cy - (y + h), w, h);
     }
 
     /// <summary>
@@ -105,9 +133,10 @@ public sealed class HeldBlueprint
     /// from 1 in their order, the wires among them renumbered to match, everything moved by an even
     /// number of tiles (rails keep their grid) to sit about the origin, as the game writes a copy.
     /// <paramref name="icons"/>, the default icons the App works out (docs/blueprint-setup.md §3.3), go first, where
-    /// the game writes them, so a copy pasted into the game shows them.
+    /// the game writes them, so a copy pasted into the game shows them. With a grid, positions count from the cell's
+    /// corner (rounded down to even with rails, <paramref name="railGrid"/> 2, so they keep their grid) and the grid is written.
     /// </summary>
-    public string Encode(IEnumerable<BlueprintIcon>? icons = null)
+    public string Encode(IEnumerable<BlueprintIcon>? icons = null, int railGrid = 1)
     {
         double left = double.MaxValue, top = double.MaxValue, right = double.MinValue, bottom = double.MinValue;
         foreach (var e in _entities)
@@ -122,6 +151,11 @@ public sealed class HeldBlueprint
         }
         int dx = IsEmpty ? 0 : -2 * (int)Math.Round((left + right) / 4);
         int dy = IsEmpty ? 0 : -2 * (int)Math.Round((top + bottom) / 4);
+        if (Grid is not null)
+        {
+            dx = -(railGrid == 2 ? 2 * (int)Math.Floor(Cell.X / 2.0) : Cell.X);
+            dy = -(railGrid == 2 ? 2 * (int)Math.Floor(Cell.Y / 2.0) : Cell.Y);
+        }
 
         var numbers = new Dictionary<int, int>();
         var entities = new JsonArray();
@@ -136,6 +170,9 @@ public sealed class HeldBlueprint
             entities.Add(copy.Json);
         }
         var blueprint = new JsonObject();
+        if (Grid is not null)
+            foreach (var (key, value) in BlueprintSetup.GridValues(Grid))
+                if (value is not null) blueprint[key] = value;
         if (icons is not null && BlueprintSetup.IconsNode(icons) is { } list) blueprint["icons"] = list;
         if (entities.Count > 0) blueprint["entities"] = entities;
         var schedules = new JsonArray();

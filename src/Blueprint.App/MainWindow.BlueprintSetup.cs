@@ -45,6 +45,9 @@ public partial class MainWindow
     private StackPanel? _setupIconRow;
     private Border? _setupBigIcon;
     private WrapPanel? _setupComponents;
+    private CheckBox? _snapBox;
+    private RadioButton? _absoluteRadio, _relativeRadio;
+    private SetupField? _gridWidth, _gridHeight, _gridX, _gridY, _absoluteX, _absoluteY;
     private bool _setupLoading;            // the panel is writing its boxes: no typing to commit
     private Point? _setupDrag;
     private readonly List<(Image Image, IconLayer Layer, double Size)> _setupIcons = [];
@@ -209,6 +212,9 @@ public partial class MainWindow
         _setupIconRow = null;
         _setupBigIcon = null;
         _setupComponents = null;
+        _snapBox = null;
+        _absoluteRadio = _relativeRadio = null;
+        _gridWidth = _gridHeight = _gridX = _gridY = _absoluteX = _absoluteY = null;
         _setupIcons.Clear();
     }
 
@@ -309,6 +315,7 @@ public partial class MainWindow
 
         if (target.Kind == SetupKind.Blueprint)
         {
+            GridSection(column);
             column.Children.Add(Caption("Components", 8));
             _setupComponents = new WrapPanel { Margin = new Thickness(0, 2, 0, 0) };
             column.Children.Add(new ScrollViewer
@@ -385,7 +392,25 @@ public partial class MainWindow
         }
         var (label, description, icons) = SetupValues();
         _setupLoading = true;
-        foreach (var (field, value) in new[] { (_setupName, label ?? ""), (_setupDescription, description ?? "") })
+        var grid = target.Kind == SetupKind.Blueprint && _history is not null ? BlueprintSetup.Grid(_history.Blueprint.Json) : null;
+        var position = grid is not null && _history is not null ? GridPosition(_history.Blueprint) : (0, 0);
+        if (_snapBox is not null)
+        {
+            _snapBox.IsChecked = grid is not null;
+            foreach (var f in new[] { _gridWidth, _gridHeight, _gridX, _gridY }) if (f is not null) f.Box.IsEnabled = grid is not null;
+            foreach (var f in new[] { _absoluteX, _absoluteY }) if (f is not null) f.Box.IsEnabled = grid is { Absolute: true };
+            _absoluteRadio!.IsEnabled = _relativeRadio!.IsEnabled = grid is not null;
+            _absoluteRadio.IsChecked = grid is { Absolute: true };
+            _relativeRadio.IsChecked = grid is { Absolute: false };
+        }
+        string Number(int? n) => n?.ToString() ?? "";
+        foreach (var (field, value) in new[]
+                 {
+                     (_setupName, label ?? ""), (_setupDescription, description ?? ""),
+                     (_gridWidth, Number(grid?.Width)), (_gridHeight, Number(grid?.Height)),
+                     (_gridX, grid is null ? "" : Number(position.Item1)), (_gridY, grid is null ? "" : Number(position.Item2)),
+                     (_absoluteX, grid is { Absolute: true } ? Number(grid.OffsetX) : ""), (_absoluteY, grid is { Absolute: true } ? Number(grid.OffsetY) : ""),
+                 })
         {
             if (field is null || _setupPending == field || field.Box.Text == value) continue;
             field.Box.Text = value;
@@ -522,6 +547,215 @@ public partial class MainWindow
             _history.Apply(new CombinedEdit($"Took away {entities.Count:N0} {what}", new RemoveEntities(entities)));
         }
         UpdateUndoButtons();
+    }
+
+    // ---- Snap to grid (§4.1) ----
+
+    private void GridSection(StackPanel column)
+    {
+        _snapBox = new CheckBox
+        {
+            Content = "Snap to grid", Margin = new Thickness(0, 10, 0, 0), FontWeight = FontWeights.SemiBold,
+            ToolTip = "Snapping the blueprint to a grid when being built.",
+        };
+        _snapBox.Click += (_, _) =>
+        {
+            CommitSetupText();
+            SetSnap(_snapBox.IsChecked == true);
+        };
+        column.Children.Add(_snapBox);
+
+        TextBox Small() => new() { Width = 56, MaxLength = 6, Margin = new Thickness(4, 0, 10, 0), VerticalContentAlignment = VerticalAlignment.Center };
+        FrameworkElement Row(string label, string? tip, params (string Name, SetupField Field)[] fields)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(18, 4, 0, 0), ToolTip = tip };
+            row.Children.Add(new TextBlock { Text = label, Width = 92, VerticalAlignment = VerticalAlignment.Center, Foreground = (Brush)FindResource("TextBrush") });
+            foreach (var (name, field) in fields)
+            {
+                row.Children.Add(new TextBlock { Text = name, VerticalAlignment = VerticalAlignment.Center, Foreground = (Brush)FindResource("MutedForegroundBrush") });
+                row.Children.Add(field.Box);
+            }
+            return row;
+        }
+        _gridWidth = TypedField(Small(), t => WriteGridSize(t, width: true));
+        _gridHeight = TypedField(Small(), t => WriteGridSize(t, width: false));
+        column.Children.Add(Row("Grid size", "Dimensions of building repetition pattern.", ("Width", _gridWidth), ("Height", _gridHeight)));
+        _gridX = TypedField(Small(), t => WriteGridPosition(t, x: true));
+        _gridY = TypedField(Small(), t => WriteGridPosition(t, x: false));
+        column.Children.Add(Row("Grid position", "Shift + Left click on the canvas to change the grid position.", ("X", _gridX), ("Y", _gridY)));
+
+        _absoluteRadio = new RadioButton
+        {
+            Content = "Absolute", Width = 92, VerticalAlignment = VerticalAlignment.Center,
+            ToolTip = "Snaps to global grid. The coordinates specify how the blueprint placement is positioned relative to the global grid.",
+        };
+        _absoluteRadio.Click += (_, _) =>
+        {
+            CommitSetupText();
+            SetAbsolute(true);
+        };
+        _absoluteX = TypedField(Small(), t => WriteAbsolute(t, x: true));
+        _absoluteY = TypedField(Small(), t => WriteAbsolute(t, x: false));
+        var absolute = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(18, 6, 0, 0) };
+        absolute.Children.Add(_absoluteRadio);
+        foreach (var (name, field) in new[] { ("X", _absoluteX), ("Y", _absoluteY) })
+        {
+            absolute.Children.Add(new TextBlock { Text = name, VerticalAlignment = VerticalAlignment.Center, Foreground = (Brush)FindResource("MutedForegroundBrush") });
+            absolute.Children.Add(field.Box);
+        }
+        column.Children.Add(absolute);
+        _relativeRadio = new RadioButton
+        {
+            Content = "Relative", Margin = new Thickness(18, 4, 0, 0),
+            ToolTip = "Allows the blueprint to snap relatively to where the build by dragging started.",
+        };
+        _relativeRadio.Click += (_, _) =>
+        {
+            CommitSetupText();
+            SetAbsolute(false);
+        };
+        column.Children.Add(_relativeRadio);
+    }
+
+    /// <summary>The grid a blueprint's contents move by: two tiles with rails or a cargo landing pad, else one.</summary>
+    private int GridStep(Format.Blueprint blueprint) => blueprint.Entities.Any(e => _prototypes?.Find(e.Name) is { PasteGrid: 2 }) ? 2 : 1;
+
+    /// <summary>Grid position: the cell's corner counted from the contents' outline, the negative of where they sit in it.</summary>
+    private (int X, int Y) GridPosition(Format.Blueprint blueprint) =>
+        ContentsBounds(blueprint.Entities, blueprint.Tiles) is { } r ? (-(int)r.Left, -(int)r.Top) : (0, 0);
+
+    /// <summary>The open blueprint's cell on the canvas, or none.</summary>
+    private void ShowGridCell(Format.Blueprint blueprint) =>
+        Canvas.GridCell = BlueprintSetup.Grid(blueprint.Json) is { } g ? new Rect(0, 0, g.Width, g.Height) : null;
+
+    private void ApplyStep(string description, params IEdit[] edits)
+    {
+        if (_history is null || edits.Length == 0) return;
+        _history.EndGroup();
+        _history.Apply(edits.Length == 1 ? edits[0] : new CombinedEdit(description, edits));
+        UpdateUndoButtons();
+    }
+
+    /// <summary>
+    /// Ticking takes the outline's size and Absolute, the offset where the contents stood, and moves them to the cell's
+    /// corner, as the game does; clearing removes the three keys.
+    /// </summary>
+    private void SetSnap(bool on)
+    {
+        if (_history is null) return;
+        var blueprint = _history.Blueprint;
+        if (!on)
+        {
+            SetBlueprintKeys("Stopped snapping to a grid", BlueprintSetup.GridValues(null));
+            return;
+        }
+        if (BlueprintSetup.Grid(blueprint.Json) is not null) return;
+        int step = GridStep(blueprint);
+        if (ContentsBounds(blueprint.Entities, blueprint.Tiles) is not { } outline)
+        {
+            SetBlueprintKeys("Snapped the blueprint to a grid", BlueprintSetup.GridValues(new GridSettings(step, step, true)));
+            return;
+        }
+        int w = (int)outline.Width, h = (int)outline.Height, left = (int)outline.Left, top = (int)outline.Top;
+        if (step == 2)
+        {
+            w += w % 2;
+            h += h % 2;
+        }
+        var grid = new GridSettings(w, h, true, BlueprintSetup.Mod(left, w), BlueprintSetup.Mod(top, h));
+        int dx = step == 2 ? -2 * (int)Math.Floor(left / 2.0) : -left, dy = step == 2 ? -2 * (int)Math.Floor(top / 2.0) : -top;
+        var edits = new List<IEdit> { new SetKeys("Snap to grid", BlueprintSetup.GridValues(grid)) };
+        if (dx != 0 || dy != 0) edits.Add(new MoveAll(dx, dy));
+        ApplyStep($"Snapped the blueprint to a {w}×{h} grid", [.. edits]);
+    }
+
+    private static int? Whole(string text) => int.TryParse(text.Trim(), out int n) ? n : null;
+
+    private void WriteGridSize(string text, bool width)
+    {
+        if (_history is null || BlueprintSetup.Grid(_history.Blueprint.Json) is not { } grid) return;
+        if (Whole(text) is not { } n || n < 1 || n > 1000)
+            Message($"{text.Trim()} is an invalid snap to grid value.");
+        else if (n % 2 == 1 && GridStep(_history.Blueprint) == 2)
+            Message("Snap to grid value for this blueprint has to be multiple of 2.");
+        else
+        {
+            SetBlueprintKeys("Changed the grid size", BlueprintSetup.GridValues(width ? grid with { Width = n } : grid with { Height = n }));
+            return;
+        }
+        RefreshSetup(); // refused: the box shows the value kept
+    }
+
+    private void WriteGridPosition(string text, bool x)
+    {
+        if (_history is null || BlueprintSetup.Grid(_history.Blueprint.Json) is null) return;
+        if (Whole(text) is not { } n)
+        {
+            RefreshSetup();
+            return;
+        }
+        var (px, py) = GridPosition(_history.Blueprint);
+        MoveContents(x ? px - n : 0, x ? 0 : py - n);
+    }
+
+    /// <summary>Moves every building and tile (Grid position, or a Shift+click): refused by an odd number of tiles on the 2-tile grid.</summary>
+    private void MoveContents(int dx, int dy)
+    {
+        if (_history is null) return;
+        if ((dx % 2 != 0 || dy % 2 != 0) && GridStep(_history.Blueprint) == 2)
+        {
+            Message("Grid position value for this blueprint has to be multiple of 2.");
+            RefreshSetup();
+            return;
+        }
+        if (dx != 0 || dy != 0) ApplyStep("Moved the grid position", new MoveAll(dx, dy, "Moved the grid position"));
+        else RefreshSetup();
+    }
+
+    /// <summary>A Shift+click on the canvas with the panel open: the cell's corner moves to the clicked tile, as in the game's preview.</summary>
+    private bool ShiftClickGrid(Point world)
+    {
+        if (!SetupOpen || _setup?.Kind != SetupKind.Blueprint || _history is null || BlueprintSetup.Grid(_history.Blueprint.Json) is null
+            || Keyboard.Modifiers != ModifierKeys.Shift || HandFull || _tool != Tool.None) return false;
+        CommitSetupText();
+        MoveContents(-(int)Math.Floor(world.X), -(int)Math.Floor(world.Y));
+        return true;
+    }
+
+    private void SetAbsolute(bool absolute)
+    {
+        if (_history is null || BlueprintSetup.Grid(_history.Blueprint.Json) is not { } grid || grid.Absolute == absolute) return;
+        if (!absolute)
+        {
+            SetBlueprintKeys("Snaps relative to the drag", BlueprintSetup.GridValues(grid with { Absolute = false, OffsetX = 0, OffsetY = 0 }));
+            return;
+        }
+        var outline = ContentsBounds(_history.Blueprint.Entities, _history.Blueprint.Tiles);
+        int ox = outline is { } o ? BlueprintSetup.Mod((int)o.Left, grid.Width) : 0, oy = outline is { } p ? BlueprintSetup.Mod((int)p.Top, grid.Height) : 0;
+        SetBlueprintKeys("Snaps to the absolute grid", BlueprintSetup.GridValues(grid with { Absolute = true, OffsetX = ox, OffsetY = oy }));
+    }
+
+    private void WriteAbsolute(string text, bool x)
+    {
+        if (_history is null || BlueprintSetup.Grid(_history.Blueprint.Json) is not { Absolute: true } grid) return;
+        if (Whole(text) is not { } n)
+        {
+            RefreshSetup();
+            return;
+        }
+        SetBlueprintKeys("Moved the absolute grid", BlueprintSetup.GridValues(x ? grid with { OffsetX = n } : grid with { OffsetY = n }));
+    }
+
+    /// <summary>Ctrl+arrows with an absolute-gridded blueprint in hand move its grid a tile (the hand's only, §4.3).</summary>
+    private bool MoveHandGrid(KeyEventArgs e)
+    {
+        if (Keyboard.Modifiers != ModifierKeys.Control || _print?.Grid is not { Absolute: true }) return false;
+        (int dx, int dy) = e.Key switch { Key.Left => (-1, 0), Key.Right => (1, 0), Key.Up => (0, -1), Key.Down => (0, 1), _ => (0, 0) };
+        if (dx == 0 && dy == 0) return false;
+        _print.MoveAbsoluteGrid(dx, dy);
+        UpdateGhost();
+        Message($"Absolute grid at {_print.Grid!.OffsetX}, {_print.Grid.OffsetY} (in hand)");
+        return true;
     }
 
     // ---- Writing ----

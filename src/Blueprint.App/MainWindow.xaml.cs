@@ -320,6 +320,7 @@ public partial class MainWindow : Window
         _blueprint = blueprint;
         BlueprintHeader.Visibility = Visibility.Visible;
         ShowHeaderName(blueprint);
+        ShowGridCell(blueprint);
         UseSurface(blueprint, _shownPath);
         var scene = Scene.Build(blueprint, _prototypes, platform: _surface?.Platform);
         Canvas.Scene = scene;

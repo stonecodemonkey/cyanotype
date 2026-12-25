@@ -2,6 +2,12 @@ using System.Text.Json.Nodes;
 
 namespace Blueprint.Format;
 
+/// <summary>
+/// A blueprint's snap to grid (docs/blueprint-setup.md §4): the cell's size, and for absolute snapping where the cells
+/// lie in the world. Positions in the blueprint count from the cell's corner.
+/// </summary>
+public sealed record GridSettings(int Width, int Height, bool Absolute = false, int OffsetX = 0, int OffsetY = 0);
+
 /// <summary>One of an item's icons (<c>BlueprintSignalIcon</c>): its slot, 1 to 4, and its signal.</summary>
 public sealed record BlueprintIcon(int Index, SignalId Signal);
 
@@ -108,7 +114,61 @@ public static class BlueprintSetup
         holder[key] = value;
     }
 
+    /// <summary>The blueprint's grid, or null when it doesn't snap.</summary>
+    public static GridSettings? Grid(JsonObject blueprint)
+    {
+        if (blueprint["snap-to-grid"] is not JsonObject size) return null;
+        var offset = blueprint["position-relative-to-grid"] as JsonObject;
+        return new GridSettings(Int(size["x"], 1), Int(size["y"], 1), blueprint["absolute-snapping"] is JsonValue a && a.TryGetValue(out bool abs) && abs,
+            Int(offset?["x"], 0), Int(offset?["y"], 0));
+    }
+
+    /// <summary>The three grid keys' values as the game writes them; all removed for null, the absolute two for relative.</summary>
+    public static (string Key, JsonNode? Value)[] GridValues(GridSettings? grid) =>
+    [
+        ("snap-to-grid", grid is null ? null : new JsonObject { ["x"] = grid.Width, ["y"] = grid.Height }),
+        ("absolute-snapping", grid is { Absolute: true } ? JsonValue.Create(true) : null),
+        ("position-relative-to-grid", grid is { Absolute: true } ? new JsonObject { ["x"] = grid.OffsetX, ["y"] = grid.OffsetY } : null),
+    ];
+
+    /// <summary>A whole number's remainder after division, never negative (the absolute offset kept within its cell).</summary>
+    public static int Mod(int value, int size) => size <= 0 ? value : ((value % size) + size) % size;
+
+    private static int Int(JsonNode? node, int fallback) =>
+        node is JsonValue v ? v.TryGetValue(out int i) ? i : v.TryGetValue(out double d) ? (int)Math.Round(d) : fallback : fallback;
+
     private static string? Str(JsonNode? node) => node is JsonValue v && v.TryGetValue(out string? s) && s.Length > 0 ? s : null;
+}
+
+/// <summary>
+/// Moves every building and tile by whole tiles (Grid position, §4.1): wires, schedules and the rest are unaffected.
+/// </summary>
+public sealed class MoveAll(int dx, int dy, string description = "Moved the blueprint's contents") : IEdit
+{
+    public int Dx { get; } = dx;
+    public int Dy { get; } = dy;
+
+    public string Description { get; } = description;
+
+    public void Do(Blueprint blueprint) => Move(blueprint, Dx, Dy);
+
+    public void Undo(Blueprint blueprint) => Move(blueprint, -Dx, -Dy);
+
+    private static void Move(Blueprint blueprint, int dx, int dy)
+    {
+        foreach (var e in blueprint.Entities)
+        {
+            e.X += dx;
+            e.Y += dy;
+        }
+        if (blueprint.Json["tiles"] is JsonArray tiles)
+            foreach (var t in tiles.OfType<JsonObject>())
+                if (t["position"] is JsonObject p)
+                {
+                    p["x"] = (p["x"] is JsonValue x && x.TryGetValue(out int tx) ? tx : 0) + dx;
+                    p["y"] = (p["y"] is JsonValue y && y.TryGetValue(out int ty) ? ty : 0) + dy;
+                }
+    }
 }
 
 /// <summary>
