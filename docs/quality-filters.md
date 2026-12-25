@@ -108,7 +108,7 @@ The deconstruction planner's **tile** filters stay as they are (no quality). Thi
   - Inserters: `filters[]` `{index, name, quality, comparator}`, in index order, as today; quality only `{index, quality, comparator}` (the library's form).
   - Splitter: `filter` `{name, quality, comparator}`; quality only `{quality, comparator}`.
   - Wagon slot filters: `inventory.filters[]` `{index, name, quality, comparator}`.
-  - Deconstruction planner: `entity_filters[]` `{name, index}` at Any quality (the library's order); with a quality `{name, index, quality, comparator}` *(the order with quality to confirm by the check, §7 step 4; toolbar-design §4 left it open)*. The settings reader keeps quality and comparator, and **the planner honours them**: `TakesEntity` gets the building's quality and matches it with `UpgradeSettings.QualityMatches`, in whitelist and blacklist alike.
+  - Deconstruction planner: `entity_filters[]` `{name, index}` at Any quality (the library's order); with a quality `{name, quality, comparator, index}` (the game's export in the check, §7 step 4). The settings reader keeps quality and comparator, and **the planner honours them**: `TakesEntity` gets the building's quality and matches it with `UpgradeSettings.QualityMatches`, in whitelist and blacklist alike.
   - Upgrade planner From: `{type, name, quality, comparator}`, Any quality `{type, name}` (the library's 56), through `UpgradeSettings.SetSide`, which writes type, name, quality and comparator first and keeps the side's other keys after them (`UpgradePlanner.cs`): other keys move to the end rather than stay in place, accepted here, as From's only other key in the library, `module_filter`, comes last already. To stays as `SetSide` writes it today: `quality` only when not normal, never a comparator. (To with no quality keeps the building's own quality, `UpgradePlanner.cs`: picking normal in To keeps it, as today; noted, not changed.)
   - Storage chest: as today.
 - **Settings paste** (`SettingsPaste.cs`): a recipe pasted onto an inserter writes `{index, name, quality: "normal", comparator: "="}` already, the shared writer's shape; it keeps its own line, as `Blueprint.GameData` doesn't reference `Blueprint.Format`. Inserter to inserter, splitter to splitter and wagon to wagon copy the filter objects whole, so comparators and quality-only filters carry over unchanged.
@@ -153,6 +153,8 @@ Normal's mark is new to the code: `Prototypes.QualityIcon` returns null for norm
 
 ## 7. Order of work
 
+**Done (2026-12-25):** steps 1 to 4. The check (`tools/quality-filters-check`, unattended): the blueprint built by the game came back with every filter the same, value and key order, and the API read each as intended (normal, `≥` rare, Any quality, quality only); both planners came back the same key for key once the deconstruction filter's `index` went last.
+
 1. This spec reviewed; the user's approval.
 2. `ItemFilters` and its tests; the readers and writers moved onto it (fixes the normal-as-any bug and the dropped keys, and makes quality-only filters visible); the deconstruction planner's quality.
 3. The filter picker (§3), the shared dropdown, and the slots, tooltips and alt mode (§5), checked by `--screenshot` against the session's shots.
@@ -162,5 +164,5 @@ Normal's mark is new to the code: `Prototypes.QualityIcon` returns null for norm
 
 ## 8. Still to confirm
 
-- The deconstruction planner's key order with quality (§4), by the check.
+- ~~The deconstruction planner's key order with quality (§4)~~: settled by the check, `{name, quality, comparator, index}`.
 - What the game does with a deconstruction filter that names no building (§4): the designer never writes one and the library has none, so it is left as kept and ignored.

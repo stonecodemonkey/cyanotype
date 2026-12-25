@@ -44,7 +44,7 @@ The combinator operator symbols and the silo's arms at rest on an idle or ghost 
 
 ## Proposed order (each with its own spec, per the project's rules)
 
-1. **Filters and quality** (gaps 1 and 2; spec [quality-filters.md](quality-filters.md)): comparator and any-quality in the item picker, normal written as the game writes it, planner filters kept whole. Small, and gap 1 writes wrong data today.
+1. **Filters and quality** (gaps 1 and 2; spec [quality-filters.md](quality-filters.md); **done 2026-12-25**, checked in the game): comparator and any-quality in the item picker, normal written as the game writes it, planner filters kept whole. Small, and gap 1 writes wrong data today.
 2. **Blueprint setup window** (gaps 4 to 6, and gap 3, moved here from item 1: what a copy and a paste do with `parameters` belongs with the Parameters tab): name, icons (filled from contents as the game does), description, grid settings, the Parameters tab, with the parametrised paste and grid snapping on the canvas.
 3. **Vehicles** (gap 7), with the unloading bay's turning (gap 8).
 4. **Planner and blueprint-tool details** (gaps 9, 10), then looks and alt mode (11, 12), then the rest.

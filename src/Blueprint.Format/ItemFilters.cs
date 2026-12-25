@@ -34,7 +34,9 @@ public static class ItemFilters
     /// <summary>Key orders as the game writes them.</summary>
     public static readonly string[] Indexed = ["index", "name", "quality", "comparator"];
     public static readonly string[] Single = ["name", "quality", "comparator"];
-    public static readonly string[] Deconstruction = ["name", "index", "quality", "comparator"];
+    /// <summary>The deconstruction planner's: {name, index} at Any quality, {name, quality, comparator, index} with a quality
+    /// (the game's export, tools/quality-filters-check, 2026-12-25).</summary>
+    public static readonly string[] Deconstruction = ["name", "quality", "comparator", "index"];
 
     /// <summary>The ASCII comparators as the symbols the game shows.</summary>
     public static string Normalize(string comparator) => comparator switch

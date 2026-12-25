@@ -5,7 +5,7 @@ namespace Blueprint.Format;
 /// <summary>
 /// A deconstruction planner's settings (docs/toolbar-design.md §3, from the planner export run): under the planner's
 /// <c>settings</c>, which is null on a fresh one. Filter lists are sparse, [{name, index}] with indices from 0; an entity
-/// filter may also carry a quality and comparator (docs/quality-filters.md §4), {name, index, quality, comparator}.
+/// filter may also carry a quality and comparator (docs/quality-filters.md §4), {name, quality, comparator, index}.
 /// </summary>
 public sealed class DeconstructionSettings
 {
@@ -120,7 +120,7 @@ public sealed class DeconstructionSettings
     }
 
     /// <summary>Sets or clears one entity filter (docs/quality-filters.md §4): {name, index} at Any quality, else
-    /// {name, index, quality, comparator}; a filter already there keeps its other keys. The list goes when emptied.</summary>
+    /// {name, quality, comparator, index}, as the game writes it; a filter already there keeps its other keys. The list goes when emptied.</summary>
     public static void SetEntityFilter(JsonObject planner, int index, ItemFilter? filter)
     {
         var settings = SettingsOf(planner);

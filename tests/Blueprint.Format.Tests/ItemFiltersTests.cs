@@ -56,7 +56,9 @@ public sealed class ItemFiltersTests
         var planner = new JsonArray();
         ItemFilters.SetAt(planner, 0, ItemFilter.Of("inserter", null), ItemFilters.Deconstruction);
         ItemFilters.SetAt(planner, 1, ItemFilter.Of("inserter", "rare"), ItemFilters.Deconstruction);
-        Assert.AreEqual("""[{"name":"inserter","index":0},{"name":"inserter","index":1,"quality":"rare","comparator":"="}]""", planner.ToJsonString(Plain));
+        Assert.AreEqual("""[{"name":"inserter","index":0},{"name":"inserter","quality":"rare","comparator":"=","index":1}]""", planner.ToJsonString(Plain));
+        ItemFilters.SetAt(planner, 0, ItemFilter.Of("inserter", "epic", ">"), ItemFilters.Deconstruction);
+        Assert.AreEqual("""{"name":"inserter","quality":"epic","comparator":">","index":0}""", planner[0]!.ToJsonString(Plain), "a quality added to {name, index} goes before index");
     }
 
     [TestMethod]

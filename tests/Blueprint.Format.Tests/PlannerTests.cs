@@ -125,11 +125,11 @@ public sealed class PlannerTests
     [TestMethod]
     public void EntityFiltersWithAQualityAreWrittenAndHonoured()
     {
-        // docs/quality-filters.md §4: {name, index} at Any quality, {name, index, quality, comparator} with one.
+        // docs/quality-filters.md §4: {name, index} at Any quality, {name, quality, comparator, index} with one (the game's export).
         var planner = Fresh();
         DeconstructionSettings.SetEntityFilter(planner, 1, ItemFilter.Of("inserter", "rare", "≥"));
         DeconstructionSettings.SetEntityFilter(planner, 0, ItemFilter.Of("iron-chest", null));
-        Assert.AreEqual("""[{"name":"iron-chest","index":0},{"name":"inserter","index":1,"quality":"rare","comparator":"≥"}]""",
+        Assert.AreEqual("""[{"name":"iron-chest","index":0},{"name":"inserter","quality":"rare","comparator":"≥","index":1}]""",
             planner["settings"]!["entity_filters"]!.ToJsonString(new System.Text.Json.JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
         var white = DeconstructionSettings.Read(planner);
         Assert.IsTrue(white.TakesEntity("inserter", "inserter", "epic", Level), "≥ rare takes epic");
