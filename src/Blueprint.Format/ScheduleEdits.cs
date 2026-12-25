@@ -282,9 +282,21 @@ public static class ScheduleEdits
     public static string? Planet(JsonObject condition) =>
         condition["planet"] switch { JsonObject o => Str(o["name"]), JsonValue v => Str(v), _ => null };
 
-    /// <summary>Request satisfied's item: <c>condition</c> as <c>{name, quality}</c> (§6.2).</summary>
-    public static void SetRequestItem(JsonObject condition, string? item, string? quality) =>
-        SetField(condition, "condition", item is null ? null : new JsonObject { ["name"] = item, ["quality"] = quality ?? "normal" });
+    /// <summary>
+    /// Request satisfied's item: <c>condition</c> as <c>{name, quality}</c> (§6.2), the quality left out when normal, as
+    /// the game exports it (the stage E check, 2026-12-25).
+    /// </summary>
+    public static void SetRequestItem(JsonObject condition, string? item, string? quality)
+    {
+        if (item is null)
+        {
+            SetField(condition, "condition", null);
+            return;
+        }
+        var value = new JsonObject { ["name"] = item };
+        if (quality is { } q && q != "normal") value["quality"] = q;
+        SetField(condition, "condition", value);
+    }
 
     // ---- Interrupts ----
 

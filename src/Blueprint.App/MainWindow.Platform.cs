@@ -156,7 +156,8 @@ public partial class MainWindow
     private static string? Str(JsonNode? node) => node is JsonValue v && v.TryGetValue(out string? s) ? s : null;
 
     private static int? Int(JsonNode? node) =>
-        node is JsonValue v ? v.TryGetValue(out int i) ? i : v.TryGetValue(out double d) ? (int)d : null : null;
+        node is JsonValue v ? v.TryGetValue(out int i) ? i : v.TryGetValue(out long l) ? (int)Math.Clamp(l, int.MinValue, int.MaxValue)
+            : v.TryGetValue(out double d) ? (int)d : null : null;
 
     // ---- Circuit panels ----
 

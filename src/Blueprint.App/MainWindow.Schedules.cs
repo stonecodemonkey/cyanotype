@@ -389,7 +389,7 @@ public partial class MainWindow
                 int damage = Int(condition["damage"]) ?? 0;
                 var button = NumberButton(damage.ToString(CultureInfo.InvariantCulture));
                 button.Click += (_, _) => OpenNumberStrip(button, damage, 1000, "", value =>
-                    Change($"Set Damage taken to {Math.Round(value)}", c => ScheduleEdits.SetField(c, "damage", (long)Math.Clamp(Math.Round(value), 0, uint.MaxValue))));
+                    Change($"Set Damage taken to {Math.Round(value)}", c => ScheduleEdits.SetField(c, "damage", (int)Math.Clamp(Math.Round(value), 0, int.MaxValue))));
                 content.Children.Add(button);
                 Words_(Desc("damage-taken", "Damage taken"));
                 break;

@@ -185,4 +185,17 @@ public sealed class ScheduleEditsTests
         ScheduleEdits.SetGroup(s, "Probe group");
         Assert.AreEqual(Json(game), Json(s));
     }
+
+    /// <summary>The stage E check: the game exports Request satisfied's item at normal quality without its quality.</summary>
+    [TestMethod]
+    public void RequestItemLeavesNormalQualityOut()
+    {
+        var condition = ScheduleEdits.NewCondition("request_satisfied");
+        ScheduleEdits.SetRequestItem(condition, "iron-plate", "normal");
+        Assert.AreEqual("""{"name":"iron-plate"}""", condition["condition"]!.ToJsonString());
+        ScheduleEdits.SetRequestItem(condition, "iron-plate", "rare");
+        Assert.AreEqual("""{"name":"iron-plate","quality":"rare"}""", condition["condition"]!.ToJsonString());
+        ScheduleEdits.SetRequestItem(condition, null, null);
+        Assert.IsNull(condition["condition"]);
+    }
 }
