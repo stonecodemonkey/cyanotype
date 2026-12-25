@@ -245,8 +245,18 @@ public static class LibraryOperations
             string kind = Library.KindOf(holder) ?? throw new FormatException("Not a blueprint.");
             ((JsonObject)holder[kind]!)["label"] = label;
             newPath = SamePlaceOrUnique(path, parent, Library.SafeName(label, "Unnamed blueprint"), Library.BlueprintExtension);
-            Library.WriteAllTextSafely(newPath, BlueprintString.Encode(holder));
-            if (!string.Equals(newPath, path, StringComparison.Ordinal)) File.Delete(path);
+            if (PathsEqual(newPath, path))
+            {
+                // The same file (a change of case only, on a file system that ignores case): write it
+                // in place, then give it the new case. Deleting "the old path" would delete it.
+                Library.WriteAllTextSafely(path, BlueprintString.Encode(holder));
+                if (!string.Equals(newPath, path, StringComparison.Ordinal)) File.Move(path, newPath);
+            }
+            else
+            {
+                Library.WriteAllTextSafely(newPath, BlueprintString.Encode(holder));
+                File.Delete(path);
+            }
         }
         RenameInBook(parent, oldName, Path.GetFileName(newPath));
         return newPath;

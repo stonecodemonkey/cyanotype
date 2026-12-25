@@ -159,6 +159,23 @@ public sealed class OperationsTests
     }
 
     [TestMethod]
+    public void RenamingToAnotherCaseKeepsTheFile()
+    {
+        string book = LibraryOperations.NewBook(_root, "Book");
+        string a = LibraryOperations.Save(Blueprint("Smelter"), book);
+        string renamed = LibraryOperations.Rename(a, "smelter");
+        Assert.IsTrue(File.Exists(renamed));
+        Assert.AreEqual("smelter.txt", Path.GetFileName(Directory.GetFiles(book, "*.txt").Single()));
+        Assert.AreEqual("smelter", Library.Read(renamed)["blueprint"]!["label"]!.GetValue<string>());
+        CollectionAssert.AreEqual(new[] { "0:smelter.txt" }, SlotNames(book));
+
+        string folder = LibraryOperations.NewBook(_root, "Folder");
+        string moved = LibraryOperations.Rename(folder, "folder");
+        Assert.IsTrue(Directory.Exists(moved));
+        Assert.AreEqual("folder", Path.GetFileName(Directory.GetDirectories(_root).Single(d => d.EndsWith("older"))));
+    }
+
+    [TestMethod]
     public void MovingKeepsBothBooksWhole()
     {
         string from = LibraryOperations.NewBook(_root, "From");
