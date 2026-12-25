@@ -4,7 +4,8 @@ namespace Blueprint.Format;
 
 /// <summary>
 /// A deconstruction planner's settings (docs/toolbar-design.md §3, from the planner export run): under the planner's
-/// <c>settings</c>, which is null on a fresh one. Filter lists are sparse, [{name, index}] with indices from 0.
+/// <c>settings</c>, which is null on a fresh one. Filter lists are sparse, [{name, index}] with indices from 0; an entity
+/// filter may also carry a quality and comparator (docs/quality-filters.md §4), {name, index, quality, comparator}.
 /// </summary>
 public sealed class DeconstructionSettings
 {
@@ -15,7 +16,7 @@ public sealed class DeconstructionSettings
     public const int FilterSlots = 30;
 
     public bool EntityBlacklist { get; init; }
-    public IReadOnlyDictionary<int, string> EntityFilters { get; init; } = new Dictionary<int, string>();
+    public IReadOnlyDictionary<int, ItemFilter> EntityFilters { get; init; } = new SortedDictionary<int, ItemFilter>();
     public bool TreesAndRocksOnly { get; init; }
     public bool TileBlacklist { get; init; }
     public IReadOnlyDictionary<int, string> TileFilters { get; init; } = new Dictionary<int, string>();
@@ -28,7 +29,7 @@ public sealed class DeconstructionSettings
         return new DeconstructionSettings
         {
             EntityBlacklist = Int(s["entity_filter_mode"]) == 1,
-            EntityFilters = Filters(s["entity_filters"]),
+            EntityFilters = ItemFilters.ReadList(s["entity_filters"]),
             TreesAndRocksOnly = s["trees_and_rocks_only"] is JsonValue t && t.TryGetValue(out bool b) && b,
             TileBlacklist = Int(s["tile_filter_mode"]) == 1,
             TileFilters = Filters(s["tile_filters"]),
@@ -50,12 +51,17 @@ public sealed class DeconstructionSettings
     /// <summary>The kinds of entity Trees/rocks only keeps: trees (plants are trees) and rocks.</summary>
     private static readonly HashSet<string> TreesAndRocks = ["tree", "plant", "simple-entity"];
 
-    /// <summary>Whether the planner takes a building of this name and prototype type, by its entity filters.</summary>
-    public bool TakesEntity(string name, string? type)
+    /// <summary>
+    /// Whether the planner takes a building of this name, prototype type and quality, by its entity filters: a filter
+    /// lists it when it names it and its quality matches (<see cref="UpgradeSettings.QualityMatches"/>; Any quality
+    /// matches every one). A filter naming no building is ignored (docs/quality-filters.md §4).
+    /// </summary>
+    public bool TakesEntity(string name, string? type, string quality, Func<string, int> level)
     {
         if (TreesAndRocksOnly && (type is null || !TreesAndRocks.Contains(type))) return false;
-        bool listed = EntityFilters.Values.Contains(name);
-        return EntityBlacklist ? !listed : EntityFilters.Count == 0 || listed;
+        var named = EntityFilters.Values.Where(f => f.Name is not null).ToList();
+        bool listed = named.Any(f => f.Name == name && UpgradeSettings.QualityMatches(quality, f.Quality, f.Comparator, level));
+        return EntityBlacklist ? !listed : named.Count == 0 || listed;
     }
 
     /// <summary>Whether the planner takes a tile of this name, by its tile filters.</summary>
@@ -70,10 +76,10 @@ public sealed class DeconstructionSettings
     /// selection mode (normal: only when no building is taken; always: tiles too; never: none; only: tiles alone).
     /// Trees/rocks only takes no tiles.
     /// </summary>
-    public (List<T> Entities, List<BlueprintTile> Tiles) Choose<T>(IEnumerable<T> entities, Func<T, (string Name, string? Type)> describe,
-        IEnumerable<BlueprintTile> tiles)
+    public (List<T> Entities, List<BlueprintTile> Tiles) Choose<T>(IEnumerable<T> entities, Func<T, (string Name, string? Type, string Quality)> describe,
+        IEnumerable<BlueprintTile> tiles, Func<string, int> level)
     {
-        var taken = Tiles == TileMode.Only ? [] : entities.Where(e => describe(e) is var d && TakesEntity(d.Name, d.Type)).ToList();
+        var taken = Tiles == TileMode.Only ? [] : entities.Where(e => describe(e) is var d && TakesEntity(d.Name, d.Type, d.Quality, level)).ToList();
         bool withTiles = !TreesAndRocksOnly && Tiles switch
         {
             TileMode.Never => false,
@@ -110,6 +116,18 @@ public sealed class DeconstructionSettings
         entries.Sort((a, b) => (Int(a["index"]) ?? 0).CompareTo(Int(b["index"]) ?? 0));
         if (entries.Count == 0) settings.Remove(key);
         else settings[key] = new JsonArray(entries.ToArray<JsonNode?>());
+        Tidy(planner);
+    }
+
+    /// <summary>Sets or clears one entity filter (docs/quality-filters.md §4): {name, index} at Any quality, else
+    /// {name, index, quality, comparator}; a filter already there keeps its other keys. The list goes when emptied.</summary>
+    public static void SetEntityFilter(JsonObject planner, int index, ItemFilter? filter)
+    {
+        var settings = SettingsOf(planner);
+        var list = settings["entity_filters"] as JsonArray ?? [];
+        ItemFilters.SetAt(list, index, filter, ItemFilters.Deconstruction);
+        if (list.Count == 0) settings.Remove("entity_filters");
+        else if (settings["entity_filters"] is null) settings["entity_filters"] = list;
         Tidy(planner);
     }
 

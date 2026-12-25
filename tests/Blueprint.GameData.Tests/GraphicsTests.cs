@@ -318,6 +318,7 @@ public sealed class GraphicsTests
         Assert.IsNull(Protos.TileColor("no-such-tile"));
         Assert.AreEqual("__quality__/graphics/icons/quality-uncommon.png", Protos.QualityIcon("uncommon")!.Path);
         Assert.IsNull(Protos.QualityIcon("normal"));
+        Assert.AreEqual("__base__/graphics/icons/quality-normal.png", Protos.QualityMark("normal")!.Path, "normal's grey dot, for filters (quality-filters §5)");
     }
 
     [TestMethod]

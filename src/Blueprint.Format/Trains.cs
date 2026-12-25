@@ -230,33 +230,20 @@ public sealed class SetTrains : IEdit
 /// </summary>
 public static class Vehicles
 {
-    /// <summary>A cargo wagon's slot filters by slot index (from 1).</summary>
-    public static SortedDictionary<int, (string Name, string Quality)> Filters(BlueprintEntity wagon)
-    {
-        var filters = new SortedDictionary<int, (string, string)>();
-        if (wagon.Json["inventory"]?["filters"] is not JsonArray array) return filters;
-        foreach (var f in array)
-            if (f is JsonObject o && Trains.Int(o["index"]) is { } index && o["name"] is JsonValue n && n.TryGetValue(out string? name))
-                filters[index] = (name, o["quality"] is JsonValue q && q.TryGetValue(out string? qs) ? qs : "normal");
-        return filters;
-    }
+    /// <summary>A cargo wagon's slot filters by slot index (from 1), read by the API's rules (<see cref="ItemFilters.Read"/>):
+    /// a filter with no quality is Any quality.</summary>
+    public static SortedDictionary<int, ItemFilter> Filters(BlueprintEntity wagon) => ItemFilters.ReadList(wagon.Json["inventory"]?["filters"]);
 
     /// <summary>A cargo wagon's limit: how many slots are open; null for none.</summary>
     public static int? Bar(BlueprintEntity wagon) => Trains.Int(wagon.Json["inventory"]?["bar"]);
 
-    /// <summary>Sets (or with a null name clears) a slot's filter, written as the game writes it: index, name, quality, comparator "=".</summary>
-    public static void SetFilter(BlueprintEntity wagon, int index, string? name, string quality = "normal")
+    /// <summary>Sets (or with null clears) a slot's filter, written as the game writes it ({index, name, quality,
+    /// comparator}, docs/quality-filters.md §4); a filter already there keeps its other keys.</summary>
+    public static void SetFilter(BlueprintEntity wagon, int index, ItemFilter? filter)
     {
         var inventory = Inventory(wagon);
         var array = inventory["filters"] as JsonArray ?? [];
-        for (int i = array.Count - 1; i >= 0; i--)
-            if (array[i] is JsonObject o && Trains.Int(o["index"]) == index) array.RemoveAt(i);
-        if (name is not null)
-        {
-            int at = 0;
-            while (at < array.Count && Trains.Int(array[at]?["index"]) < index) at++;
-            array.Insert(at, new JsonObject { ["index"] = index, ["name"] = name, ["quality"] = quality, ["comparator"] = "=" });
-        }
+        ItemFilters.SetAt(array, index, filter, ItemFilters.Indexed);
         if (array.Count > 0 && inventory["filters"] is null) inventory["filters"] = array;
         if (array.Count == 0) inventory.Remove("filters");
         Settle(wagon, inventory);

@@ -120,7 +120,7 @@ public partial class MainWindow
     {
         var (entities, tiles) = InBox(box);
         var settings = DeconstructionSettings.Read(_heldPlanner?.Content);
-        return settings.Choose(entities, e => (e.Name, _prototypes?.Find(e.Name)?.Type), tiles);
+        return settings.Choose(entities, e => (e.Name, _prototypes?.Find(e.Name)?.Type, e.Quality), tiles, QualityLevel);
     }
 
     /// <summary>The box is done: what the planner takes goes. One step of undo.</summary>
@@ -158,9 +158,12 @@ public partial class MainWindow
     {
         var s = DeconstructionSettings.Read(view?.Content);
         if (s.TreesAndRocksOnly) return "trees and rocks only";
-        static string List(IReadOnlyDictionary<int, string> filters, bool blacklist, string kind) =>
-            filters.Count == 0 ? $"every {kind}"
-            : (blacklist ? $"every {kind} but " : $"only the {kind}s ") + string.Join(", ", filters.OrderBy(f => f.Key).Select(f => f.Value));
+        static string List(IEnumerable<KeyValuePair<int, string>> listed, bool blacklist, string kind)
+        {
+            var filters = listed.OrderBy(f => f.Key).Select(f => f.Value).ToList();
+            return filters.Count == 0 ? $"every {kind}"
+                : (blacklist ? $"every {kind} but " : $"only the {kind}s ") + string.Join(", ", filters);
+        }
         string tiles = s.Tiles switch
         {
             DeconstructionSettings.TileMode.Never => "no tiles",
@@ -168,7 +171,9 @@ public partial class MainWindow
             DeconstructionSettings.TileMode.Always => List(s.TileFilters, s.TileBlacklist, "tile") + ", with the buildings",
             _ => List(s.TileFilters, s.TileBlacklist, "tile") + " when it takes no building",
         };
-        return s.Tiles == DeconstructionSettings.TileMode.Only ? tiles : $"{List(s.EntityFilters, s.EntityBlacklist, "building")}; {tiles}";
+        var buildings = s.EntityFilters.Where(f => f.Value.Name is not null)
+            .Select(f => KeyValuePair.Create(f.Key, ItemFilters.Describe(f.Value, Pretty)));
+        return s.Tiles == DeconstructionSettings.TileMode.Only ? tiles : $"{List(buildings, s.EntityBlacklist, "building")}; {tiles}";
     }
 
     /// <summary>A right click on a planner's bar button opens the window of the planner of that kind in hand (its own, if none is).</summary>
@@ -445,20 +450,31 @@ public partial class MainWindow
             column.Children.Add(LabelledRow("Tile selection", modes, enabled));
         }
 
-        // The filters: three rows of ten, as the game's.
-        var filters = tiles ? settings.TileFilters : settings.EntityFilters;
-        string filterKey = tiles ? "tile_filters" : "entity_filters";
+        // Tile selection Only takes no buildings: say so where the entity filters are (the user, 2026-12-25).
+        if (!tiles && settings.Tiles == DeconstructionSettings.TileMode.Only && !settings.TreesAndRocksOnly)
+            column.Children.Add(Text("Tile selection is Only (Tiles tab): this planner takes no buildings, so these filters don't apply.", muted: false));
+
+        // The filters: three rows of ten, as the game's. Entity filters take a quality and comparator
+        // (docs/quality-filters.md §3, §4); tile filters are names only.
         var grid = new UniformGrid { Columns = 10, Margin = new Thickness(0, 8, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
         for (int index = 0; index < DeconstructionSettings.FilterSlots; index++)
         {
             int i = index;
-            string? filter = filters.GetValueOrDefault(i);
-            UIElement? content = filter is null ? null : FilterIcon(filter, tiles);
-            grid.Children.Add(Slot(content, enabled,
-                _ => OpenFilterPicker(tiles, filter, picked =>
-                    ChangePlanner(view, $"Filter: {Pretty(picked)}", c => DeconstructionSettings.SetFilter(c, filterKey, i, picked))),
-                filter is null ? null : () => ChangePlanner(view, $"Cleared the filter {Pretty(filter)}", c => DeconstructionSettings.SetFilter(c, filterKey, i, null)),
-                filter is null ? null : Pretty(filter)));
+            if (tiles)
+            {
+                string? tile = settings.TileFilters.GetValueOrDefault(i);
+                grid.Children.Add(Slot(tile is null ? null : FilterIcon(tile, true), enabled,
+                    _ => OpenFilterPicker(true, tile, picked => ChangePlanner(view, $"Filter: {Pretty(picked)}", c => DeconstructionSettings.SetFilter(c, "tile_filters", i, picked))),
+                    tile is null ? null : () => ChangePlanner(view, $"Cleared the filter {Pretty(tile)}", c => DeconstructionSettings.SetFilter(c, "tile_filters", i, null)),
+                    tile is null ? null : Pretty(tile)));
+                continue;
+            }
+            ItemFilter? filter = settings.EntityFilters.TryGetValue(i, out var held) ? held : null;
+            grid.Children.Add(Slot(filter is { } f ? FilterContent(f.Name is { } n ? FilterIcon(n, false) : null, f) : null, enabled,
+                _ => OpenItemFilterPicker(PlannerGroups(false), "entity", filter, qualityOnly: false, (picked, _) =>
+                    ChangePlanner(view, $"Filter: {ItemFilters.Describe(picked, Pretty)}", c => DeconstructionSettings.SetEntityFilter(c, i, picked))),
+                filter is null ? null : () => ChangePlanner(view, $"Cleared the filter {ItemFilters.Describe(filter.Value, Pretty)}", c => DeconstructionSettings.SetEntityFilter(c, i, null)),
+                filter is { } tip ? ItemFilters.Describe(tip, Pretty) : null));
         }
         column.Children.Add(grid);
         column.Children.Add(Text(tiles
@@ -469,7 +485,7 @@ public partial class MainWindow
                 DeconstructionSettings.TileMode.Only => "Tiles only: no buildings.",
                 _ => "Tiles: only in a box with no buildings the planner takes.",
             }
-            : filters.Count == 0 && !blacklist ? "No filters: it takes every building." : blacklist ? "It takes every building but these." : "It takes only these.", muted: true));
+            : settings.EntityFilters.Values.All(f => f.Name is null) && !blacklist ? "No filters: it takes every building." : blacklist ? "It takes every building but these." : "It takes only these.", muted: true));
     }
 
     /// <summary>Use, Save to library (a bar's planner), Copy string.</summary>
@@ -524,7 +540,17 @@ public partial class MainWindow
     private void OpenFilterPicker(bool tiles, string? current, Action<string> pick)
     {
         if (_prototypes is null) return;
+        var groups = PlannerGroups(tiles);
+        if (groups.Count == 0) return;
+        OpenPicker(tiles ? "Select a tile" : "Select an entity", groups,
+            current is null ? null : (tiles ? "tile" : "entity", current, "normal"), null, (entry, _) => pick(entry.Name), quality: false);
+    }
+
+    /// <summary>The palette's buildings, or its tiles, by the palette's groups: what a deconstruction filter offers.</summary>
+    private List<PickerGroup> PlannerGroups(bool tiles)
+    {
         var groups = new List<PickerGroup>();
+        if (_prototypes is null) return groups;
         foreach (var group in _prototypes.Palette)
         {
             var rows = group.Rows
@@ -537,8 +563,6 @@ public partial class MainWindow
                 .Where(r => r.Count > 0).ToList();
             if (rows.Count > 0) groups.Add(new PickerGroup(group.Name, group.Icon, rows));
         }
-        if (groups.Count == 0) return;
-        OpenPicker(tiles ? "Select a tile" : "Select an entity", groups,
-            current is null ? null : (tiles ? "tile" : "entity", current, "normal"), null, (entry, _) => pick(entry.Name), quality: false);
+        return groups;
     }
 }

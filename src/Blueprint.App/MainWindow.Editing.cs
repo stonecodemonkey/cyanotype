@@ -32,7 +32,8 @@ public partial class MainWindow
     private void HookEditor()
     {
         SetPaletteOpen(_settings.ShowPalette);
-        SetAltMode(_settings.AltMode);
+        if (_options.Alt) Canvas.AltMode = true; // dev: this run only, not remembered
+        else SetAltMode(_settings.AltMode);
         Canvas.WorldMouseMove += world =>
         {
             if (_options.Hand is not null && _options.Screenshot is not null) return; // a dev shot: the cursor is where --mouse says

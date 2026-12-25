@@ -203,8 +203,8 @@ public partial class MainWindow
         for (int i = 0; i < size; i++)
         {
             int index = i + 1; // filters count slots from 1
-            var filter = filters.TryGetValue(index, out var fv) ? fv : ((string Name, string Quality)?)null;
-            var slot = Slot(filter is { } f ? QualityIcon(_prototypes?.SignalIcon("item", f.Name), f.Quality) : null, true,
+            ItemFilter? filter = filters.TryGetValue(index, out var fv) ? fv : null;
+            var slot = Slot(filter is { } shown ? ItemFilterContent(shown) : null, true,
                 _ =>
                 {
                     if (_barArmed)
@@ -213,11 +213,12 @@ public partial class MainWindow
                         Change($"Limited the wagon to {index - 1} slots", e => Vehicles.SetBar(e, index - 1));
                         return;
                     }
-                    OpenItemPicker("Set the filter", filter?.Name, filter?.Quality ?? "normal",
-                        (name, quality) => Change($"Filtered slot {index} to {Pretty(name)}", e => Vehicles.SetFilter(e, index, name, quality)));
+                    // A wagon's filter must name an item (the session, quality-filters §2).
+                    OpenItemFilterPicker(ItemGroups(), "item", filter, qualityOnly: false,
+                        (picked, _) => Change($"Filtered slot {index} to {ItemFilters.Describe(picked, Pretty)}", e => Vehicles.SetFilter(e, index, picked)));
                 },
                 () => { if (filter is not null) Change($"Cleared slot {index}'s filter", e => Vehicles.SetFilter(e, index, null)); },
-                filter is { } tip ? Pretty(tip.Name) : _barArmed ? "Put the limit here" : "Set a filter");
+                filter is { } tip ? ItemFilters.Describe(tip, Pretty) : _barArmed ? "Put the limit here" : "Set a filter");
             if (bar is { } limit && i >= limit) slot.Background = orange;
             else if (filter is not null) slot.Background = blue;
             panel.Children.Add(slot);

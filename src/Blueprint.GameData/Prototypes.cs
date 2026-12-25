@@ -534,7 +534,11 @@ public sealed class Prototypes
 
     /// <summary>A quality's icon ("uncommon", "rare", ...), or null for normal and unknown names.</summary>
     public IconLayer? QualityIcon(string quality) =>
-        quality == "normal" ? null : _qualityIcons.GetValueOrDefault(quality);
+        quality == "normal" ? null : _qualityIcons.GetValueOrDefault(quality);
+
+    /// <summary>A quality's mark, normal's grey dot included: what a filter's slot and alt mode draw beside a comparator
+    /// (docs/quality-filters.md §5). Null for unknown names.</summary>
+    public IconLayer? QualityMark(string quality) => _qualityIcons.GetValueOrDefault(quality);
 
     public static Prototypes Load(string dumpPath)
     {

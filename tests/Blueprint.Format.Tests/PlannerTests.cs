@@ -17,11 +17,13 @@ public sealed class PlannerTests
          "item":"deconstruction-planner","version":562954250223620}
         """)!.AsObject();
 
+    private static int Level(string quality) => quality switch { "uncommon" => 1, "rare" => 2, "epic" => 3, "legendary" => 5, _ => 0 };
+
     private static readonly BlueprintTile[] SomeTiles = [new("stone-path", 0, 0), new("concrete", 1, 0), new("refined-concrete", 2, 0)];
 
     private static (List<string> Entities, List<string> Tiles) Box(DeconstructionSettings s, params (string Name, string Type)[] entities)
     {
-        var (e, t) = s.Choose(entities, x => (x.Name, x.Type), SomeTiles);
+        var (e, t) = s.Choose(entities, x => (x.Name, (string?)x.Type, "normal"), SomeTiles, Level);
         return (e.Select(x => x.Name).ToList(), t.Select(x => x.Name).ToList());
     }
 
@@ -30,7 +32,7 @@ public sealed class PlannerTests
     {
         var s = DeconstructionSettings.Read(AllSet());
         Assert.IsTrue(s.EntityBlacklist);
-        CollectionAssert.AreEquivalent(new[] { "wooden-chest", "transport-belt" }, s.EntityFilters.Values.ToArray());
+        CollectionAssert.AreEquivalent(new[] { "wooden-chest", "transport-belt" }, s.EntityFilters.Values.Select(f => f.Name).ToArray());
         Assert.AreEqual("concrete", s.TileFilters[2]);
         Assert.IsTrue(s.TreesAndRocksOnly);
         Assert.AreEqual(DeconstructionSettings.TileMode.Only, s.Tiles);
@@ -118,5 +120,38 @@ public sealed class PlannerTests
         Assert.AreEqual(before, planner.ToJsonString());
         history.Redo();
         Assert.AreEqual(after, planner.ToJsonString());
+    }
+
+    [TestMethod]
+    public void EntityFiltersWithAQualityAreWrittenAndHonoured()
+    {
+        // docs/quality-filters.md §4: {name, index} at Any quality, {name, index, quality, comparator} with one.
+        var planner = Fresh();
+        DeconstructionSettings.SetEntityFilter(planner, 1, ItemFilter.Of("inserter", "rare", "≥"));
+        DeconstructionSettings.SetEntityFilter(planner, 0, ItemFilter.Of("iron-chest", null));
+        Assert.AreEqual("""[{"name":"iron-chest","index":0},{"name":"inserter","index":1,"quality":"rare","comparator":"≥"}]""",
+            planner["settings"]!["entity_filters"]!.ToJsonString(new System.Text.Json.JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+        var white = DeconstructionSettings.Read(planner);
+        Assert.IsTrue(white.TakesEntity("inserter", "inserter", "epic", Level), "≥ rare takes epic");
+        Assert.IsFalse(white.TakesEntity("inserter", "inserter", "uncommon", Level), "≥ rare leaves uncommon");
+        Assert.IsTrue(white.TakesEntity("iron-chest", "container", "legendary", Level), "Any quality takes every quality");
+        Assert.IsFalse(white.TakesEntity("wooden-chest", "container", "normal", Level), "not listed");
+        DeconstructionSettings.SetMode(planner, "entity_filter_mode", 1);
+        var black = DeconstructionSettings.Read(planner);
+        Assert.IsFalse(black.TakesEntity("inserter", "inserter", "rare", Level));
+        Assert.IsTrue(black.TakesEntity("inserter", "inserter", "normal", Level), "blacklist: normal is not ≥ rare");
+        DeconstructionSettings.SetEntityFilter(planner, 0, null);
+        DeconstructionSettings.SetEntityFilter(planner, 1, null);
+        DeconstructionSettings.SetMode(planner, "entity_filter_mode", 0);
+        Assert.IsNull(planner["settings"], "emptied settings go back to null");
+    }
+
+    [TestMethod]
+    public void AFilterNamingNoBuildingIsKeptAndIgnored()
+    {
+        var planner = JsonNode.Parse("""{"settings":{"entity_filters":[{"index":0,"quality":"rare","comparator":">"}]},"item":"deconstruction-planner"}""")!.AsObject();
+        var s = DeconstructionSettings.Read(planner);
+        Assert.IsNull(s.EntityFilters[0].Name);
+        Assert.IsTrue(s.TakesEntity("inserter", "inserter", "normal", Level), "ignored: a whitelist with no named filter takes everything");
     }
 }

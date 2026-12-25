@@ -139,12 +139,12 @@ public partial class MainWindow
         for (int i = 0; i < count; i++)
         {
             int at = i + 1;
-            held.TryGetValue(at, out var f);
-            slots.Children.Add(Slot(f is null ? null : QualityIcon(_prototypes!.SignalIcon("item", f.Value.Name), f.Value.Quality), true,
-                _ => OpenItemPicker("Select an item", f?.Name, f?.Quality ?? "normal", (name, quality) =>
-                    Change($"Set {Pretty(entity.Name)}'s filter {at} to {Pretty(name)}", e => SetFilter(e, at, name, quality))),
-                () => Change($"Cleared {Pretty(entity.Name)}'s filter {at}", e => SetFilter(e, at, null, null)),
-                f is null ? null : Pretty(f.Value.Name)));
+            ItemFilter? f = held.TryGetValue(at, out var hf) ? hf : null;
+            slots.Children.Add(Slot(f is { } shown ? ItemFilterContent(shown) : null, true,
+                _ => OpenItemFilterPicker(ItemGroups(), "item", f, qualityOnly: true, (picked, _) =>
+                    Change($"Set {Pretty(entity.Name)}'s filter {at} to {ItemFilters.Describe(picked, Pretty)}", e => SetFilter(e, at, picked))),
+                () => Change($"Cleared {Pretty(entity.Name)}'s filter {at}", e => SetFilter(e, at, null)),
+                f is { } tip ? ItemFilters.Describe(tip, Pretty) : null));
         }
         DockPanel.SetDock(slots, Dock.Right);
         filters.Children.Add(slots);
@@ -199,38 +199,17 @@ public partial class MainWindow
         column.Children.Add(spoilRow);
     }
 
-    /// <summary>An inserter's filters by index (1-based): item and quality.</summary>
-    private static Dictionary<int, (string Name, string? Quality)?> ReadFilters(BlueprintEntity entity)
-    {
-        var result = new Dictionary<int, (string, string?)?>();
-        if (entity.Json["filters"] is not JsonArray array) return result;
-        foreach (var node in array)
-            if (node is JsonObject f && f["index"] is JsonValue i && i.TryGetValue(out int index) && f["name"] is JsonValue n && n.TryGetValue(out string? name))
-                result[index] = (name, f["quality"] is JsonValue q && q.TryGetValue(out string? qs) ? qs : null);
-        return result;
-    }
+    /// <summary>An inserter's filters by index (1-based), read by the API's rules (docs/quality-filters.md §4).</summary>
+    private static SortedDictionary<int, ItemFilter> ReadFilters(BlueprintEntity entity) => ItemFilters.ReadList(entity.Json["filters"]);
 
     /// <summary>
-    /// Sets or clears one filter, keeping the list in index order. An item at a quality other than normal is written
-    /// with that quality and the comparator "=". (Confirmed by the game's export, 2026-12-23.)
+    /// Sets or clears one filter, keeping the list in index order, as the game writes it: {index, name, quality,
+    /// comparator}, normal and "=" included (docs/quality-filters.md §4); a filter already there keeps its other keys.
     /// </summary>
-    private static void SetFilter(BlueprintEntity entity, int index, string? name, string? quality)
+    private static void SetFilter(BlueprintEntity entity, int index, ItemFilter? filter)
     {
         var array = entity.Json["filters"] as JsonArray ?? [];
-        for (int k = array.Count - 1; k >= 0; k--)
-            if (array[k] is JsonObject f && f["index"] is JsonValue i && i.TryGetValue(out int at) && at == index) array.RemoveAt(k);
-        if (name is not null)
-        {
-            var filter = new JsonObject { ["index"] = index, ["name"] = name };
-            if (quality is not null and not "normal")
-            {
-                filter["quality"] = quality;
-                filter["comparator"] = "=";
-            }
-            int pos = 0;
-            while (pos < array.Count && array[pos] is JsonObject o && o["index"] is JsonValue oi && oi.TryGetValue(out int oat) && oat < index) pos++;
-            array.Insert(pos, filter);
-        }
+        ItemFilters.SetAt(array, index, filter, ItemFilters.Indexed);
         if (array.Count == 0) entity.Json.Remove("filters");
         else if (entity.Json["filters"] is null) entity.Json["filters"] = array;
     }

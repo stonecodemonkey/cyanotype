@@ -118,10 +118,11 @@ public partial class MainWindow
             int i = index;
             var m = byIndex.GetValueOrDefault(i);
             int row = i / 4 + 1, col = i % 4 * 3;
-            var from = Slot(m?.FromName is { } fn ? UpgradeIcon(m.FromType, fn, m.FromQuality) : null, true,
+            ItemFilter? fromFilter = m?.FromName is { } fn ? ItemFilter.Of(fn, m.FromQuality, m.FromComparator) : null;
+            var from = Slot(fromFilter is { } ff ? FilterContent(UpgradeItemIcon(m!.FromType, ff.Name!), ff) : null, true,
                 _ => OpenUpgradePicker(view, i, "from", m),
                 m?.FromName is null ? null : () => ChangePlanner(view, $"Cleared From {Pretty(m.FromName)}", c => UpgradeSettings.SetSide(c, i, "from", null, null, null)),
-                m?.FromName is { } ft ? Pretty(ft) + (m.FromQuality is { } fq ? $" ({fq})" : " (any quality)") : "From: what to replace");
+                fromFilter is { } ft ? ItemFilters.Describe(ft, Pretty) : "From: what to replace");
             var to = Slot(m?.ToName is { } tn ? UpgradeIcon(m.ToType, tn, m.ToQuality) : null, m?.FromName is not null,
                 _ => OpenUpgradePicker(view, i, "to", m),
                 m?.ToName is null ? null : () => ChangePlanner(view, $"Cleared To {Pretty(m.ToName)}", c => UpgradeSettings.SetSide(c, i, "to", null, null, null)),
@@ -142,13 +143,19 @@ public partial class MainWindow
     private UIElement UpgradeIcon(string? type, string name, string? quality)
     {
         var grid = new Grid { Width = PickerGrid.SlotIcon, Height = PickerGrid.SlotIcon };
+        grid.Children.Add(UpgradeItemIcon(type, name));
+        if (quality is not null) grid.Children.Add(QualityIcon(null, quality));
+        return grid;
+    }
+
+    /// <summary>The building's or the module's icon alone, else its name.</summary>
+    private UIElement UpgradeItemIcon(string? type, string name)
+    {
         var icon = type == "item"
             ? _prototypes?.Palette.SelectMany(g => g.Rows).SelectMany(r => r).FirstOrDefault(p => p.Module && p.Item == name)?.Icon
             : _prototypes?.Find(name)?.Icon;
-        if (icon is { Count: > 0 }) grid.Children.Add(IconOf(icon, PickerGrid.SlotIcon));
-        else grid.Children.Add(new TextBlock { Text = Pretty(name), FontSize = 9, TextWrapping = TextWrapping.Wrap });
-        if (quality is not null) grid.Children.Add(QualityIcon(null, quality));
-        return grid;
+        if (icon is { Count: > 0 }) return IconOf(icon, PickerGrid.SlotIcon);
+        return new TextBlock { Text = Pretty(name), FontSize = 9, TextWrapping = TextWrapping.Wrap };
     }
 
     /// <summary>
@@ -180,6 +187,21 @@ public partial class MainWindow
         if (groups.Count == 0)
         {
             Message(to ? $"{Pretty(mapper!.FromName!)} upgrades to nothing else: only its quality changes." : "Nothing here can be upgraded.");
+            return;
+        }
+        if (!to)
+        {
+            // From: "Set the filter", with the comparator and Any quality (docs/quality-filters.md §3).
+            ItemFilter? held = mapper?.FromName is { } fn ? ItemFilter.Of(fn, mapper.FromQuality, mapper.FromComparator) : null;
+            OpenItemFilterPicker(groups, mapper?.FromType ?? "entity", held, qualityOnly: false, (picked, type) =>
+                ChangePlanner(view, $"From: {ItemFilters.Describe(picked, Pretty)}", c =>
+                {
+                    UpgradeSettings.SetSide(c, index, side, type, picked.Name, picked.Quality, picked.Comparator);
+                    // A new From whose To the rule no longer allows loses that To.
+                    if (UpgradeSettings.Read(c).Mappers.FirstOrDefault(m => m.Index == index) is { ToName: { } t } kept
+                        && ((kept.ToType == "item") != (type == "item") || type == "entity" && !rules.Allowed(picked.Name!, t)))
+                        UpgradeSettings.SetSide(c, index, "to", null, null, null);
+                }));
             return;
         }
         string? currentName = to ? mapper?.ToName : mapper?.FromName;

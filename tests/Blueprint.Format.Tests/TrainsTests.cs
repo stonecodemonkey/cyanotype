@@ -202,8 +202,8 @@ public sealed class TrainsTests
     {
         // B6, as train-straight writes them: bar before filters; neither left: inventory back to null.
         var wagon = new BlueprintEntity(JsonNode.Parse("""{"entity_number":1,"name":"cargo-wagon","position":{"x":0,"y":0},"orientation":0.25,"inventory":null}""")!.AsObject());
-        Vehicles.SetFilter(wagon, 2, "copper-plate");
-        Vehicles.SetFilter(wagon, 1, "iron-plate");
+        Vehicles.SetFilter(wagon, 2, ItemFilter.Of("copper-plate", "normal"));
+        Vehicles.SetFilter(wagon, 1, ItemFilter.Of("iron-plate", "normal"));
         Vehicles.SetBar(wagon, 10);
         Assert.AreEqual("""{"bar":10,"filters":[{"index":1,"name":"iron-plate","quality":"normal","comparator":"="},{"index":2,"name":"copper-plate","quality":"normal","comparator":"="}]}""",
             wagon.Json["inventory"]!.ToJsonString());

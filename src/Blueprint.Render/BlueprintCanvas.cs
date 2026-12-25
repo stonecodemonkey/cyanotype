@@ -563,6 +563,8 @@ public sealed class BlueprintCanvas : FrameworkElement
     /// their icons as in the game, then the icons and arrows, then the quality badges (in the footprint's
     /// lower left corner, half a tile, a quarter on a building of one tile). Drawn in world tiles.
     /// </summary>
+    private static readonly Typeface AltTextFace = new(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
+
     private int DrawAlt(DrawingContext dc, SceneItem[] items, double devicePixelsPerTile)
     {
         int images = 0;
@@ -593,6 +595,17 @@ public sealed class BlueprintCanvas : FrameworkElement
                     dc.DrawImage(picture, rect);
                     dc.Pop();
                     images++;
+                }
+                else if (mark.Text is { } text)
+                {
+                    // A filter's comparator (quality-filters §5): white on a dark edge, centred on its spot.
+                    var white = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, AltTextFace, mark.Size, Brushes.White, 1.0);
+                    var dark = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, AltTextFace, mark.Size, Brushes.Black, 1.0);
+                    var at = new Point(mark.X - white.Width / 2, mark.Y - white.Height / 2);
+                    double edge = mark.Size * 0.06;
+                    foreach (var (dx, dy) in new[] { (-edge, 0.0), (edge, 0.0), (0.0, -edge), (0.0, edge) })
+                        dc.DrawText(dark, new Point(at.X + dx, at.Y + dy));
+                    dc.DrawText(white, at);
                 }
             }
         foreach (int i in _visible)

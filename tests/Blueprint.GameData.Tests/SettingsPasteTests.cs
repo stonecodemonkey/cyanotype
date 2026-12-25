@@ -94,6 +94,17 @@ public sealed class SettingsPasteTests
         AssertJson("""{"name":"fast-inserter","control_behavior":{"circuit_enabled":true,"circuit_condition":{"first_signal":{"type":"virtual","name":"signal-Z"},"constant":3,"comparator":"<"}}}""", inserter);
     }
 
+    [TestMethod]
+    public void FiltersCarryOverWholeWithComparatorsAndQualityOnly()
+    {
+        // docs/quality-filters.md §4: inserter to inserter and splitter to splitter copy the filter objects whole.
+        const string Filters = """[{"index":1,"quality":"uncommon","comparator":"≥"},{"index":2,"name":"coal","quality":"rare","comparator":">="},{"index":3,"name":"stone"}]""";
+        var (_, inserter) = Paste("""{"name":"fast-inserter","use_filters":true,"filters":FILTERS}""".Replace("FILTERS", Filters), """{"name":"fast-inserter"}""");
+        AssertJson("""{"name":"fast-inserter","use_filters":true,"filters":FILTERS}""".Replace("FILTERS", Filters), inserter);
+        var (_, splitter) = Paste("""{"name":"splitter","filter":{"quality":"normal","comparator":">"}}""", """{"name":"splitter"}""");
+        AssertJson("""{"name":"splitter","filter":{"quality":"normal","comparator":">"}}""", splitter);
+    }
+
     private const string BeltCondition =
         """{"name":"transport-belt","control_behavior":{"circuit_enabled":true,"circuit_condition":{"first_signal":{"type":"virtual","name":"signal-A"},"constant":7,"comparator":">"}}}""";
 

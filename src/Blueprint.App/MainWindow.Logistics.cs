@@ -201,7 +201,9 @@ public partial class MainWindow
     private UIElement RequestContent(RequestFilter filter)
     {
         var grid = new Grid { Width = PickerGrid.SlotIcon, Height = PickerGrid.SlotIcon };
-        grid.Children.Add(QualityIcon(_prototypes?.SignalIcon(filter.Type, filter.Name), filter.Quality));
+        // The marks by the filters' rule (quality-filters §5): the any-quality mark at Any quality, a comparator when not "=".
+        var marks = new ItemFilter(filter.Name, filter.Comparator is null ? null : filter.Quality ?? "normal", filter.Comparator);
+        grid.Children.Add(FilterContent(_prototypes?.SignalIcon(filter.Type, filter.Name) is { } icon ? LayerIcon(icon, PickerGrid.SlotIcon) : null, marks));
         var numbers = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, -3, -4) };
         if (filter.MaxCount is { } max) numbers.Children.Add(SlotNumber(ConstantText(max)));
         numbers.Children.Add(SlotNumber(ConstantText(filter.Count)));
@@ -269,10 +271,11 @@ public partial class MainWindow
         {
             Current = selected is null ? null : ("item", selected),
             Quality = current?.Quality ?? "normal",
+            NoQuality = anyQuality, // at Any quality no quality is pressed, as "Set the filter" (quality-filters §3)
         };
         grid.Tinted = e => taken.Contains((e.Name, anyQuality ? "*" : grid.Quality));
 
-        var comparators = new ComboBox { Width = 92, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+        var comparators = ComparatorBox();
         var minBox = new TextBox { Width = 70, VerticalContentAlignment = VerticalAlignment.Center, Text = current?.Count.ToString(CultureInfo.InvariantCulture) ?? "" };
         var maxBox = new TextBox { Width = 70, VerticalContentAlignment = VerticalAlignment.Center, Text = current?.MaxCount?.ToString(CultureInfo.InvariantCulture) ?? "inf." };
         var check = new Button { Style = (Style)FindResource("PaletteCheck"), Content = "\uE73E", ToolTip = "Set the request", Margin = new Thickness(8, 0, 0, 0) };
@@ -284,11 +287,12 @@ public partial class MainWindow
         {
             // While the minimum is above 0, only "=" and any quality (the API's LogisticFilter.min).
             bool limited = (Parse(minBox.Text) ?? 0) > 0;
-            comparators.Items.Clear();
-            comparators.Items.Add("Any quality");
-            foreach (var c in limited ? ["="] : new[] { ">", "<", "=", "≥", "≤", "≠" }) comparators.Items.Add(c);
-            if (!anyQuality && !comparators.Items.Contains(comparator)) comparator = "=";
-            comparators.SelectedItem = anyQuality ? "Any quality" : comparator;
+            string[] allowed = limited ? ["="] : Comparators;
+            if (!anyQuality && !allowed.Contains(comparator)) comparator = "=";
+            FillComparatorBox(comparators, allowed, anyQuality ? null : comparator);
+            comparators.ToolTip = limited
+                ? "With a minimum above 0, the game allows only Any quality or \"=\" (no quality ranges). Set the minimum to 0 for the others."
+                : "Quality comparator";
         }
         void SyncSlider()
         {
@@ -304,9 +308,14 @@ public partial class MainWindow
         }
         comparators.SelectionChanged += (_, _) =>
         {
-            if (comparators.SelectedItem is not string c) return;
-            anyQuality = c == "Any quality";
-            if (!anyQuality) comparator = c;
+            if (!TryChosenComparator(comparators, out string? c)) return;
+            anyQuality = c is null;
+            if (c is not null)
+            {
+                comparator = c;
+                if (grid.NoQuality) grid.Quality = "normal"; // a comparator with no quality pressed presses normal
+            }
+            grid.NoQuality = anyQuality;
             Refresh();
         };
         slider.Moved += (low, high) =>
@@ -318,7 +327,17 @@ public partial class MainWindow
         slider.Committed += (_, _) => FillComparators();
         minBox.LostKeyboardFocus += (_, _) => { FillComparators(); SyncSlider(); };
         maxBox.LostKeyboardFocus += (_, _) => SyncSlider();
-        grid.QualityPressed += _ => Refresh();
+        grid.QualityPressed += _ =>
+        {
+            // Pressing a quality at Any quality chooses "=" with it, as "Set the filter" (quality-filters §3).
+            if (anyQuality)
+            {
+                anyQuality = false;
+                comparator = "=";
+                FillComparators();
+            }
+            Refresh();
+        };
         grid.Clicked += entry =>
         {
             bool changed = selected != entry.Name;

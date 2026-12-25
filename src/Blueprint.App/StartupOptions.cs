@@ -46,6 +46,9 @@ public sealed record StartupOptions
     public System.Windows.Point? Mouse { get; init; }
     public bool Turn { get; init; }
 
+    /// <summary>Dev: alt mode on for this run only (not remembered), for --screenshot.</summary>
+    public bool Alt { get; init; }
+
     /// <summary>Dev: with --hand and --mouse, moves the cursor this many tiles east a tile at a time, timing each ghost (written beside the PNG).</summary>
     public int GhostBench { get; init; }
 
@@ -81,6 +84,7 @@ public sealed record StartupOptions
                 case "--key": if (Next() is { } key) o = o with { Steps = [.. o.Steps, key] }; break;
                 case "--mouse": o = o with { Mouse = Point(Next()) }; break;
                 case "--turn": o = o with { Turn = true }; break;
+                case "--alt": o = o with { Alt = true }; break;
                 case "--time-edits": o = o with { TimeEdits = Next() }; break;
                 case "--ghost-bench": o = o with { GhostBench = int.TryParse(Next(), out int steps) ? steps : 0 }; break;
                 case "--library": o = o with { LibraryFolder = Next() }; break;

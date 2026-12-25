@@ -66,7 +66,7 @@ The deconstruction planner's **tile** filters stay as they are (no quality). Thi
 
 **Not here**, kept as they come and not edited by this work (`ItemFilters.Read` will serve them later):
 
-- logistic requests: Set request and Set orbital request keep their own comparator rules (m4-design §4.7: at Any quality they keep a quality pressed). Only their dropdown's look changes, as it becomes the shared control (§6);
+- logistic requests: Set request and Set orbital request keep their own comparator rules (m4-design §4.7: while the minimum is above 0, only Any quality and `=`, the API's `LogisticFilter.min`; the dropdown's tooltip says so). Changed after the user's test (2026-12-25), as the controls fought: the dropdown is the shared control (§6); at Any quality no quality is pressed, and pressing one chooses `=` with it, as in "Set the filter" (§3); a request's slot draws its marks by §5's rule (the any-quality mark at Any quality);
 - the selector combinator's `quality_filter` (its own comparator, `MainWindow.Combinators.cs`); signals in circuit conditions and combinators (a signal has a quality, never a comparator); recipe quality; modules;
 - other item filters no window of the designer edits: `burner_fuel_inventory` filters, cars' and spidertrons' trunk and ammo filters (vehicles are parity item 3), the infinity cargo wagon's inventory, loaders' filters, the lane splitter's filter, containers' and logistic containers' inventory filters.
 
@@ -111,7 +111,7 @@ The deconstruction planner's **tile** filters stay as they are (no quality). Thi
   - Deconstruction planner: `entity_filters[]` `{name, index}` at Any quality (the library's order); with a quality `{name, index, quality, comparator}` *(the order with quality to confirm by the check, §7 step 4; toolbar-design §4 left it open)*. The settings reader keeps quality and comparator, and **the planner honours them**: `TakesEntity` gets the building's quality and matches it with `UpgradeSettings.QualityMatches`, in whitelist and blacklist alike.
   - Upgrade planner From: `{type, name, quality, comparator}`, Any quality `{type, name}` (the library's 56), through `UpgradeSettings.SetSide`, which writes type, name, quality and comparator first and keeps the side's other keys after them (`UpgradePlanner.cs`): other keys move to the end rather than stay in place, accepted here, as From's only other key in the library, `module_filter`, comes last already. To stays as `SetSide` writes it today: `quality` only when not normal, never a comparator. (To with no quality keeps the building's own quality, `UpgradePlanner.cs`: picking normal in To keeps it, as today; noted, not changed.)
   - Storage chest: as today.
-- **Settings paste** (`SettingsPaste.cs`): a recipe pasted onto an inserter writes `{index, name, quality: "normal", comparator: "="}` already; it moves onto the shared writer. Inserter to inserter, splitter to splitter and wagon to wagon copy the filter objects whole, so comparators and quality-only filters carry over unchanged.
+- **Settings paste** (`SettingsPaste.cs`): a recipe pasted onto an inserter writes `{index, name, quality: "normal", comparator: "="}` already, the shared writer's shape; it keeps its own line, as `Blueprint.GameData` doesn't reference `Blueprint.Format`. Inserter to inserter, splitter to splitter and wagon to wagon copy the filter objects whole, so comparators and quality-only filters carry over unchanged.
 - **Filters the designer wrote before this fix** as a bare `{index, name}` meant normal but read as any quality, and can't be told apart from a real any-quality filter: they show as Any quality, which is what the game does with them. The user re-picks those that should be normal.
 
 ## 5. The slot, tooltips and alt mode
@@ -141,7 +141,7 @@ Normal's mark is new to the code: `Prototypes.QualityIcon` returns null for norm
   - `Set(JsonObject filter, string? name, string? quality, string? comparator, string[] order)` (null name: quality only; null quality: Any quality, writing neither), keeping the filter's other keys in place;
   - `Marks(hasItem, quality, comparator) → (string? Comparator, string? Quality)`: §5's mark rule as a pure function, used by the slots, the tooltips and `AltMarks`;
   - `Unchanged(before, after)`: §3's unchanged rule (item, quality and comparator) as a pure function, used by `OpenPicker`;
-  - used by the inserter, splitter, wagon and deconstruction planner readers and writers and by `SettingsPaste`; the upgrade planner keeps `SetSide` and uses `Read` for From.
+  - used by the inserter, splitter, wagon and deconstruction planner readers and writers; the upgrade planner keeps `SetSide` and uses `Read` for From.
 - `OpenPicker`: the comparator option, the quality row for the planners, select-then-take, the item click rule, the check rule and the unchanged rule of §3; `PickerGrid`'s "no quality pressed" state; a selected item the grid doesn't offer. The dropdown is one control shared with Set request and Set orbital request, showing the any-quality icon in place of the words; their own rules (§2, Not here) stay.
 - The readers that skip filters with no item (`ReadFilters`, `Vehicles.Filters`, the splitter's slot, `AltMarks.AddFilters`, `AltMarks.AddSplitter`) moved onto `ItemFilters.Read`.
 - `AltMark`: a text field (the comparator), drawn by the scene renderer.

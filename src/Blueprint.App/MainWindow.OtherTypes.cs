@@ -87,14 +87,19 @@ public partial class MainWindow
         column.Children.Add(Rule());
         column.Children.Add(PriorityRow(entity, "Input priority", "input_priority", null));
         column.Children.Add(Rule());
-        var filter = entity.Json["filter"] as JsonObject;
-        string? item = Str(filter?["name"]);
-        string? quality = Str(filter?["quality"]);
-        var slot = Slot(item is null ? null : QualityIcon(_prototypes?.SignalIcon("item", item), quality), true,
-            _ => OpenItemPicker("Select an item", item, quality ?? "normal", (name, q) =>
-                Change($"Set {Pretty(entity.Name)}'s filter to {Pretty(name)}", e => e.Json["filter"] = new JsonObject { ["name"] = name, ["quality"] = q, ["comparator"] = "=" })),
+        var filter = entity.Json["filter"];
+        var held = ItemFilters.Read(filter);
+        var slot = Slot(held is { } shown ? ItemFilterContent(shown) : null, true,
+            _ => OpenItemFilterPicker(ItemGroups(), "item", held, qualityOnly: true, (picked, _) =>
+                Change($"Set {Pretty(entity.Name)}'s filter to {ItemFilters.Describe(picked, Pretty)}", e =>
+                {
+                    // Written as the game writes it, keeping the filter's other keys (docs/quality-filters.md §4).
+                    var json = e.Json["filter"] as JsonObject ?? new JsonObject();
+                    ItemFilters.Set(json, picked, ItemFilters.Single);
+                    if (e.Json["filter"] is null) e.Json["filter"] = json;
+                })),
             () => { if (filter is not null) Change($"Cleared {Pretty(entity.Name)}'s filter", e => e.Json.Remove("filter")); },
-            item is null ? "Filter" : Pretty(item));
+            held is { } tip ? ItemFilters.Describe(tip, Pretty) : "Filter");
         column.Children.Add(PriorityRow(entity, "Output priority", "output_priority", slot));
     }
 

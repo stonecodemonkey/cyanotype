@@ -80,6 +80,7 @@ public sealed class PickerGrid : DockPanel
                 button.Click += (_, _) =>
                 {
                     Quality = name; // pressing a quality only presses it
+                    NoQuality = false;
                     Mark();
                     QualityPressed?.Invoke(name);
                 };
@@ -111,6 +112,10 @@ public sealed class PickerGrid : DockPanel
 
     /// <summary>The pressed quality; normal each time the picker opens.</summary>
     public string Quality { get; set; } = "normal";
+
+    /// <summary>No quality pressed, the row still usable: a filter picker at Any quality (docs/quality-filters.md §3).
+    /// Pressing a quality ends it.</summary>
+    public bool NoQuality { get; set; }
 
     /// <summary>The entry shown highlighted: the slot's current choice, or the palette's selection.</summary>
     public (string Type, string Name)? Current { get; set; }
@@ -256,7 +261,7 @@ public sealed class PickerGrid : DockPanel
             else button.ClearValue(BackgroundProperty);
             button.IsHitTestVisible = !taken;
         }
-        foreach (var (button, quality) in _qualityButtons) button.IsChecked = quality == Quality;
+        foreach (var (button, quality) in _qualityButtons) button.IsChecked = !NoQuality && quality == Quality;
         _check.IsEnabled = CheckEnabled();
     }
 

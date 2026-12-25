@@ -11,7 +11,10 @@ namespace Blueprint.Render;
 /// </summary>
 /// <param name="Size">The icon's side, or the sprite's width (its height keeps the picture's shape).</param>
 /// <param name="Angle">The sprite's turn, clockwise in degrees.</param>
-public readonly record struct AltMark(double X, double Y, double Size, IconLayer? Icon, SpriteLayer? Sprite, double Angle = 0, bool Shadow = false)
+/// <param name="Text">A filter's comparator, drawn upright in white with a dark edge, <paramref name="Size"/> tall
+/// (docs/quality-filters.md section 5).</param>
+public readonly record struct AltMark(double X, double Y, double Size, IconLayer? Icon, SpriteLayer? Sprite, double Angle = 0, bool Shadow = false,
+    string? Text = null)
 {
     /// <summary>The halo reaches this share of an icon's side past each edge (30 of a 64 px icon's pixels, rounded up).</summary>
     public const double HaloReach = 0.5;
@@ -70,9 +73,25 @@ internal static class AltMarks
         if (quality is not null) marks.Add(new AltMark(x - size / 4, y + size / 4, size / 2, quality, null));
     }
 
-    /// <summary>A filter's quality mark: its quality's, or the mark of any quality when it names none.</summary>
-    private static IconLayer? FilterQuality(JsonNode? filter, Prototypes prototypes) =>
-        Text(filter?["quality"]) is { } quality ? prototypes.QualityIcon(quality) : prototypes.AnyQuality;
+    /// <summary>
+    /// A filter's marks by the mark rule (docs/quality-filters.md section 5, <see cref="ItemFilters.Marks"/>): the quality's
+    /// mark on the item's lower left quarter (normal's grey dot only beside a comparator), the any-quality mark for Any
+    /// quality, and the comparator just left of the mark at its height. A quality-only filter draws its mark at icon size
+    /// in the item's place, the comparator to its left.
+    /// </summary>
+    private static void AddFilterMarks(List<AltMark> marks, ItemFilter filter, Prototypes prototypes, double x, double y, double size)
+    {
+        var shown = ItemFilters.Marks(filter.Name is not null, filter.Quality, filter.Comparator);
+        var mark = shown.AnyQuality ? prototypes.AnyQuality : shown.Quality is { } q ? prototypes.QualityMark(q) : null;
+        if (filter.Name is null)
+        {
+            if (mark is not null) marks.Add(new AltMark(x, y, size, mark, null, Shadow: true));
+            if (shown.Comparator is { } c) marks.Add(new AltMark(x - size * 0.72, y, size * 0.45, null, null, Text: c));
+            return;
+        }
+        AddQuality(marks, mark, x, y, size);
+        if (shown.Comparator is { } comparator) marks.Add(new AltMark(x - size * 0.62, y + size / 4, size * 0.32, null, null, Text: comparator));
+    }
 
     /// <summary>At each open connection, an arrow on the building's edge (in for an input, out for an output) and the fluid's icon on its tile.</summary>
     private static void AddFluids(List<AltMark> marks, BlueprintEntity e, EntityInfo info, IReadOnlyList<FluidPort> ports, Prototypes prototypes, string recipe)
@@ -120,12 +139,13 @@ internal static class AltMarks
     /// <summary>Up to four filters: one in the middle, two side by side, three or four in a square, in the order of their slots.</summary>
     private static void AddFilters(List<AltMark> marks, BlueprintEntity e, AltIcons alt, JsonArray filters, Prototypes prototypes)
     {
-        var shown = new List<(int Index, JsonNode Filter, IconLayer Icon)>();
-        foreach (var filter in filters)
+        var shown = new List<(int Index, ItemFilter Filter, IconLayer? Icon)>();
+        foreach (var node in filters)
         {
-            if (filter is null || Text(filter["name"]) is not { } name) continue;
-            if (prototypes.SignalIcon(Text(filter["type"]) ?? "item", name) is not { } icon) continue;
-            int index = filter["index"] is JsonValue iv && iv.TryGetValue(out int n) ? n : shown.Count + 1;
+            if (ItemFilters.Read(node) is not { } filter) continue;
+            IconLayer? icon = null;
+            if (filter.Name is { } name && (icon = prototypes.SignalIcon(Text(node?["type"]) ?? "item", name)) is null) continue;
+            int index = node?["index"] is JsonValue iv && iv.TryGetValue(out int n) ? n : shown.Count + 1;
             shown.Add((index, filter, icon));
         }
         shown.Sort((a, b) => a.Index.CompareTo(b.Index));
@@ -137,8 +157,8 @@ internal static class AltMarks
             double y = count <= 2 ? 0 : (i / 2 - 0.5) * step;
             x += e.X + alt.ShiftX;
             y += e.Y + alt.ShiftY;
-            marks.Add(new AltMark(x, y, size, shown[i].Icon, null, Shadow: true));
-            AddQuality(marks, FilterQuality(shown[i].Filter, prototypes), x, y, size);
+            if (shown[i].Icon is { } icon) marks.Add(new AltMark(x, y, size, icon, null, Shadow: true));
+            AddFilterMarks(marks, shown[i].Filter, prototypes, x, y, size);
         }
     }
 
@@ -164,14 +184,15 @@ internal static class AltMarks
             marks.Add(new AltMark(x, y, AltIcons.SplitterArrow, null, arrow, way * 90));
         }
         double output = Side(Text(json["output_priority"]));
-        var filter = json["filter"];
-        if (filter is not null && Text(filter["name"]) is { } name
-            && prototypes.SignalIcon(Text(filter["type"]) ?? "item", name) is { } icon)
+        var node = json["filter"];
+        IconLayer? icon = null;
+        if (ItemFilters.Read(node) is { } filter
+            && (filter.Name is null || (icon = prototypes.SignalIcon(Text(node?["type"]) ?? "item", filter.Name)) is not null))
         {
             double size = AltIcons.RecipeIcon * alt.Scale;
             var (x, y) = Turned(output != 0 ? output : -0.5, -0.1);
-            marks.Add(new AltMark(x, y, size, icon, null, Shadow: true));
-            AddQuality(marks, FilterQuality(filter, prototypes), x, y, size);
+            if (icon is not null) marks.Add(new AltMark(x, y, size, icon, null, Shadow: true));
+            AddFilterMarks(marks, filter, prototypes, x, y, size);
         }
         else if (output != 0 && arrow is not null)
         {
