@@ -158,4 +158,39 @@ public sealed class LibraryIndexTests
         var index = LibraryIndex.Refresh(LibraryIndex.Empty, _root, out _);
         Assert.IsEmpty(index.Files.Single().Value.Names);
     }
+
+    /// <summary>For the schedule editor (m5-schedules §5.1, §7.1, §8): stops' names, trains' groups, interrupts by kind.</summary>
+    [TestMethod]
+    public void StationsGroupsAndInterruptsAreLearned()
+    {
+        const string first = """
+            {"blueprint":{"entities":[
+              {"entity_number":1,"name":"train-stop","station":"Iron"},
+              {"entity_number":2,"name":"locomotive"},
+              {"entity_number":3,"name":"space-platform-hub"}],
+             "schedules":[
+              {"locomotives":[2],"schedule":{"records":[],"group":"Ore",
+                "interrupts":[{"name":"Refuel","conditions":[{"type":"fuel_item_count_all","compare_type":"and"}],"inside_interrupt":false}]}},
+              {"locomotives":[3],"schedule":{"group":"Not a train's",
+                "interrupts":[{"name":"Refuel","inside_interrupt":true}]}}]}}
+            """;
+        const string second = """
+            {"blueprint":{"entities":[{"entity_number":1,"name":"train-stop","station":"Coal"},{"entity_number":2,"name":"train-stop","station":"Iron"}],
+             "schedules":[{"locomotives":[9],"schedule":{"group":"Ore","interrupts":[{"name":"Refuel","inside_interrupt":true},{"name":"Depot"}]}}]}}
+            """;
+        Write("a.txt", BlueprintString.Encode(JsonNode.Parse(first)!));
+        Write("b.txt", BlueprintString.Encode(JsonNode.Parse(second)!));
+        string learned = Path.Combine(_root, "learned.json");
+        LibraryIndex.Refresh(LibraryIndex.Empty, _root, out _).Save(learned);
+        var index = LibraryIndex.Load(learned); // what is learned survives learned.json
+
+        CollectionAssert.AreEqual(new[] { "Iron", "Coal" }, index.StationNames().ToArray());
+        CollectionAssert.AreEqual(new[] { "Ore" }, index.GroupNames().ToArray()); // a hub's group is no train group
+        var trains = index.Interrupts(platform: false);
+        CollectionAssert.AreEqual(new[] { "Refuel", "Depot" }, trains.Select(i => i.Name).ToArray());
+        Assert.IsNotNull(trains[0].Interrupt["conditions"], "the first found, in the tree's order, keeps its definition");
+        var platforms = index.Interrupts(platform: true);
+        Assert.AreEqual("Refuel", platforms.Single().Name);
+        Assert.IsTrue(platforms[0].Interrupt["inside_interrupt"]!.GetValue<bool>());
+    }
 }

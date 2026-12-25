@@ -8,6 +8,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using Blueprint.Format;
 using Blueprint.GameData;
+using Blueprint.Library;
 using Condition = Blueprint.Format.Condition;
 
 namespace Blueprint.App;
@@ -90,7 +91,18 @@ public partial class MainWindow
     // ---- Owner and edits ----
 
     /// <summary>The train holding this locomotive, as the schedule's owner: every locomotive of it by number (§3.1).</summary>
-    private ScheduleOwner TrainOwner(BlueprintEntity locomotive, RollingStockArt train)
+    private ScheduleOwner TrainOwner(BlueprintEntity locomotive, RollingStockArt train) =>
+        new(ScheduleKind.Train, locomotive, TrainNumbers(locomotive), train);
+
+    /// <summary>A schedule's owner numbers for a locomotive (its train's locomotives) or a hub (itself); null for anything else.</summary>
+    private (ScheduleKind Kind, List<int> Numbers)? ScheduleNumbers(BlueprintEntity entity) => _prototypes?.Find(entity.Name)?.Type switch
+    {
+        "locomotive" => (ScheduleKind.Train, TrainNumbers(entity)),
+        "space-platform-hub" => (ScheduleKind.Platform, [entity.EntityNumber]),
+        _ => null,
+    };
+
+    private List<int> TrainNumbers(BlueprintEntity locomotive)
     {
         var numbers = new List<int> { locomotive.EntityNumber };
         if (_history is { } h && _prototypes is { } p)
@@ -100,7 +112,7 @@ public partial class MainWindow
                 .Where(n => byNumber.TryGetValue(n, out var e) && p.Find(e.Name)?.Type == "locomotive").Order().ToList();
             if (numbers.Count == 0) numbers.Add(locomotive.EntityNumber);
         }
-        return new ScheduleOwner(ScheduleKind.Train, locomotive, numbers, train);
+        return numbers;
     }
 
     /// <summary>One change to the owner's schedule, as one step of undo; nothing when it changes nothing.</summary>
@@ -593,6 +605,8 @@ public partial class MainWindow
             return;
         }
         var names = StopNames().OrderBy(p => p.Key, StringComparer.CurrentCultureIgnoreCase).ToList();
+        var mine = names.Select(p => p.Key).ToHashSet(StringComparer.Ordinal);
+        var library = Learned.StationNames().Where(n => !mine.Contains(n)).Order(StringComparer.CurrentCultureIgnoreCase).ToList();
         var popup = new Popup { PlacementTarget = anchor, Placement = PlacementMode.Right, StaysOpen = false, AllowsTransparency = true, HorizontalOffset = 8 };
         var box = new TextBox { Width = 240, VerticalContentAlignment = VerticalAlignment.Center };
         var enter = new Button { Style = (Style)FindResource("PaletteCheck"), Content = "\uE751", Margin = new Thickness(6, 0, 0, 0), ToolTip = "Add the name typed" };
@@ -611,8 +625,11 @@ public partial class MainWindow
             foreach (var (name, count) in names)
                 if (filter.Length == 0 || name.Contains(filter, StringComparison.CurrentCultureIgnoreCase))
                     list.Children.Add(ListRow(name, count > 1 ? count : null, false, () => Take(name)));
+            var others = library.Where(n => filter.Length == 0 || n.Contains(filter, StringComparison.CurrentCultureIgnoreCase)).ToList();
+            if (others.Count > 0 && list.Children.Count > 0) list.Children.Add(LibraryRule());
+            foreach (var name in others) list.Children.Add(ListRow(name, null, false, () => Take(name)));
             if (list.Children.Count == 0)
-                list.Children.Add(new TextBlock { Text = names.Count == 0 ? "This blueprint has no train stops: type a name." : "No stop matches.", Margin = new Thickness(8, 6, 8, 6), Foreground = (Brush)FindResource("MutedForegroundBrush") });
+                list.Children.Add(new TextBlock { Text = names.Count == 0 && library.Count == 0 ? "This blueprint has no train stops: type a name." : "No stop matches.", Margin = new Thickness(8, 6, 8, 6), Foreground = (Brush)FindResource("MutedForegroundBrush") });
         }
         box.TextChanged += (_, _) => Fill();
         Fill();
@@ -666,6 +683,16 @@ public partial class MainWindow
         TextElement.SetForeground(frame, (Brush)FindResource("TextBrush"));
         return frame;
     }
+
+    /// <summary>What the library holds (learned.json; mod-support §5), for the names of the rest of the library (§5.1, §7.1, §8).</summary>
+    private LibraryIndex Learned => _learned ??= LibraryIndex.Load(LearnedPath);
+
+    /// <summary>The thin rule between this blueprint's names and the rest of the library's (§5.1).</summary>
+    private FrameworkElement LibraryRule() => new Border
+    {
+        Height = 1, Margin = new Thickness(8, 6, 8, 6), Background = (Brush)FindResource("MutedForegroundBrush"), Opacity = 0.6,
+        ToolTip = "Below: from the rest of your library",
+    };
 
     /// <summary>A row of a list: its name (rich text drawn), a count on the right, greyed when it can't be picked.</summary>
     private FrameworkElement ListRow(string label, int? count, bool greyed, Action pick)

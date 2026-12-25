@@ -53,6 +53,14 @@ public partial class MainWindow
         return known.OrderBy(p => p.Key, StringComparer.CurrentCultureIgnoreCase).Select(p => (p.Key, p.Value)).ToList();
     }
 
+    /// <summary>The rest of the library's interrupts of a kind, not in this blueprint, the first found of each name (§7.1).</summary>
+    private List<(string Name, JsonObject Interrupt)> LibraryInterrupts(ScheduleKind kind)
+    {
+        var mine = KnownInterrupts(kind).Select(k => k.Name).ToHashSet(StringComparer.Ordinal);
+        return Learned.Interrupts(kind == ScheduleKind.Platform).Where(i => !mine.Contains(i.Name))
+            .OrderBy(i => i.Name, StringComparer.CurrentCultureIgnoreCase).Select(i => (i.Name, i.Interrupt)).ToList();
+    }
+
     /// <summary>Why a name can't be an interrupt's (§7.1), or null: empty, or another interrupt's of the same kind.</summary>
     private string? InterruptNameError(string name, ScheduleKind kind, string? except = null)
     {
@@ -73,6 +81,7 @@ public partial class MainWindow
         var present = (new ScheduleDraft(_history.Blueprint.Json, owner.Numbers).Schedule is { } s ? ScheduleEdits.List(s, ScheduleEdits.Interrupts) : [])
             .Select(ScheduleEdits.Name).OfType<string>().ToHashSet(StringComparer.Ordinal);
         var known = KnownInterrupts(owner.Kind);
+        var library = LibraryInterrupts(owner.Kind);
         var popup = new Popup { PlacementTarget = anchor, Placement = PlacementMode.Right, StaysOpen = false, AllowsTransparency = true, HorizontalOffset = 8 };
         var box = new TextBox { Width = 240, VerticalContentAlignment = VerticalAlignment.Center };
         var enter = new Button { Style = (Style)FindResource("PaletteCheck"), Content = "\uE751", Margin = new Thickness(6, 0, 0, 0), ToolTip = "Add a new interrupt of this name" };
@@ -90,6 +99,12 @@ public partial class MainWindow
         void New()
         {
             string name = box.Text.Trim();
+            // A name only the library knows is a pick of the library's copy (§7.1).
+            if (library.FirstOrDefault(l => l.Name == name) is { Interrupt: { } copy } && !present.Contains(name))
+            {
+                Pick(name, copy);
+                return;
+            }
             if (InterruptNameError(name, owner.Kind) is { } error)
             {
                 Say(error);
@@ -111,6 +126,9 @@ public partial class MainWindow
                 list.Children.Add(ListRow(name, null, false, () => Pick(name, interrupt)));
             foreach (var (name, _) in shown.Where(k => present.Contains(k.Name)))
                 list.Children.Add(ListRow(name, null, true, () => Say(Words("gui-interrupts", "already-used", "This interrupt is already present in the schedule."))));
+            var others = library.Where(k => filter.Length == 0 || k.Name.Contains(filter, StringComparison.CurrentCultureIgnoreCase)).ToList();
+            if (others.Count > 0 && list.Children.Count > 0) list.Children.Add(LibraryRule());
+            foreach (var (name, interrupt) in others) list.Children.Add(ListRow(name, null, false, () => Pick(name, interrupt)));
             if (list.Children.Count == 0)
                 list.Children.Add(new TextBlock { Text = Words("gui-interrupts", "no-interrupts", "No interrupts found."), Margin = new Thickness(8, 6, 8, 6), Foreground = (Brush)FindResource("MutedForegroundBrush") });
         }
@@ -392,6 +410,15 @@ public partial class MainWindow
         }));
         foreach (var (group, count) in groups.Where(g => g.Key.Length > 0).OrderBy(g => g.Key, StringComparer.Ordinal))
             list.Children.Add(ListRow(group, count, false, () =>
+            {
+                popup.IsOpen = false;
+                SetTrainGroup(owner, group);
+            }));
+        // The rest of the library's groups, without counts: a pick sets the name only, there is no schedule here to take (§8).
+        var others = Learned.GroupNames().Where(g => !groups.ContainsKey(g)).Order(StringComparer.Ordinal).ToList();
+        if (others.Count > 0) list.Children.Add(LibraryRule());
+        foreach (var group in others)
+            list.Children.Add(ListRow(group, null, false, () =>
             {
                 popup.IsOpen = false;
                 SetTrainGroup(owner, group);

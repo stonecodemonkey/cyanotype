@@ -18,6 +18,7 @@ namespace Blueprint.App;
 public partial class MainWindow
 {
     private JsonObject? _copied;               // the settings copied, as the source stood when copied
+    private (ScheduleKind Kind, JsonObject? Schedule)? _copiedSchedule; // a locomotive's or hub's schedule, copied with it (m5-schedules §9.3)
     private HashSet<JsonObject>? _pastedOn;    // the buildings a Shift drag has pasted onto
     private (Rect Box, DateTime Until)? _refused; // a building that took nothing: its box flashes red
     private DispatcherTimer? _refusedTimer;
@@ -41,6 +42,9 @@ public partial class MainWindow
         Take(null);
         SetCursorItem(null);
         _copied = (JsonObject)entity.Json.DeepClone();
+        _copiedSchedule = ScheduleNumbers(entity) is { } owner
+            ? (owner.Kind, new ScheduleDraft(_history.Blueprint.Json, owner.Numbers).Schedule?.DeepClone() as JsonObject)
+            : null;
         ShowCopied(entity.Name);
         Message($"Copied {Pretty(entity.Name)}'s settings: Shift+click a building to paste them, or Shift+drag across several. Q or Esc puts them away.");
         return true;
@@ -51,6 +55,7 @@ public partial class MainWindow
     {
         if (_copied is null) return;
         _copied = null;
+        _copiedSchedule = null;
         if (_cursorItem is null)
         {
             CursorItem.Source = null;
@@ -98,13 +103,31 @@ public partial class MainWindow
 
         // Tried on a copy first: a building that takes nothing is left alone, and flashes red.
         var trial = SettingsPaste.Paste(copied, from, (JsonObject)entity.Json.DeepClone(), to, _prototypes.Settings, planet);
-        if (!trial.Takes)
+        var schedule = _copiedSchedule is { } c && ScheduleNumbers(entity) is { } owner && owner.Kind == c.Kind ? owner : default((ScheduleKind, List<int>)?);
+        if (!trial.Takes && schedule is null)
         {
             FlashRefused(scene.Items[index].Select);
             return;
         }
-        _history.Apply(new ChangeEntities($"Pasted {Pretty(from.Name)}'s settings onto {Pretty(entity.Name)}", [entity],
-            e => PasteOnto(copied, from, e, to, planet)));
+        string description = $"Pasted {Pretty(from.Name)}'s settings onto {Pretty(entity.Name)}";
+        if (trial.Takes)
+            _history.Apply(new ChangeEntities(description, [entity], e => PasteOnto(copied, from, e, to, planet)));
+        if (schedule is { } target) PasteSchedule(_copiedSchedule!.Value.Schedule, target.Item2, description);
+    }
+
+    /// <summary>
+    /// The target's train or hub takes the copied schedule whole, its group and interrupts included; a source with none
+    /// clears the target's (m5-schedules §9.3, as E1 found the game's <c>copy_settings</c> does).
+    /// </summary>
+    private void PasteSchedule(JsonObject? source, List<int> numbers, string description)
+    {
+        if (_history is null) return;
+        var draft = new ScheduleDraft(_history.Blueprint.Json, numbers);
+        if (source is null && draft.Schedule is null) return;
+        ScheduleEdits.Paste(source, draft.Edit());
+        var result = draft.Finish();
+        if ((result?.ToJsonString() ?? "") == (_history.Blueprint.Json["schedules"]?.ToJsonString() ?? "")) return;
+        _history.Apply(new SetSchedules(description, result));
     }
 
     /// <summary>The surface's planet, for a pasted request's <c>import_from</c>.</summary>

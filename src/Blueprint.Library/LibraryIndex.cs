@@ -13,8 +13,17 @@ namespace Blueprint.Library;
 /// </summary>
 public sealed class LibraryIndex
 {
-    /// <summary>The index's format. An index of another format is thrown away and rebuilt (2: descriptions and books' items).</summary>
-    public const int Format = 2;
+    /// <summary>
+    /// The index's format. An index of another format is thrown away and rebuilt (2: descriptions and books' items;
+    /// 3: station names, train groups and interrupts, for the schedule editor, docs/m5-schedules.md §5.1, §7.1, §8).
+    /// </summary>
+    public const int Format = 3;
+
+    /// <summary>One interrupt in a blueprint's <c>schedules</c>: whether a hub's (a platform's) or a train's, and the interrupt.</summary>
+    public sealed record LearnedInterrupt(bool Platform, JsonObject Interrupt)
+    {
+        public string Name => Interrupt["name"] is JsonValue v && v.GetValueKind() == JsonValueKind.String ? v.GetValue<string>() : "";
+    }
 
     /// <summary>One building with tags: its name and its <c>tags</c>.</summary>
     public sealed record Tagged(string Name, JsonObject Tags);
@@ -30,9 +39,16 @@ public sealed class LibraryIndex
     /// book string the items inside it, depth first.
     /// </summary>
     public sealed record FileEntry(long WriteTime, IReadOnlyDictionary<string, int> Names, IReadOnlyList<Tagged> Tagged,
-        string? Description = null, IReadOnlyList<InnerEntry>? Inner = null)
+        string? Description = null, IReadOnlyList<InnerEntry>? Inner = null, IReadOnlyList<string>? StationNames = null,
+        IReadOnlyList<string>? GroupNames = null, IReadOnlyList<LearnedInterrupt>? InterruptList = null)
     {
         public IReadOnlyList<InnerEntry> Items => Inner ?? [];
+        /// <summary>Its train stops' station names, each once, in the order first found.</summary>
+        public IReadOnlyList<string> Stations => StationNames ?? [];
+        /// <summary>Its trains' schedule groups, each once.</summary>
+        public IReadOnlyList<string> Groups => GroupNames ?? [];
+        /// <summary>Its schedules' interrupts, the first of each name and kind.</summary>
+        public IReadOnlyList<LearnedInterrupt> Interrupts => InterruptList ?? [];
     }
 
     public IReadOnlyDictionary<string, FileEntry> Files { get; }
@@ -87,11 +103,15 @@ public sealed class LibraryIndex
     {
         var names = new Dictionary<string, int>(StringComparer.Ordinal);
         var tagged = new List<Tagged>();
+        var stations = new List<string>();
+        var groups = new List<string>();
+        var interrupts = new List<LearnedInterrupt>();
         void Walk(JsonNode? node)
         {
             switch (node)
             {
                 case JsonObject o:
+                    var hubs = new HashSet<int>();
                     if (o["entities"] is JsonArray entities)
                         foreach (var e in entities)
                         {
@@ -99,9 +119,26 @@ public sealed class LibraryIndex
                             string name = v.GetValue<string>();
                             names[name] = names.GetValueOrDefault(name) + 1;
                             if (entity["tags"] is JsonObject tags) tagged.Add(new Tagged(name, (JsonObject)tags.DeepClone()));
+                            // Only train stops write `station`; a hub owns a platform's schedule (the index knows no prototypes).
+                            if (Text(entity["station"]) is { } station && !stations.Contains(station)) stations.Add(station);
+                            if (name == "space-platform-hub" && entity["entity_number"] is JsonValue nv && nv.TryGetValue(out int number)) hubs.Add(number);
+                        }
+                    if (o["schedules"] is JsonArray schedules)
+                        foreach (var item in schedules.OfType<JsonObject>())
+                        {
+                            bool platform = item["locomotives"] is JsonArray owners
+                                && owners.Any(n => n is JsonValue nv && nv.TryGetValue(out int number) && hubs.Contains(number));
+                            if (item["schedule"] is not JsonObject schedule) continue;
+                            if (!platform && Text(schedule["group"]) is { } group && !groups.Contains(group)) groups.Add(group);
+                            if (schedule["interrupts"] is JsonArray list)
+                                foreach (var interrupt in list.OfType<JsonObject>())
+                                {
+                                    var learned = new LearnedInterrupt(platform, (JsonObject)interrupt.DeepClone());
+                                    if (learned.Name.Length > 0 && !interrupts.Any(i => i.Platform == platform && i.Name == learned.Name)) interrupts.Add(learned);
+                                }
                         }
                     foreach (var (key, child) in o)
-                        if (key != "entities") Walk(child);
+                        if (key is not ("entities" or "schedules")) Walk(child);
                     break;
                 case JsonArray a:
                     foreach (var child in a) Walk(child);
@@ -110,7 +147,8 @@ public sealed class LibraryIndex
         }
         Walk(root);
         var (description, inner) = Described(root);
-        return new FileEntry(time, names, tagged, description, inner);
+        return new FileEntry(time, names, tagged, description, inner,
+            stations.Count > 0 ? stations : null, groups.Count > 0 ? groups : null, interrupts.Count > 0 ? interrupts : null);
     }
 
     /// <summary>The kinds of library item a string can hold, by their key.</summary>
@@ -194,7 +232,12 @@ public sealed class LibraryIndex
                         inner.Add(new InnerEntry(place, trail, i["label"]?.GetValue<string>(), i["description"]?.GetValue<string>()));
                     }
                 }
-                files[file] = new FileEntry(f["time"]!.GetValue<long>(), names, tagged, f["description"]?.GetValue<string>(), inner);
+                var stations = (f["stations"] as JsonArray)?.Select(x => x!.GetValue<string>()).ToList();
+                var groups = (f["groups"] as JsonArray)?.Select(x => x!.GetValue<string>()).ToList();
+                var interrupts = (f["interrupts"] as JsonArray)?.OfType<JsonObject>()
+                    .Select(i => new LearnedInterrupt(i["platform"]?.GetValue<bool>() == true, (JsonObject)i["interrupt"]!.DeepClone())).ToList();
+                files[file] = new FileEntry(f["time"]!.GetValue<long>(), names, tagged, f["description"]?.GetValue<string>(), inner,
+                    stations, groups, interrupts);
             }
             return new LibraryIndex(files);
         }
@@ -227,6 +270,10 @@ public sealed class LibraryIndex
                 }
                 item["inner"] = items;
             }
+            if (entry.StationNames is { } stations) item["stations"] = new JsonArray([.. stations.Select(n => (JsonNode)n)]);
+            if (entry.GroupNames is { } groups) item["groups"] = new JsonArray([.. groups.Select(n => (JsonNode)n)]);
+            if (entry.InterruptList is { } interrupts)
+                item["interrupts"] = new JsonArray([.. interrupts.Select(i => (JsonNode)new JsonObject { ["platform"] = i.Platform, ["interrupt"] = i.Interrupt.DeepClone() })]);
             list[file] = item;
         }
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -246,6 +293,22 @@ public sealed class LibraryIndex
                 counts[name] = (b + n, f + 1);
             }
         return counts;
+    }
+
+    /// <summary>The files in the library tree's order (by path), for "the first found" (m5-schedules §7.1).</summary>
+    private IEnumerable<FileEntry> InTreeOrder => Files.OrderBy(f => f.Key, StringComparer.OrdinalIgnoreCase).Select(f => f.Value);
+
+    /// <summary>Every train stop's station name in the library, each once.</summary>
+    public IReadOnlyList<string> StationNames() => InTreeOrder.SelectMany(f => f.Stations).Distinct(StringComparer.Ordinal).ToList();
+
+    /// <summary>Every train schedule group in the library, each once.</summary>
+    public IReadOnlyList<string> GroupNames() => InTreeOrder.SelectMany(f => f.Groups).Distinct(StringComparer.Ordinal).ToList();
+
+    /// <summary>The library's interrupts of one kind (a hub's or a train's), the first found of each name.</summary>
+    public IReadOnlyList<LearnedInterrupt> Interrupts(bool platform)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        return InTreeOrder.SelectMany(f => f.Interrupts).Where(i => i.Platform == platform && seen.Add(i.Name)).ToList();
     }
 
     /// <summary>
