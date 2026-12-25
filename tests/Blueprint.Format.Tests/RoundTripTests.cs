@@ -17,6 +17,39 @@ public sealed class RoundTripTests
     public static IEnumerable<object[]> Samples() =>
         Directory.GetFiles(SamplesFolder(), "*.txt").Select(f => new object[] { Path.GetFileName(f) });
 
+    /// <summary>
+    /// The user's whole library (stage D check, m5-plan section 7: the raised track blueprints paste as they were):
+    /// every blueprint file, read into the model with every typed property written back, comes back with the same JSON.
+    /// </summary>
+    [TestMethod]
+    public void TheWholeLibraryComesBackUnchanged()
+    {
+        const string library = @"C:\My\factorio\blueprints";
+        if (!Directory.Exists(library)) { Assert.Inconclusive("No library at " + library); return; }
+        int files = 0;
+        foreach (string path in Directory.EnumerateFiles(library, "*.txt", SearchOption.AllDirectories))
+        {
+            string text = File.ReadAllText(path).Trim();
+            JsonNode original;
+            try { original = BlueprintString.Decode(text); }
+            catch (FormatException) { continue; } // not a blueprint string
+            var model = new BlueprintFile(BlueprintString.Decode(text));
+            foreach (var entry in model.Blueprints)
+                foreach (var e in entry.Blueprint.Entities)
+                {
+                    e.Name = e.Name;
+                    e.X = e.X;
+                    e.Y = e.Y;
+                    e.Direction = e.Direction;
+                    e.Quality = e.Quality;
+                    if (e.Orientation is { } o) e.Orientation = o;
+                }
+            Assert.IsNull(JsonTree.FirstDifference(original, BlueprintString.Decode(model.Encode())), path);
+            files++;
+        }
+        Assert.IsGreaterThan(0, files);
+    }
+
     [TestMethod]
     [DynamicData(nameof(Samples))]
     public void SampleComesBackUnchanged(string file)
