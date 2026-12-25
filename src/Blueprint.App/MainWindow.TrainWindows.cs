@@ -10,7 +10,7 @@ namespace Blueprint.App;
 
 /// <summary>
 /// The rolling stock's windows (docs/m5-plan.md §5 B6), laid out as the game's shots show them: the locomotive (its
-/// group, colour and copy-colour toggle; the Schedule tab shown still until stage E; the Fuel tab), the cargo wagon
+/// group, colour and copy-colour toggle; the Schedule tab, the schedule editor of stage E; the Fuel tab), the cargo wagon
 /// (its slots with filters and the limit), the artillery wagon (auto targeting, its shells shown). The fluid wagon has
 /// none, as in the game: a click says what it holds.
 /// </summary>
@@ -42,7 +42,7 @@ public partial class MainWindow
 
     private void LocomotiveColumn(StackPanel column, BlueprintEntity entity, EntityInfo info, RollingStockArt train)
     {
-        var schedule = ScheduleOf(entity);
+        var schedule = _history is null ? null : new ScheduleDraft(_history.Blueprint.Json, TrainOwner(entity, train).Numbers).Schedule;
         column.Children.Add(LocomotiveHeader(entity, train, schedule));
         bool fuelled = entity.Slots(FuelInventory).Count > 0;
         column.Children.Add(StatusLine(fuelled ? "Normal" : "No fuel", fuelled));
@@ -77,7 +77,7 @@ public partial class MainWindow
             : null;
 
     /// <summary>
-    /// The header: the train's group with its pencil (still: groups are stage E), then the eyedropper and swatch of
+    /// The header: the train's group with its count and pencil (Change train group, stage E §8), then the eyedropper and swatch of
     /// M4's colour flyout and the copy-colour-from-train-stop toggle.
     /// </summary>
     private FrameworkElement LocomotiveHeader(BlueprintEntity entity, RollingStockArt train, JsonObject? schedule)
@@ -99,10 +99,7 @@ public partial class MainWindow
         DockPanel.SetDock(colors, Dock.Right);
         row.Children.Add(colors);
         string? group = schedule?["group"] is JsonValue g && g.TryGetValue(out string? gs) ? gs : null;
-        var name = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, ToolTip = "Train groups come with the schedule editor (stage E)" };
-        name.Children.Add(new TextBlock { Text = group ?? "[No group assigned]", FontWeight = FontWeights.Bold, Foreground = (Brush)FindResource("TextBrush") });
-        name.Children.Add(new TextBlock { Text = "\uE70F", FontFamily = new FontFamily("Segoe MDL2 Assets"), Margin = new Thickness(6, 0, 0, 0), Opacity = 0.6, VerticalAlignment = VerticalAlignment.Center });
-        row.Children.Add(name);
+        row.Children.Add(GroupHeader(TrainOwner(entity, train), group));
         return row;
     }
 

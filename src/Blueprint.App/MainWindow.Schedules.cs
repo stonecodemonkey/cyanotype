@@ -22,7 +22,8 @@ public partial class MainWindow
     private enum ScheduleKind { Train, Platform }
 
     /// <summary>Whose schedule: a train (its locomotives) or a hub, and the entity whose window shows it.</summary>
-    private sealed record ScheduleOwner(ScheduleKind Kind, BlueprintEntity Entity, IReadOnlyList<int> Numbers, RollingStockArt? Train);
+    /// <remarks>With a <c>Draft</c>, edits go to that JSON (an interrupt being edited, §7.2), not to the blueprint.</remarks>
+    private sealed record ScheduleOwner(ScheduleKind Kind, BlueprintEntity Entity, IReadOnlyList<int> Numbers, RollingStockArt? Train, JsonObject? Draft = null);
 
     /// <summary>Where a list lives in a schedule: the object holding it, found afresh in each draft, and its key.</summary>
     private sealed record ListPlace(Func<JsonObject, JsonObject?> Owner, string Key, string Id);
@@ -105,9 +106,21 @@ public partial class MainWindow
     /// <summary>One change to the owner's schedule, as one step of undo; nothing when it changes nothing.</summary>
     private void EditSchedule(ScheduleOwner owner, string description, Action<JsonObject> change)
     {
+        if (owner.Draft is { } interrupt)
+        {
+            change(interrupt);
+            ShowSettings();
+            return;
+        }
+        EditSchedules(owner, description, (_, s) => change(s));
+    }
+
+    /// <summary>Like <see cref="EditSchedule"/>, with the whole draft at hand (groups and shared interrupts reach other entries).</summary>
+    private void EditSchedules(ScheduleOwner owner, string description, Action<ScheduleDraft, JsonObject> change)
+    {
         if (_history is null) return;
         var draft = new ScheduleDraft(_history.Blueprint.Json, owner.Numbers);
-        change(draft.Edit());
+        change(draft, draft.Edit());
         var result = draft.Finish();
         if ((result?.ToJsonString() ?? "") == (_history.Blueprint.Json["schedules"]?.ToJsonString() ?? "")) return;
         _history.Apply(new SetSchedules(description, result));
@@ -143,14 +156,13 @@ public partial class MainWindow
 
         var records = new StackPanel();
         var list = schedule is null ? [] : ScheduleEdits.List(schedule, ScheduleEdits.Records);
-        for (int i = 0; i < list.Count; i++) records.Children.Add(RecordBlock(owner, RecordsPlace, i, list[i], interrupt: false));
+        for (int i = 0; i < list.Count; i++) records.Children.Add(RecordBlock(owner, RecordsPlace, i, list[i], target: false));
         var add = PlanButton(Words("gui-train", "add-station", "+ Add station"));
         add.Click += (_, _) => OpenStationPicker(add, owner, Words("gui-train", "add-station-title", "Add station"), station =>
             EditList(owner, RecordsPlace, $"Added {station} to the schedule", s => ScheduleEdits.AddRecord(s, ScheduleEdits.Records, station)));
         records.Children.Add(add);
         panel.Children.Add(new Border { Style = (Style)FindResource("SectionsFrame"), Child = records });
 
-        // Interrupts: listed with × here; Add interrupt and Edit interrupt come in step 3.
         var interrupts = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
         interrupts.Children.Add(new Border
         {
@@ -171,11 +183,13 @@ public partial class MainWindow
             bar.Children.Add(Docked(CloseX($"Remove the interrupt {name}", () =>
                 EditList(owner, interruptsPlace, $"Removed the interrupt {name}", s => ScheduleEdits.RemoveAt(s, ScheduleEdits.Interrupts, at))), Dock.Right));
             bar.Children.Add(Docked(Grip(interruptsPlace, at), Dock.Right));
-            bar.Children.Add(Docked(new Button
+            var edit = new Button
             {
-                Style = (Style)FindResource("PaletteTitleButton"), Content = "\uE70F", Width = 26, Height = 26, IsEnabled = false,
-                ToolTip = "Edit interrupt comes in the next step",
-            }, Dock.Right));
+                Style = (Style)FindResource("PaletteTitleButton"), Content = "\uE70F", Width = 26, Height = 26,
+                ToolTip = Words("gui-interrupts", "edit-interrupt", "Edit interrupt"),
+            };
+            edit.Click += (_, _) => OpenInterruptEditor(owner, at);
+            bar.Children.Add(Docked(edit, Dock.Right));
             bar.Children.Add(Docked(Play(), Dock.Left));
             var text = RichName(name);
             text.Margin = new Thickness(6, 0, 0, 0);
@@ -183,8 +197,7 @@ public partial class MainWindow
             interrupts.Children.Add(DropTarget(PlanRow(bar), interruptsPlace, at, owner));
         }
         var addInterrupt = PlanButton(Words("gui-train", "add-interrupt", "+ Add interrupt"));
-        addInterrupt.IsEnabled = false;
-        addInterrupt.ToolTip = "Add interrupt comes in the next step";
+        addInterrupt.Click += (_, _) => OpenAddInterrupt(addInterrupt, owner);
         interrupts.Children.Add(addInterrupt);
         panel.Children.Add(interrupts);
 
@@ -197,9 +210,9 @@ public partial class MainWindow
 
     /// <summary>
     /// A record (§4): the header (▶ still, the place, the pencil, grip and ×), its conditions with the and/or column,
-    /// and + Add wait condition. A temporary record has no pencil.
+    /// and + Add wait condition. A temporary record has no pencil; an interrupt's target (§7.2) has neither ▶ nor pencil.
     /// </summary>
-    private FrameworkElement RecordBlock(ScheduleOwner owner, ListPlace records, int index, JsonObject record, bool interrupt)
+    private FrameworkElement RecordBlock(ScheduleOwner owner, ListPlace records, int index, JsonObject record, bool target)
     {
         var block = new StackPanel { Margin = new Thickness(0, 0, 0, 6) };
         string? station = Str(record["station"]);
@@ -211,7 +224,7 @@ public partial class MainWindow
         bar.Children.Add(Docked(CloseX($"Remove {station}", () =>
             EditList(owner, records, $"Removed {station} from the schedule", s => ScheduleEdits.RemoveAt(s, records.Key, index))), Dock.Right));
         bar.Children.Add(Docked(Grip(records, index), Dock.Right));
-        bar.Children.Add(Docked(Play(), Dock.Left));
+        if (!target) bar.Children.Add(Docked(Play(), Dock.Left));
         var place = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
         var name = RichName(shown);
         if (owner.Kind == ScheduleKind.Train && station is not null && !StopNames().ContainsKey(station))
@@ -220,7 +233,7 @@ public partial class MainWindow
             name.ToolTip = Words("gui-train", "station-not-present", "No stops with this name exist.") + " (in this blueprint)";
         }
         place.Children.Add(name);
-        if (!temporary)
+        if (!temporary && !target)
         {
             var pencil = new Button { Style = (Style)FindResource("PaletteTitleButton"), Content = "\uE70F", Width = 22, Height = 22, Margin = new Thickness(6, 0, 0, 0) };
             pencil.ToolTip = Words("gui-train", "change-station-title", "Change station");
@@ -238,7 +251,7 @@ public partial class MainWindow
         var add = PlanButton(Words("gui-train", "add-wait-condition", "+ Add wait condition"));
         add.Margin = new Thickness(ConditionIndent, 2, 0, 0);
         var conditions = ConditionsPlace(records, index);
-        add.Click += (_, _) => OpenConditionList(add, TypesFor(owner.Kind, interrupt), type =>
+        add.Click += (_, _) => OpenConditionList(add, TypesFor(owner.Kind, interrupt: false), type =>
             EditList(owner, conditions, $"Added {ConditionLabel(type)} to {station}", r => ScheduleEdits.AddCondition(r, ScheduleEdits.WaitConditions, type)));
         block.Children.Add(add);
         return block;

@@ -98,6 +98,7 @@ public partial class MainWindow
         _pendingField = null;
         if (PickerOpen) ClosePicker();
         _settingsOf = null;
+        _interruptEdit = null;
         _modView = null;
         _modViewMod = null;
         _plannerView = null;
@@ -300,6 +301,7 @@ public partial class MainWindow
             if (ghostCursor) BuildingColumns.Children.Add(GhostCursorColumn());
             BuildingColumns.Children.Add(new Border { Style = (Style)FindResource("GameColumn"), Width = CombinatorWidth(row.Kind), Child = column, Margin = new Thickness(ghostCursor ? 6 : 0, 0, 0, 0) });
         }
+        if (InterruptColumnFor(entity) is { } interruptColumn) BuildingColumns.Children.Add(interruptColumn);
         BuildingSearchButton.Visibility = _windowGrid is null ? Visibility.Collapsed : Visibility.Visible;
         if (_windowGrid is not null && search.Length > 0) _windowGrid.Search = search;
 
