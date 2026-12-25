@@ -48,6 +48,7 @@ public partial class MainWindow
         _miningTarget = null;
         _cantMineSaid = null;
         _lastMined = null;
+        CommitSetupText();
         _history.BeginGroup(); // one hold of the button is one step of undo, however many it sweeps up
         _miningTimer.Start();
         MineTick();

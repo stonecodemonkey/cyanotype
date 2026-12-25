@@ -76,7 +76,9 @@ public partial class MainWindow
         NewPlatformItem.Visibility = _prototypes?.Starter is not null ? Visibility.Visible : Visibility.Collapsed;
         // a selection the search hides: the row's own commands are off (docs/library-search.md §5.2)
         bool hidden = LibraryTree.SelectedItem is LibraryNode { IsShown: false };
-        foreach (var item in new[] { CopyStringItem, RevealItem, RenameItem, DeleteItem, ViewJsonItem }) item.IsEnabled = !hidden;
+        EditInfoItem.Visibility = SelectedNode is { Kind: ItemKind.Blueprint or ItemKind.Book or ItemKind.DeconstructionPlanner or ItemKind.UpgradePlanner }
+            ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var item in new[] { CopyStringItem, RevealItem, RenameItem, EditInfoItem, DeleteItem, ViewJsonItem }) item.IsEnabled = !hidden;
         if (hidden) SetActiveItem.IsEnabled = false;
     }
 
@@ -248,7 +250,7 @@ public partial class MainWindow
             if (node.IconsDone || node.Signals.Count == 0) continue;
             var images = new List<ImageSource>();
             bool waiting = false;
-            foreach (var (type, name) in node.Signals)
+            foreach (var (type, name, _) in node.Signals)
             {
                 if (_prototypes.SignalIcon(type, name) is not { } layer) continue; // unknown here (a mod not loaded): leave it out
                 if (icons.Get(layer, pixels) is { } image) images.Add(image);
@@ -459,6 +461,21 @@ public partial class MainWindow
     private async void Rename_Click(object sender, RoutedEventArgs e)
     {
         if (SelectedNode is not { } node) return;
+        // The open blueprint: through its undo, as a label edit in its panel (blueprint-setup §3.1); a book string open
+        // in the canvas: in the open file, so the next save writes nothing stale (§2).
+        if (!node.IsDirectory && SamePath(node.Path, _editPath) && _editFile is not null && _history is not null)
+        {
+            CommitSetupText();
+            if (!_editFile.IsBook)
+            {
+                if (NameDialog.Ask(this, "Rename", "New name:", _history.Blueprint.Label ?? "") is { } label) SetBlueprintLabel(label.Trim());
+                return;
+            }
+            if (BookFields(node.Path) is { } open
+                && NameDialog.Ask(this, "Rename", "New name:", BlueprintSetup.Label(open.Fields) ?? "") is { } bookLabel)
+                SetBookField(node.Path, "label", BlueprintSetup.TextNode(bookLabel.Trim(), BlueprintSetup.LabelLimit));
+            return;
+        }
         string current = node.Name;
         try
         {

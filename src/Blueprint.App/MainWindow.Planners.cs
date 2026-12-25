@@ -390,10 +390,25 @@ public partial class MainWindow
                     if (!c.ContainsKey("label")) c["label"] = text;
                 }
             });
+            FollowPlannerLabel(view); // a library planner's file takes its label's name (blueprint-setup §3.1)
         }
         name.KeyDown += (_, e) => { if (e.Key == Key.Enter) { Rename(); e.Handled = true; } };
         name.LostKeyboardFocus += (_, _) => Rename();
-        column.Children.Add(LabelledRow("Name", name, true));
+        // The pencil: the game's edit dialog, with the description and icons too (blueprint-setup §2).
+        var pencil = new Button
+        {
+            Style = (Style)FindResource("PaletteTitleButton"), Content = "\uE70F", Margin = new Thickness(4, 0, 0, 0),
+            ToolTip = "Edit label, description and icons",
+        };
+        pencil.Click += (_, _) =>
+        {
+            Rename();
+            OpenPlannerSetup(view);
+        };
+        var nameRow = new StackPanel { Orientation = Orientation.Horizontal };
+        nameRow.Children.Add(name);
+        nameRow.Children.Add(pencil);
+        column.Children.Add(LabelledRow("Name", nameRow, true));
 
         if (view.IsUpgrade) UpgradeSections(column, view);
         else DeconstructionSections(column, view);

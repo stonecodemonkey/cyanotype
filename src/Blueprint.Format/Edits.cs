@@ -45,9 +45,25 @@ public sealed class EditHistory(Blueprint blueprint)
     /// <summary>Raised after every apply, undo and redo.</summary>
     public event Action<IEdit>? Changed;
 
+    /// <summary>
+    /// What follows each forward step, never an undo or redo (docs/blueprint-setup.md §3.3: default icons):
+    /// <see cref="IStepFollower.Before"/> runs before a step starts and <see cref="IStepFollower.After"/> once it is
+    /// done, and the edit it returns joins the same step of undo. A step is one edit applied outside a group, or a
+    /// whole group, followed once at <see cref="EndGroup"/>.
+    /// </summary>
+    public IStepFollower? Follower { get; set; }
+
+    private object? _groupState;
+
     public void Apply(IEdit edit)
     {
+        object? state = Grouping ? null : Follower?.Before(Blueprint, edit);
         edit.Do(Blueprint);
+        if (!Grouping && Follower?.After(Blueprint, state, edit) is { } extra)
+        {
+            extra.Do(Blueprint);
+            edit = new CombinedEdit(edit.Description, edit, extra);
+        }
         _done.Add(edit);
         _undone.Clear();
         Changed?.Invoke(edit);
@@ -60,6 +76,7 @@ public sealed class EditHistory(Blueprint blueprint)
     public void BeginGroup()
     {
         EndGroup();
+        _groupState = Follower?.Before(Blueprint, null);
         _groupFrom = _done.Count;
     }
 
@@ -72,6 +89,13 @@ public sealed class EditHistory(Blueprint blueprint)
     {
         if (_groupFrom is not { } from) return null;
         _groupFrom = null;
+        if (_done.Count > from && Follower?.After(Blueprint, _groupState, null) is { } extra)
+        {
+            extra.Do(Blueprint);
+            _done.Add(extra);
+            Changed?.Invoke(extra);
+        }
+        _groupState = null;
         int count = _done.Count - from;
         if (count < 2) return null;
         bool saved = !IsDirty;
@@ -149,6 +173,19 @@ public sealed class EditHistory(Blueprint blueprint)
         _savedAt = _done.Count;
         _savedEdit = _done.Count > 0 ? _done[^1] : null;
     }
+}
+
+/// <summary>
+/// Follows each forward step of an <see cref="EditHistory"/> (§3.3's default icons). <paramref name="edit"/> is the
+/// step's edit, or null for a group.
+/// </summary>
+public interface IStepFollower
+{
+    /// <summary>Looks at the blueprint before a step; what it returns is handed to <see cref="After"/>.</summary>
+    object? Before(Blueprint blueprint, IEdit? edit);
+
+    /// <summary>After the step: an edit to make in the same step, or null.</summary>
+    IEdit? After(Blueprint blueprint, object? before, IEdit? edit);
 }
 
 /// <summary>

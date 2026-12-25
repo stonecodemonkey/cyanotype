@@ -97,7 +97,7 @@
                         </TreeView.ItemContainerStyle>
                         <TreeView.ItemTemplate>
                             <HierarchicalDataTemplate DataType="{x:Type local:LibraryNode}" ItemsSource="{Binding Children}">
-                                <StackPanel x:Name="Row" Orientation="Horizontal" ToolTip="{Binding ToolTip}">
+                                <StackPanel x:Name="Row" Orientation="Horizontal" ToolTip="{Binding ToolTip}" ToolTipOpening="LibraryRow_ToolTipOpening">
                                     <TextBlock Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                                VerticalAlignment="Center" Margin="0,0,6,0" Opacity="0.75" />
                                     <ItemsControl ItemsSource="{Binding IconImages}" VerticalAlignment="Center" Focusable="False" Width="72">
@@ -142,6 +142,7 @@
                                 <MenuItem x:Name="SetActiveItem" Header="Set as active blueprint" Click="SetActive_Click"
                                           ToolTip="The book shows this one, and the game hands it to you when you pick the book up" />
                                 <MenuItem x:Name="RenameItem" Header="Rename" InputGestureText="F2" Click="Rename_Click" />
+                                <MenuItem x:Name="EditInfoItem" Header="Edit label, description and icons…" Click="EditInfo_Click" />
                                 <MenuItem x:Name="DeleteItem" Header="Delete" InputGestureText="Del" Click="Delete_Click" />
                                 <Separator />
                                 <MenuItem Header="New blueprint" Click="NewBlueprint_Click" />
@@ -178,7 +179,11 @@
                     <ComboBox x:Name="SurfaceBox" DockPanel.Dock="Right" Width="150" IsEnabled="False" SelectionChanged="SurfaceBox_SelectionChanged"
                               ToolTip="The surface this blueprint is for: buildings are checked against its rules, as the game checks them" />
                     <TextBlock DockPanel.Dock="Right" Text="Surface" VerticalAlignment="Center" Margin="12,0,6,0" />
-                    <TextBlock x:Name="BlueprintNameText" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <!-- The pencil and a click on the name open "Blueprint item" (docs/blueprint-setup.md §2). -->
+                    <Button x:Name="BlueprintEditButton" DockPanel.Dock="Left" Style="{StaticResource PaletteTitleButton}" Content="&#xE70F;" Margin="0,0,6,0"
+                            Click="BlueprintEdit_Click" ToolTip="Edit label, description and icons" Focusable="False" />
+                    <TextBlock x:Name="BlueprintNameText" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                               Cursor="Hand" MouseLeftButtonUp="BlueprintName_MouseUp" ToolTip="Edit label, description and icons" />
                 </DockPanel>
             </Border>
 
@@ -253,6 +258,24 @@
                     </StackPanel>
                 </StackPanel>
             </Grid>
+
+            <!-- "Blueprint item", "Blueprint book", and the planners' edit dialog (docs/blueprint-setup.md §2): over the canvas,
+                 which stays live; it opens centred and drags by its title bar. -->
+            <Border x:Name="SetupPanel" Grid.Row="1" Grid.Column="2" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Style="{StaticResource GameWindow}">
+                <Border.RenderTransform>
+                    <TranslateTransform x:Name="SetupOffset" />
+                </Border.RenderTransform>
+                <DockPanel>
+                    <DockPanel x:Name="SetupTitleBar" DockPanel.Dock="Top" Style="{StaticResource GameTitleBar}"
+                               MouseLeftButtonDown="SetupTitle_MouseDown" MouseMove="SetupTitle_MouseMove" MouseLeftButtonUp="SetupTitle_MouseUp">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource PaletteTitleButton}" Content="&#xE711;" Click="SetupClose_Click"
+                                ToolTip="Close (Esc)" Cursor="Arrow" />
+                        <TextBlock x:Name="SetupTitle" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <ContentControl x:Name="SetupHost" Focusable="False" />
+                </DockPanel>
+            </Border>
 
             <!-- A picker ("Select a signal", "Select a recipe", ...), over the building's window (m4-design §4.2, §4.3). -->
             <Border x:Name="PickerPanel" Grid.Row="1" Grid.Column="2" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"

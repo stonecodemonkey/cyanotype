@@ -104,8 +104,10 @@ public sealed class HeldBlueprint
     /// A blueprint string of what is in hand, for the clipboard and the game: buildings numbered
     /// from 1 in their order, the wires among them renumbered to match, everything moved by an even
     /// number of tiles (rails keep their grid) to sit about the origin, as the game writes a copy.
+    /// <paramref name="icons"/>, the default icons the App works out (docs/blueprint-setup.md §3.3), go first, where
+    /// the game writes them, so a copy pasted into the game shows them.
     /// </summary>
-    public string Encode()
+    public string Encode(IEnumerable<BlueprintIcon>? icons = null)
     {
         double left = double.MaxValue, top = double.MaxValue, right = double.MinValue, bottom = double.MinValue;
         foreach (var e in _entities)
@@ -134,6 +136,7 @@ public sealed class HeldBlueprint
             entities.Add(copy.Json);
         }
         var blueprint = new JsonObject();
+        if (icons is not null && BlueprintSetup.IconsNode(icons) is { } list) blueprint["icons"] = list;
         if (entities.Count > 0) blueprint["entities"] = entities;
         var schedules = new JsonArray();
         foreach (var s in _schedules)

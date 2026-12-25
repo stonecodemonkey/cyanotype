@@ -53,12 +53,14 @@ public partial class MainWindow
             KeepPaletteInside();
             KeepInside(BuildingWindow, BuildingOffset);
             KeepInside(PickerPanel, PickerOffset);
+            KeepInside(SetupPanel, SetupOffset);
         };
         PreviewMouseDown += PickerClickOutside;
         PreviewMouseMove += (_, _) => MoveCursorItem();
         Canvas.PlaceRequested += (world, first) =>
         {
             if (SettingsOpen) return; // clicks on the canvas do nothing while a building's window is open (m4-design §2)
+            if (first) CommitSetupText(); // typing in the setup panel is committed before the click's step (blueprint-setup §2)
             if (first) _history?.BeginGroup(); // a click and its drag are one step of undo, as in the game
             Place(world, first);
         };
@@ -71,6 +73,7 @@ public partial class MainWindow
         Closing += (_, _) =>
         {
             CommitPendingField(); // typing in a Fields box, then the app closed: kept, as a close of the window keeps it
+            CommitSetupText();
             FlushSave();
         };
     }
@@ -97,9 +100,12 @@ public partial class MainWindow
     private void StartEditing(Format.Blueprint blueprint)
     {
         if (_history?.Blueprint == blueprint) return; // drawn again (game data arrived), same edits
+        CommitSetupText(); // the setup panel's typing belongs to the blueprint it was typed for
+        if (_setup?.Kind == SetupKind.Blueprint) CloseSetup(commit: false);
         _history?.EndGroup();
         FlushSave();
         _history = new EditHistory(blueprint);
+        FollowDefaultIcons(_history);
         _history.Changed += OnEdited;
         CloseSettings();
         _editFile = _file;
@@ -128,15 +134,19 @@ public partial class MainWindow
     {
         _tilesChanged = TouchesTiles(edit);
         if (_tilesChanged) _tileVersion++;
-        Rebuild();
+        if (!InfoOnly(edit)) Rebuild();
+        else if (Canvas.Scene is { } scene) ShowCounts(_history!.Blueprint, scene); // label, description, icons: nothing drawn changes
+        ShowHeaderName(_history!.Blueprint);
         UpdateUndoButtons();
         RefreshSettings();
+        RefreshSetup();
         if (_editPath is null) Message(edit.Description + " (not saved: this blueprint isn't in the library; copy it with Ctrl+C)");
         else
         {
             Message(edit.Description);
             _saveTimer!.Stop();
             _saveTimer.Start();
+            if (TouchesLabel(edit)) FollowEditedLabel(); // the file takes the new name at once (blueprint-setup §3.1)
         }
     }
 
@@ -594,6 +604,12 @@ public partial class MainWindow
         }
         if (SettingsOpen && e.Key == Key.Escape && Keyboard.FocusedElement == BuildingSearchBox && CloseBuildingSearch()) return true;
         if (Keyboard.FocusedElement is TextBox) return false;
+        // Esc with an empty hand closes the setup panel (over a planner's window too), as the game's windows close.
+        if (SetupOpen && e.Key == Key.Escape && modifiers == ModifierKeys.None && !(HandFull || _tool != Tool.None || _cursorItem is not null || _copied is not null))
+        {
+            CloseSetup(commit: _setup?.Kind != SetupKind.Planner);
+            return true;
+        }
         if (SettingsOpen && modifiers == ModifierKeys.None)
         {
             // Esc empties the cursor first, then the hand; then it closes the window, as E does (m4-design §2, §4.9).
@@ -705,6 +721,7 @@ public partial class MainWindow
 
     private bool Undo()
     {
+        CommitSetupText(); // a toolbar click raises no LostFocus (blueprint-setup §2)
         if (SettingsOpen && _plannerView is { } planner) // a planner's window: its own undo
         {
             if (planner.History.Undo() is { } done) Message("Undone: " + done.Description);
@@ -716,6 +733,7 @@ public partial class MainWindow
 
     private bool Redo()
     {
+        CommitSetupText();
         if (SettingsOpen && _plannerView is { } planner)
         {
             if (planner.History.Redo() is { } done) Message("Redone: " + done.Description);

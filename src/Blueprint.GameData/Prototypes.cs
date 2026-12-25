@@ -243,6 +243,9 @@ public sealed class Prototypes
     /// </summary>
     public IReadOnlyDictionary<string, string> Blueprintable { get; private set; } = new Dictionary<string, string>();
 
+    /// <summary>Items' order, tiles' items and what each building costs to place (docs/blueprint-setup.md §3.3, §3.5).</summary>
+    public ItemCatalog Items { get; private set; } = ItemCatalog.Empty;
+
     public int EntityCount => _entities.Count;
 
     /// <summary>
@@ -700,6 +703,7 @@ public sealed class Prototypes
         ReadInstruments(raw, result._instruments);
         result.Palette = ReadPalette(raw, entities, collisionLayers);
         result.Blueprintable = ReadBlueprintable(raw);
+        result.Items = ItemCatalog.Read(raw);
         result.Upgrades = UpgradeRules.Read(raw, collisionLayers, defaultMasks);
         result.RailCosts = RailCosts.Read(raw);
         return result;

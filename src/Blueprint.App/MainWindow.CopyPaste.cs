@@ -116,7 +116,7 @@ public partial class MainWindow
         if (cut && entities.Count > 0)
             _history.Apply(new CombinedEdit(entities.Count == 1 ? $"Cut {entities[0].Name}" : $"Cut {entities.Count} buildings",
                 new RemoveEntities(entities)));
-        bool copied = ToClipboard(held.Encode());
+        bool copied = ToClipboard(held.Encode(DefaultIconsOf(held.Entities.Select(e => e.Json), held.Tiles)));
         TakePrint(held);
         Message($"{(cut ? "Cut" : "Copied")} {Count(entities.Count, tiles.Count)}: in hand to place (R turns, H and V flip, Q puts it away)"
                 + (copied ? ", and on the clipboard as a blueprint string." : "; the clipboard was busy, so it isn't there."));

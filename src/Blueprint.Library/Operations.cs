@@ -30,7 +30,7 @@ public static class LibraryOperations
         }
     }
 
-    private static void WriteBookFile(string book, JsonObject file) =>
+    public static void WriteBookFile(string book, JsonObject file) =>
         Library.WriteAllTextSafely(Path.Combine(book, Library.BookFile), file.ToJsonString(Library.IndentedOptions));
 
     /// <summary>The kind of a file or folder, reading no more of a file than its first bytes.</summary>
@@ -82,15 +82,17 @@ public static class LibraryOperations
     }
 
     /// <summary>
-    /// The icons a library item shows, in order: (signal type, name), the type null for items.
-    /// A book folder's come from its book.json; a file's from the start of its JSON, where the
-    /// game writes them, so the blueprint is never decoded whole. Empty when it has none.
+    /// The icons a library item shows, in order: (signal type, name, quality), the type null for items and the quality
+    /// null for normal. A book folder's come from its book.json; a file's from the start of its JSON, where the game
+    /// writes them, so the blueprint is rarely decoded whole: past a long description (which comes first) it reads
+    /// further, and only when neither the icons nor the entities have come by then does it decode the string
+    /// (docs/blueprint-setup.md §3.4). Empty when it has none.
     /// </summary>
-    public static IReadOnlyList<(string? Type, string Name)> ReadIcons(string path)
+    public static IReadOnlyList<(string? Type, string Name, string? Quality)> ReadIcons(string path)
     {
         try
         {
-            JsonNode? icons;
+            JsonNode? icons = null;
             if (Directory.Exists(path))
             {
                 if (!IsBook(path)) return [];
@@ -98,20 +100,31 @@ public static class LibraryOperations
             }
             else
             {
-                string? json = JsonStart(path, 4096);
-                int at = json?.IndexOf("\"icons\"", StringComparison.Ordinal) ?? -1;
-                if (at < 0) return [];
-                int open = json!.IndexOf('[', at);
-                int close = open < 0 ? -1 : MatchingBracket(json, open);
-                if (close < 0) return [];
-                icons = JsonNode.Parse(json[open..(close + 1)]);
+                foreach (int bytes in new[] { 4096, 65536 })
+                {
+                    string? json = JsonStart(path, bytes);
+                    if (json is null) return [];
+                    if (IconsIn(json) is { } found)
+                    {
+                        icons = found;
+                        break;
+                    }
+                    if (json.Contains("\"entities\"", StringComparison.Ordinal) || json.Length < bytes) break; // none, in the game's order
+                }
+                if (icons is null)
+                {
+                    var holder = Library.Read(path);
+                    icons = Library.KindOf(holder) is { } kind && holder[kind] is JsonObject item
+                        ? item["icons"] ?? item["settings"]?["icons"] : null;
+                }
             }
             if (icons is not JsonArray list) return [];
             return list.OfType<JsonObject>()
                 .OrderBy(i => i["index"] is JsonValue v && v.TryGetValue(out int n) ? n : 0)
                 .Select(i => i["signal"] as JsonObject)
                 .Where(sig => sig?["name"] is JsonValue)
-                .Select(sig => (sig!["type"]?.GetValue<string>() is { } t && t != "item" ? t : null, sig["name"]!.GetValue<string>()))
+                .Select(sig => (sig!["type"]?.GetValue<string>() is { } t && t != "item" ? t : null, sig["name"]!.GetValue<string>(),
+                    sig["quality"]?.GetValue<string>() is { } q && q != "normal" ? q : null))
                 .ToList();
         }
         catch (Exception e) when (e is IOException or FormatException or InvalidDataException or System.Text.Json.JsonException
@@ -119,6 +132,16 @@ public static class LibraryOperations
         {
             return [];
         }
+    }
+
+    /// <summary>The first <c>"icons"</c> array in a JSON start, or null when it isn't there whole.</summary>
+    private static JsonNode? IconsIn(string json)
+    {
+        int at = json.IndexOf("\"icons\"", StringComparison.Ordinal);
+        if (at < 0) return null;
+        int open = json.IndexOf('[', at);
+        int close = open < 0 ? -1 : MatchingBracket(json, open);
+        return close < 0 ? null : JsonNode.Parse(json[open..(close + 1)]);
     }
 
     /// <summary>The index of the ']' closing the '[' at <paramref name="open"/>, skipping strings; -1 when cut off.</summary>
@@ -260,6 +283,32 @@ public static class LibraryOperations
         }
         RenameInBook(parent, oldName, Path.GetFileName(newPath));
         return newPath;
+    }
+
+    /// <summary>
+    /// Gives a blueprint or planner file the name its label asks for, moving it without rewriting it (the label is
+    /// already in it), and its slot with it (docs/blueprint-setup.md §3.1). Nothing moves for an empty label, nor when
+    /// the name already matches: the label made safe for a file name, or that with " (n)", in the same case. Otherwise
+    /// the first free name of those is taken, the file's own counting as free, so "Foo (2)" relabelled "foo" becomes
+    /// "foo" when it can. Returns the path it ends up at.
+    /// </summary>
+    public static string FollowLabel(string path, string? label)
+    {
+        if (string.IsNullOrEmpty(label)) return path;
+        string parent = Path.GetDirectoryName(path)!;
+        string extension = Path.GetExtension(path);
+        string current = Path.GetFileNameWithoutExtension(path);
+        string stem = Library.SafeName(label, "Unnamed blueprint");
+        if (current == stem || (current.StartsWith(stem + " (", StringComparison.Ordinal) && current.EndsWith(')')
+                && int.TryParse(current[(stem.Length + 2)..^1], out _)))
+            return path;
+        string target = Path.Combine(parent, stem + extension);
+        for (int n = 2; (File.Exists(target) || Directory.Exists(target)) && !PathsEqual(target, path); n++)
+            target = Path.Combine(parent, $"{stem} ({n}){extension}");
+        if (string.Equals(target, path, StringComparison.Ordinal)) return path;
+        File.Move(path, target); // a change of case only is a move too
+        RenameInBook(parent, Path.GetFileName(path), Path.GetFileName(target));
+        return target;
     }
 
     /// <summary>Moves a file or folder into another folder, out of its old book's slots and into the new one's first free slot.</summary>

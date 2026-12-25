@@ -356,7 +356,7 @@ public partial class MainWindow
     {
         if (Canvas.Icons is not { } icons) return;
         double scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
-        foreach (var list in new[] { _paletteIcons, _paletteSlotIcons, _settingsIcons, _pickerIcons })
+        foreach (var list in new[] { _paletteIcons, _paletteSlotIcons, _settingsIcons, _pickerIcons, _setupIcons })
             foreach (var (image, layer, size) in list)
                 if (image.Source is null && icons.Get(layer, size * scale) is { } source) image.Source = source;
     }

@@ -84,6 +84,7 @@ public partial class MainWindow
     {
         if (_copied is null) return UnwirePoleAt(world);
         if (SettingsOpen || HandFull || _tool != Tool.None || _history is null) return false;
+        CommitSetupText();
         _history.BeginGroup();
         _pastedOn = new HashSet<JsonObject>(ReferenceEqualityComparer.Instance);
         PasteSettingsAt(world);

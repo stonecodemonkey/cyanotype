@@ -319,8 +319,7 @@ public partial class MainWindow : Window
     {
         _blueprint = blueprint;
         BlueprintHeader.Visibility = Visibility.Visible;
-        BlueprintNameText.Text = blueprint.Label is { Length: > 0 } label ? label
-            : _shownPath is { } path ? Path.GetFileNameWithoutExtension(path) : "Blueprint";
+        ShowHeaderName(blueprint);
         UseSurface(blueprint, _shownPath);
         var scene = Scene.Build(blueprint, _prototypes, platform: _surface?.Platform);
         Canvas.Scene = scene;

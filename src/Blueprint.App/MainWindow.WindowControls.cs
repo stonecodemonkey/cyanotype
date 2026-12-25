@@ -256,7 +256,7 @@ public partial class MainWindow
     {
         var image = new Image { Width = size, Height = size, VerticalAlignment = VerticalAlignment.Center };
         RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
-        _settingsIcons.Add((image, layer, size));
+        (_iconSink ?? _settingsIcons).Add((image, layer, size));
         return image;
     }
 

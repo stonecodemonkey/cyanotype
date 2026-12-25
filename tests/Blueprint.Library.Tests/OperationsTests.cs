@@ -176,6 +176,33 @@ public sealed class OperationsTests
     }
 
     [TestMethod]
+    public void FollowLabelMovesTheFileWithoutRewriting()
+    {
+        string book = LibraryOperations.NewBook(_root, "Book");
+        string a = LibraryOperations.Save(Blueprint("Smelter"), book);
+        string text = File.ReadAllText(a);
+        // A new label: the file moves, unchanged, and its slot with it.
+        string moved = LibraryOperations.FollowLabel(a, "Smelting: iron");
+        Assert.AreEqual("Smelting iron.txt", Path.GetFileName(moved));
+        Assert.AreEqual(text, File.ReadAllText(moved));
+        CollectionAssert.AreEqual(new[] { "0:Smelting iron.txt" }, SlotNames(book));
+        // The same label, or an empty one: nothing moves.
+        Assert.AreEqual(moved, LibraryOperations.FollowLabel(moved, "Smelting: iron"));
+        Assert.AreEqual(moved, LibraryOperations.FollowLabel(moved, ""));
+        // A taken name gets " (2)" once, and keeps it.
+        string other = LibraryOperations.Save(Blueprint("Foo"), book);
+        string second = LibraryOperations.FollowLabel(moved, "Foo");
+        Assert.AreEqual("Foo (2).txt", Path.GetFileName(second));
+        Assert.AreEqual(second, LibraryOperations.FollowLabel(second, "Foo"));
+        // "Foo (2)" relabelled "foo" while "Foo" is another file: "foo (2)", never "foo (3)".
+        string lower = LibraryOperations.FollowLabel(second, "foo");
+        Assert.AreEqual("foo (2).txt", Path.GetFileName(Directory.GetFiles(book).Single(f => f.EndsWith("(2).txt"))));
+        // With "Foo" gone, a case change takes the plain name.
+        File.Delete(other);
+        Assert.AreEqual("bar.txt", Path.GetFileName(LibraryOperations.FollowLabel(lower, "bar")));
+    }
+
+    [TestMethod]
     public void MovingKeepsBothBooksWhole()
     {
         string from = LibraryOperations.NewBook(_root, "From");
@@ -232,14 +259,25 @@ public sealed class OperationsTests
         {
             var full = Library.Read(file)["blueprint"]?["icons"] as JsonArray;
             var expected = full?.OfType<JsonObject>().OrderBy(i => i["index"]!.GetValue<int>())
-                .Select(i => (i["signal"]!["type"]?.GetValue<string>() is { } t && t != "item" ? t : null, i["signal"]!["name"]!.GetValue<string>()))
+                .Select(i => (i["signal"]!["type"]?.GetValue<string>() is { } t && t != "item" ? t : null, i["signal"]!["name"]!.GetValue<string>(),
+                    i["signal"]!["quality"]?.GetValue<string>() is { } q && q != "normal" ? q : null))
                 .ToArray() ?? [];
             CollectionAssert.AreEqual(expected, LibraryOperations.ReadIcons(file).ToArray(), Path.GetFileName(file));
             if (expected.Length > 0) withIcons++;
         }
         Assert.IsGreaterThan(20, withIcons, "most of the book's blueprints have icons");
         var hub = LibraryOperations.Save(new JsonObject { ["blueprint_book"] = new JsonObject { ["item"] = "blueprint-book", ["label"] = "B", ["blueprints"] = new JsonArray(), ["icons"] = new JsonArray(new JsonObject { ["signal"] = new JsonObject { ["type"] = "virtual", ["name"] = "signal-A" }, ["index"] = 1 }) } }, _root);
-        CollectionAssert.AreEqual(new (string?, string)[] { ("virtual", "signal-A") }, LibraryOperations.ReadIcons(hub).ToArray(), "a book's icons come from book.json");
+        CollectionAssert.AreEqual(new (string?, string, string?)[] { ("virtual", "signal-A", null) }, LibraryOperations.ReadIcons(hub).ToArray(), "a book's icons come from book.json");
+        // A long description comes before the icons (docs/blueprint-setup.md §3.4): they are still found, with quality.
+        var described = new JsonObject { ["blueprint"] = new JsonObject
+        {
+            ["description"] = string.Concat(Enumerable.Range(0, 500).Select(i => (char)('a' + i * 7919 % 26))) + "[item=iron-plate]",
+            ["icons"] = new JsonArray(new JsonObject { ["signal"] = new JsonObject { ["name"] = "solar-panel", ["quality"] = "legendary" }, ["index"] = 1 }),
+            ["entities"] = new JsonArray(Enumerable.Range(0, 2000).Select(i => (JsonNode)new JsonObject { ["entity_number"] = i + 1, ["name"] = "stone-wall", ["position"] = new JsonObject { ["x"] = i + 0.5, ["y"] = 0.5 } }).ToArray()),
+            ["item"] = "blueprint", ["label"] = "Long", ["version"] = 1,
+        } };
+        CollectionAssert.AreEqual(new (string?, string, string?)[] { (null, "solar-panel", "legendary") },
+            LibraryOperations.ReadIcons(LibraryOperations.Save(described, _root)).ToArray(), "past a long description");
     }
 
     private static string SamplesFolder()

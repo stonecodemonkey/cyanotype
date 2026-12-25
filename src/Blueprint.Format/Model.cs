@@ -107,16 +107,16 @@ public sealed class Blueprint
 
     private static int Int(JsonNode? node) => node is JsonValue v && v.TryGetValue(out int n) ? n : 0;
 
-    /// <summary>A new, empty blueprint file, as the game would write one.</summary>
+    /// <summary>A new, empty blueprint file, as the game would write one (its keys in the game's export order).</summary>
     public static BlueprintFile CreateFile(string label, long version = DefaultVersion)
     {
         var root = new JsonObject
         {
             ["blueprint"] = new JsonObject
             {
+                ["entities"] = new JsonArray(),
                 ["item"] = "blueprint",
                 ["label"] = label,
-                ["entities"] = new JsonArray(),
                 ["version"] = version,
             },
         };

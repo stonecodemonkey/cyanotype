@@ -112,7 +112,7 @@ Top to bottom, as in `setup.png`.
 - **The file is renamed at once, with the edit**, never by a later auto-save, so a save never moves a file under Delete, drag-move or closing.
   - When a label edit, or its undo or redo, changes the label of a blueprint `.txt` in the library, the file is saved and renamed there and then, made safe for a file name as `LibraryOperations.Rename` does now.
   - Each holder of the path follows only if it held the renamed file: `_editPath`, `_shownPath`, the tree's selection, settings.json's last selection, and the book's `slots` (`RenameInBook`). The tree refreshes, keeping whatever is selected then.
-  - **The file is moved, not rewritten:** the edit is saved through `SaveNow` first, then a move-only operation renames the file (`LibraryOperations.MoveFile`, new) and its slot. `LibraryOperations.Rename`, which rewrites the label from the file, stays for F2 on things not open.
+  - **The file is moved, not rewritten:** the edit is saved through `SaveNow` first, then a move-only operation renames the file (`LibraryOperations.FollowLabel`, new) and its slot. `LibraryOperations.Rename`, which rewrites the label from the file, stays for F2 on things not open.
   - **Whether to move:** not when the current file name already matches the label, its stem being `SafeName(label)` or `SafeName(label) (n)`, compared ignoring case. A case-only difference moves to the new case.
   - When a free name is sought, the file's own path doesn't count as taken. So "Foo (2)" relabelled "foo" becomes "foo", or "foo (2)" if "foo" is taken by another file, never "foo (3)".
   - An empty label never moves the file.
@@ -279,7 +279,7 @@ The rules below replace `SnapPrint`'s 1- or 2-tile step for a held blueprint wit
   - `ReadIcons` reads past `description`, falls back to a full decode, and reads quality;
   - the tooltip shows the description;
   - book icons and description in `book.json` and in book strings;
-  - `LibraryOperations.MoveFile` (new, move-only) for a label edit; `Rename` kept for F2 on things not open (its case-only bug fixed).
+  - `LibraryOperations.FollowLabel` (new, move-only) for a label edit; `Rename` kept for F2 on things not open (its case-only bug fixed).
 - **App:**
   - `MainWindow.BlueprintSetup.cs`: the panel, the header's pencil, the tree's menu item;
   - the planner windows' Icon and Description;

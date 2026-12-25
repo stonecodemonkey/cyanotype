@@ -38,7 +38,7 @@ public sealed class LibraryNode : INotifyPropertyChanged
     }
 
     /// <summary>A row of the Mods folder: nothing on disk. Its path starts with '&lt;', which no file name can.</summary>
-    private LibraryNode(ModRow row, string path, string label, LibraryNode? parent, IReadOnlyList<(string? Type, string Name)> signals)
+    private LibraryNode(ModRow row, string path, string label, LibraryNode? parent, IReadOnlyList<(string? Type, string Name, string? Quality)> signals)
     {
         Path = path;
         Kind = ItemKind.Folder;
@@ -79,7 +79,7 @@ public sealed class LibraryNode : INotifyPropertyChanged
         {
             foreach (var b in buildings.OrderBy(names, StringComparer.CurrentCultureIgnoreCase))
                 parent.Children.Add(new LibraryNode(ModRow.Building, parent.Path + "/" + b, names(b), parent,
-                    items.TryGetValue(b, out var item) ? [(null, item)] : [])
+                    items.TryGetValue(b, out var item) ? [(null, item, null)] : [])
                 { Entity = b, Takeable = takeable(b) });
         }
         foreach (var mod in catalog.Mods)
@@ -110,7 +110,7 @@ public sealed class LibraryNode : INotifyPropertyChanged
     /// An item's icons; a book with none of its own shows its selected item's, as the game does
     /// (Starships shows the foundation tile of its first blueprint).
     /// </summary>
-    private static IReadOnlyList<(string? Type, string Name)> IconsOf(string path)
+    private static IReadOnlyList<(string? Type, string Name, string? Quality)> IconsOf(string path)
     {
         for (int depth = 0; depth < 8; depth++)
         {
@@ -123,7 +123,7 @@ public sealed class LibraryNode : INotifyPropertyChanged
     }
 
     /// <summary>The icons the game shows for it (up to 4 signals), as (type, name); type null for items.</summary>
-    public IReadOnlyList<(string? Type, string Name)> Signals { get; }
+    public IReadOnlyList<(string? Type, string Name, string? Quality)> Signals { get; }
 
     /// <summary>The icons, once loaded: the window fills this in as the game's images arrive.</summary>
     public ObservableCollection<System.Windows.Media.ImageSource> IconImages { get; } = [];
