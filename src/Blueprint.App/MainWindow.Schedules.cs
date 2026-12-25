@@ -142,12 +142,12 @@ public partial class MainWindow
     // ---- The editor ----
 
     /// <summary>The schedule (§4): its records, + Add station, Interrupts, + Add interrupt; scrolled in place across rebuilds.</summary>
-    private FrameworkElement ScheduleEditor(ScheduleOwner owner)
+    private FrameworkElement ScheduleEditor(ScheduleOwner owner, bool scroll = true)
     {
         var draft = _history is null ? null : new ScheduleDraft(_history.Blueprint.Json, owner.Numbers);
         var schedule = draft?.Schedule;
         var panel = new StackPanel();
-        if (schedule is not null && ScheduleEdits.Group(schedule) is not null)
+        if (owner.Kind == ScheduleKind.Train && schedule is not null && ScheduleEdits.Group(schedule) is not null)
             panel.Children.Add(new TextBlock
             {
                 Text = Words("gui-train", "train-group-note", "Train is in a group") + " \u24D8", FontWeight = FontWeights.SemiBold, Margin = new Thickness(2, 2, 0, 6),
@@ -201,11 +201,12 @@ public partial class MainWindow
         interrupts.Children.Add(addInterrupt);
         panel.Children.Add(interrupts);
 
-        var scroll = new ScrollViewer { Content = panel, MaxHeight = 560, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        if (!scroll) return panel;
+        var viewer = new ScrollViewer { Content = panel, MaxHeight = 560, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         double restore = _scheduleScroll;
-        scroll.Loaded += (_, _) => scroll.ScrollToVerticalOffset(restore);
-        scroll.ScrollChanged += (_, e) => { if (scroll.IsLoaded) _scheduleScroll = e.VerticalOffset; };
-        return scroll;
+        viewer.Loaded += (_, _) => viewer.ScrollToVerticalOffset(restore);
+        viewer.ScrollChanged += (_, e) => { if (viewer.IsLoaded) _scheduleScroll = e.VerticalOffset; };
+        return viewer;
     }
 
     /// <summary>
@@ -226,7 +227,28 @@ public partial class MainWindow
         bar.Children.Add(Docked(Grip(records, index), Dock.Right));
         if (!target) bar.Children.Add(Docked(Play(), Dock.Left));
         var place = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
+        if (owner.Kind == ScheduleKind.Platform)
+        {
+            // A platform's stop is a place (§5.2): its icon and title; Unload (allows_unloading, only false written).
+            var unload = new CheckBox
+            {
+                Content = Words("gui-train", "unload", "Unload") + " \u24D8", IsChecked = ScheduleEdits.Unloads(record), VerticalAlignment = VerticalAlignment.Center,
+                ToolTip = Words("gui-train", "unload-description", "Allow unloading cargo at this stop."), Margin = new Thickness(6, 0, 4, 0),
+            };
+            unload.Click += (_, _) => EditList(owner, records, unload.IsChecked == true ? $"Set {station} to unload" : $"Set {station} not to unload", s =>
+            {
+                if (ScheduleEdits.List(s, records.Key) is var l && index < l.Count) ScheduleEdits.SetUnloading(l[index], unload.IsChecked == true);
+            });
+            bar.Children.Add(Docked(unload, Dock.Right));
+            if (station is not null && _prototypes?.SignalIcon("space-location", station) is { } icon) place.Children.Add(LayerIcon(icon, 20));
+            if (station is not null && !temporary) shown = PlaceTitle(station);
+        }
         var name = RichName(shown);
+        if (owner.Kind == ScheduleKind.Platform && station is not null && !PlaceNames().Contains(station))
+        {
+            name.Foreground = (Brush)FindResource("ErrorBrush");
+            name.ToolTip = "Not in the game data (a mod not installed?); kept as it is.";
+        }
         if (owner.Kind == ScheduleKind.Train && station is not null && !StopNames().ContainsKey(station))
         {
             name.Foreground = (Brush)FindResource("ErrorBrush");
@@ -247,7 +269,7 @@ public partial class MainWindow
         bar.Children.Add(place);
         block.Children.Add(DropTarget(new Border { Style = (Style)FindResource("SectionHeader"), Child = bar }, records, index, owner));
 
-        block.Children.Add(ConditionRows(owner, ConditionsPlace(records, index), ScheduleEdits.List(record, ScheduleEdits.WaitConditions)));
+        block.Children.Add(ConditionRows(owner, ConditionsPlace(records, index), ScheduleEdits.List(record, ScheduleEdits.WaitConditions), station));
         var add = PlanButton(Words("gui-train", "add-wait-condition", "+ Add wait condition"));
         add.Margin = new Thickness(ConditionIndent, 2, 0, 0);
         var conditions = ConditionsPlace(records, index);
@@ -263,7 +285,8 @@ public partial class MainWindow
     /// The conditions with the and/or column (§4): two columns, AND in the inner one and OR in the outer one, a click
     /// swapping it; a bracket joins the rows of each OR group of more than one row when there is an OR.
     /// </summary>
-    private FrameworkElement ConditionRows(ScheduleOwner owner, ListPlace place, IReadOnlyList<JsonObject> conditions)
+    /// <param name="planet">The record's place, for Request satisfied's filter (§6.5); null in an interrupt's conditions.</param>
+    private FrameworkElement ConditionRows(ScheduleOwner owner, ListPlace place, IReadOnlyList<JsonObject> conditions, string? planet = null)
     {
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(AndOrWidth) });
@@ -292,7 +315,7 @@ public partial class MainWindow
                 Grid.SetColumn(button, or ? 0 : 1);
                 grid.Children.Add(button);
             }
-            var row = DropTarget(ConditionRow(owner, place, at, conditions[at]), place, at, owner);
+            var row = DropTarget(ConditionRow(owner, place, at, conditions[at], planet), place, at, owner);
             Grid.SetRow(row, i);
             Grid.SetColumn(row, 3);
             grid.Children.Add(row);
@@ -319,7 +342,7 @@ public partial class MainWindow
     }
 
     /// <summary>One condition's row (§6.2): its words and fields, then its grip and ×.</summary>
-    private FrameworkElement ConditionRow(ScheduleOwner owner, ListPlace place, int index, JsonObject condition)
+    private FrameworkElement ConditionRow(ScheduleOwner owner, ListPlace place, int index, JsonObject condition, string? planet)
     {
         string type = Str(condition["type"]) ?? "";
         var bar = new DockPanel();
@@ -418,8 +441,39 @@ public partial class MainWindow
             case "all_requests_satisfied": Words_(Desc("all-requests-satisfied", "All requests satisfied")); break;
             case "any_request_not_satisfied": Words_(Desc("any-request-not-satisfied", "Any request not satisfied")); break;
             case "any_request_zero": Words_(Desc("any-request-zero", "Any request zero")); break;
+            case "request_satisfied":
+            case "request_not_satisfied":
+            {
+                Words_(type == "request_satisfied" ? Words("gui-train", "request-satisfied-condition", "Request satisfied") : Words("gui-train", "request-not-satisfied-condition", "Request not satisfied"));
+                string? item = condition["condition"] is JsonObject o ? Str(o["name"]) : null;
+                string quality = condition["condition"] is JsonObject q ? Str(q["quality"]) ?? "normal" : "normal";
+                UIElement? icon = item is not null && _prototypes?.SignalIcon("item", item) is { } i ? QualityIcon(i, quality) : null;
+                ToggleButton? slot = null;
+                slot = Slot(icon, true, _ => OpenRequestFilter(slot!, owner, planet, (name, q2, more) =>
+                {
+                    if (more) EditList(owner, place, $"Added {ConditionLabel(type)} for {Pretty(name)}", r =>
+                        ScheduleEdits.SetRequestItem(ScheduleEdits.AddCondition(r, place.Key, type), name, q2));
+                    else Change($"Set {ConditionLabel(type)} to {Pretty(name)}", c => ScheduleEdits.SetRequestItem(c, name, q2));
+                }), () => Change($"Cleared {ConditionLabel(type)}", c => ScheduleEdits.SetRequestItem(c, null, null)), item is null ? null : Pretty(item));
+                content.Children.Add(slot);
+                break;
+            }
+            case "any_planet_import_zero":
+            {
+                Words_(Desc("any-planet-import-zero", "Any planet import zero"));
+                string? chosen = ScheduleEdits.Planet(condition);
+                UIElement? icon = chosen is not null && _prototypes?.SignalIcon("space-location", chosen) is { } i ? LayerIcon(i, PickerGrid.SlotIcon) : null;
+                content.Children.Add(Slot(icon, true, _ =>
+                {
+                    if (_prototypes is null) return;
+                    OpenPicker("Set the filter", PickerGrid.From(_prototypes.Signals.Groups, sig => sig.Type == "space-location" && _prototypes.FindSurface(sig.Name) is { Platform: false }),
+                        chosen is null ? null : ("space-location", chosen, "normal"), null,
+                        (entry, _) => Change($"Set Any planet import zero to {PlaceTitle(entry.Name)}", c => ScheduleEdits.SetPlanet(c, entry.Name)), quality: false);
+                }, () => Change("Cleared Any planet import zero", c => ScheduleEdits.SetPlanet(c, null)), chosen is null ? null : PlaceTitle(chosen)));
+                break;
+            }
             default:
-                // Platform conditions get their editors in step 4; any other type is drawn by its name and kept.
+                // A type the designer doesn't know is drawn by its name and kept.
                 Words_(ConditionLabels.ContainsKey(type) ? ConditionLabel(type) : Pretty(type.Replace('_', '-')));
                 break;
         }
@@ -533,6 +587,11 @@ public partial class MainWindow
     /// </summary>
     private void OpenStationPicker(FrameworkElement anchor, ScheduleOwner owner, string title, Action<string> pick)
     {
+        if (owner.Kind == ScheduleKind.Platform)
+        {
+            OpenPlacePicker(anchor, title, pick);
+            return;
+        }
         var names = StopNames().OrderBy(p => p.Key, StringComparer.CurrentCultureIgnoreCase).ToList();
         var popup = new Popup { PlacementTarget = anchor, Placement = PlacementMode.Right, StaysOpen = false, AllowsTransparency = true, HorizontalOffset = 8 };
         var box = new TextBox { Width = 240, VerticalContentAlignment = VerticalAlignment.Center };

@@ -118,125 +118,28 @@ public partial class MainWindow
     // ---- §4 The route plan, shown still ----
 
     /// <summary>
-    /// The hub's plan (its blueprint's <c>schedules</c> entry naming the hub), drawn as the game's third column and
-    /// greyed throughout: M4 shows it, M5 edits it, and it comes back unchanged on export.
+    /// The hub's route plan (m4-design-space §4, docs/m5-schedules.md step 4): the header (the platform's name, the
+    /// game's, drawn empty with its pencil and delete greyed), Automatic/Paused thrust (live, greyed), then the schedule
+    /// editor for the hub's entry in <c>schedules</c>.
     /// </summary>
     private FrameworkElement RoutePlan(BlueprintEntity entity)
     {
-        var panel = new StackPanel { IsEnabled = false };
-        var plan = _history is null ? null : Schedules.Of(_history.Blueprint.Json, new HashSet<int> { entity.EntityNumber }).FirstOrDefault()?["schedule"] as JsonObject;
-
+        var panel = new StackPanel();
         var header = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
-        var delete = new Button { Style = (Style)FindResource("DangerButton") };
+        var delete = new Button { Style = (Style)FindResource("DangerButton"), IsEnabled = false, ToolTip = "The platform's, not in a blueprint" };
         DockPanel.SetDock(delete, Dock.Right);
         header.Children.Add(delete);
         // In the game this is the platform's name, with rename and delete-the-platform: the game's, not in a
         // blueprint (the user, 2026-12-23), so it is drawn empty. schedule.group is another field, kept as it came.
         var title = new StackPanel { Orientation = Orientation.Horizontal };
-        title.Children.Add(new Button { Style = (Style)FindResource("PaletteTitleButton"), Content = "\uE70F", Width = 22, Height = 22, Margin = new Thickness(6, 0, 0, 0) });
+        title.Children.Add(new Button { Style = (Style)FindResource("PaletteTitleButton"), Content = "\uE70F", Width = 22, Height = 22, Margin = new Thickness(6, 0, 0, 0), IsEnabled = false });
         header.Children.Add(title);
         panel.Children.Add(header);
         panel.Children.Add(Switch("Automatic", "Paused thrust", false, false, _ => { }));
-
-        var stations = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
-        foreach (var record in (plan?["records"] as JsonArray ?? []).OfType<JsonObject>()) stations.Children.Add(Station(record));
-        stations.Children.Add(PlanButton("+ Add station"));
-        panel.Children.Add(new Border { Style = (Style)FindResource("SectionsFrame"), Child = stations });
-
-        var interrupts = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
-        interrupts.Children.Add(new Border { Style = (Style)FindResource("SectionHeader"), Child = new TextBlock { Text = "Interrupts", FontWeight = FontWeights.SemiBold } });
-        foreach (var interrupt in (plan?["interrupts"] as JsonArray ?? []).OfType<JsonObject>())
-            interrupts.Children.Add(PlanRow(RichName(Str(interrupt["name"]) ?? "")));
-        interrupts.Children.Add(PlanButton("+ Add interrupt"));
-        panel.Children.Add(interrupts);
-        if (plan is null) panel.Children.Add(Text("This platform has no plan in the blueprint.", muted: true, top: 10));
+        var editor = ScheduleEditor(new ScheduleOwner(ScheduleKind.Platform, entity, [entity.EntityNumber], null), scroll: false);
+        editor.Margin = new Thickness(0, 8, 0, 0);
+        panel.Children.Add(editor);
         return panel;
-    }
-
-    /// <summary>A station: play button, planet and name, pencil, Unload (<c>allows_unloading</c>, ticked when absent); then its wait conditions.</summary>
-    private FrameworkElement Station(JsonObject record)
-    {
-        var block = new StackPanel { Margin = new Thickness(0, 0, 0, 6) };
-        string? station = Str(record["station"]);
-        var bar = new DockPanel();
-        bar.Children.Add(new TextBlock { Text = "\uE768", FontFamily = new FontFamily("Segoe MDL2 Assets"), Width = 24, VerticalAlignment = VerticalAlignment.Center });
-        var unload = new CheckBox { Content = "Unload", IsChecked = record["allows_unloading"] is not JsonValue u || !u.TryGetValue(out bool ub) || ub, VerticalAlignment = VerticalAlignment.Center };
-        DockPanel.SetDock(unload, Dock.Right);
-        bar.Children.Add(unload);
-        var place = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        if (station is not null && _prototypes?.SignalIcon("space-location", station) is { } icon) place.Children.Add(LayerIcon(icon, 20));
-        place.Children.Add(new TextBlock
-        {
-            Text = station is null ? "" : _prototypes?.FindSurface(station)?.Title ?? Pretty(station),
-            Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
-        });
-        place.Children.Add(new TextBlock { Text = "\uE70F", FontFamily = new FontFamily("Segoe MDL2 Assets"), Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
-        bar.Children.Add(place);
-        block.Children.Add(new Border { Style = (Style)FindResource("SectionHeader"), Child = bar });
-
-        bool first = true;
-        foreach (var wait in (record["wait_conditions"] as JsonArray ?? []).OfType<JsonObject>())
-        {
-            var row = new DockPanel { Margin = new Thickness(24, 2, 0, 0) };
-            var join = new TextBlock
-            {
-                Text = first ? "" : (Str(wait["compare_type"]) ?? "and").ToUpperInvariant(), Width = 44, FontWeight = FontWeights.SemiBold,
-                VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Center,
-            };
-            row.Children.Add(join);
-            row.Children.Add(PlanRow(WaitCondition(wait)));
-            block.Children.Add(row);
-            first = false;
-        }
-        var add = PlanButton("+ Add wait condition");
-        add.Margin = new Thickness(68, 2, 0, 0);
-        block.Children.Add(add);
-        return block;
-    }
-
-    /// <summary>A wait condition in the game's wording (wait-conditions.png); a type not known is drawn by its name.</summary>
-    private FrameworkElement WaitCondition(JsonObject wait)
-    {
-        string type = Str(wait["type"]) ?? "";
-        var row = new StackPanel { Orientation = Orientation.Horizontal };
-        void Words(string text) => row.Children.Add(new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
-        string Seconds() => (Int(wait["ticks"]) is { } t ? (t / 60.0).ToString("0.##", CultureInfo.InvariantCulture) : "?") + " s";
-        switch (type)
-        {
-            case "all_requests_satisfied": Words("All requests satisfied"); break;
-            case "any_request_not_satisfied": Words("Any request not satisfied"); break;
-            case "any_request_zero": Words("Any request zero"); break;
-            case "passenger_present": Words("Passenger present"); break;
-            case "passenger_not_present": Words("Passenger not present"); break;
-            case "time": Words(Seconds()); Words("passed"); break;
-            case "inactivity": Words("Inactivity"); Words(Seconds()); break;
-            case "damage_taken": Words("Damage taken"); Words(Int(wait["damage"])?.ToString(CultureInfo.InvariantCulture) ?? ""); break;
-            case "circuit": Words("Circuit condition"); PlanCondition(row, wait["condition"] as JsonObject); break;
-            case "item_count": Words("Item count"); PlanCondition(row, wait["condition"] as JsonObject); break;
-            case "request_satisfied": Words("Request satisfied"); PlanCondition(row, wait["condition"] as JsonObject); break;
-            case "request_not_satisfied": Words("Request not satisfied"); PlanCondition(row, wait["condition"] as JsonObject); break;
-            default: Words(Pretty(type.Replace('_', '-'))); break;
-        }
-        return row;
-    }
-
-    /// <summary>A condition's signal, comparator and constant or second signal, as icons and text.</summary>
-    private void PlanCondition(StackPanel row, JsonObject? condition)
-    {
-        if (condition is null) return;
-        void Signal(JsonNode? node)
-        {
-            if (node is JsonObject s && Str(s["name"]) is { } n && _prototypes?.SignalIcon(Str(s["type"]) ?? "item", n) is { } icon)
-            {
-                var image = QualityIcon(icon, Str(s["quality"]), 20);
-                ((FrameworkElement)image).Margin = new Thickness(0, 0, 6, 0);
-                row.Children.Add(image);
-            }
-        }
-        Signal(condition["first_signal"]);
-        row.Children.Add(new TextBlock { Text = Str(condition["comparator"]) ?? "<", Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center });
-        if (condition["second_signal"] is JsonObject) Signal(condition["second_signal"]);
-        else row.Children.Add(new TextBlock { Text = (Int(condition["constant"]) ?? 0).ToString(CultureInfo.InvariantCulture), VerticalAlignment = VerticalAlignment.Center });
     }
 
     private Border PlanRow(UIElement content) => new()
