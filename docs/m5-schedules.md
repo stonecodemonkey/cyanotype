@@ -66,7 +66,7 @@ One control, `ScheduleEditor` (`MainWindow.Schedules.cs`), draws and edits a sch
 | | Train | Platform |
 |---|---|---|
 | Where | the Schedule tab | the third column |
-| Header | the group: "[No group assigned]" or its name, with the pencil (§8) | the platform's name, drawn empty with its pencil and the red delete greyed, as today (m4-design-space §4) |
+| Header | the group: "[No group assigned]" or its name followed by its train count in the accent colour ("Carbon Recycling [5]", `group-rename-tooltip.png`; the blueprint's trains in the group, §8), with the pencil (§8) | the platform's name, drawn empty with its pencil and the red delete greyed, as today (m4-design-space §4) |
 | A record's place | a station name, in red when the blueprint has no stop of that name (as today) | a planet: icon and name |
 | Record header | ▶, name, pencil (Change station; none on a temporary record), grip, × | ▶, planet icon and name, pencil, **Unload** with ⓘ, grip, × |
 | + Add station | Add station: station names (§5.1) | Add station: planets and space locations (§5.2) |
@@ -164,7 +164,7 @@ Each row as the shots draw it (`train-conditions-1.png`, `-2.png`, `platform-sch
 |---|---|---|
 | `time` | **[30 s]** passed | `ticks`, by the time editor (§6.4) |
 | `inactivity` | **[5 s]** of inactivity | `ticks`, by the time editor |
-| `circuit` | Circuit [signal] [comparator ▾] [constant or signal] | `condition`: M4's condition (m4-design §4.4), wildcards Everything and Anything (§11, E1) |
+| `circuit` | Circuit [signal] [comparator ▾] [constant or signal] | `condition`: M4's condition (m4-design §4.4), with no wildcards in either slot (E2: `circuit-first-slot.png`, `circuit-second-slot.png`, whose signals tab starts with the digits where the wildcards' row would be); the second slot's picker has "Or set a constant" |
 | `item_count` | Cargo [item] [▾] [constant or signal] | `condition`; the first slot takes items only |
 | `fluid_count` | Fluid [fluid] [▾] [constant or signal] | `condition`; the first slot takes fluids only |
 | `fuel_item_count_all` | Fuel (all) [fuel] [▾] [constant or signal] | `condition`; the first slot takes items that are fuel (have a `fuel_value`) |
@@ -179,24 +179,26 @@ Each row as the shots draw it (`train-conditions-1.png`, `-2.png`, `platform-sch
 | `destination_full_or_no_path` | Destination full or no path | none |
 | `all_requests_satisfied`, `any_request_not_satisfied`, `any_request_zero` | the label | none |
 | `request_satisfied` / `_not_satisfied` | Request satisfied [item] / Request not satisfied [item] | `condition` as `{name, quality}` (a `BlueprintItemIDAndQualityIDPair`): the filter, §6.5 |
-| `any_planet_import_zero` | Any planet import zero [planet] | `planet`: a picker of the planets only (`platform-planet-import-zero-picker.png`) |
-| `damage_taken` | Damage taken [amount] (the box's look from E2) | `damage`: a number box, uint32 |
+| `any_planet_import_zero` | Any planet import zero [planet] | `planet`, written as `{"name": "gleba"}` (E1): a picker of the planets only (`platform-planet-import-zero-picker.png`) |
+| `damage_taken` | **[1000]** Damage taken | `damage`, by the same strip as the time editor (§6.4): a slider, a number box and the check (`damage-taken-editor.png`); the box takes any uint32 |
 
 A row's fields write at once, one step of undo each, as M4's controls do. An empty slot writes nothing for the condition (M4's `Condition` rule: no signal, no `condition`).
 
 ### 6.3 Defaults of a condition added
 
-What the game writes for a newly added condition of each type, and for a newly added record and interrupt target, from the export run (§11, E1). Until confirmed, the designer writes the type and `compare_type: "and"`, plus `ticks: 1800` for `time` and `ticks: 300` for `inactivity` in a station record (the shots' new rows read "30 s passed" and "5 s of inactivity"), and nothing else. An interrupt target's new Time passed may start at 0 s: both platform targets in the shots read "0 s passed" (`platform-interrupt-edit.png`); E1 settles it. A new record is written with no conditions (`{"station": "LOZEN"}`, one string only; E1 confirms).
+From E1 (`LuaSchedule.add_wait_condition`, the same for trains and platforms, in a station record and in an interrupt target): a condition added fresh is its `type` and `compare_type: "and"`, plus `ticks: 1800` for `time`, `ticks: 300` for `inactivity` and `damage: 1000` for `damage_taken`; every other type carries nothing more (no `condition`, `station` or `planet` until one is picked). Interrupt conditions take the same defaults. (The "0 s passed" in the user's platform targets is the user's own setting: a target's new Time passed is 30 s.)
+
+A record and an interrupt target added fresh have no conditions (`{"station": "Bare"}`), confirming §4.
 
 ### 6.4 The time editor (`time-editor.png`)
 
-A click on the time button opens, under the row, a strip: a slider, a number box in seconds and a green check. Dragging moves the number; the check, or Enter in the box, writes `ticks` = seconds × 60 (one step of undo) and closes the strip; Esc or a click elsewhere closes it unchanged. The box takes whole and decimal seconds down to one tick (written as whole ticks, rounded); the slider's range is the game's, read in E2 (until then 0 to 60 s).
+A click on the time button opens, under the row, a strip: a slider, a number box in seconds and a green check. Dragging moves the number; the check, or Enter in the box, writes `ticks` = seconds × 60 (one step of undo) and closes the strip; Esc or a click elsewhere closes it unchanged. The box takes whole and decimal seconds down to one tick (written as whole ticks, rounded); the slider runs from 0 s to 120 s (`time-slider-min.png`, `-max.png`), and a typed value beyond it leaves the slider at its end, as M4's sliders do. Damage taken's strip works the same way; its slider runs from 0 to 1,000 (`damage-taken-editor.png` shows 1000 at the right-hand end; the exact end is unconfirmed and harmless, since the box takes any value).
 
 ### 6.5 Request satisfied's filter (`platform-request-satisfied*.png`, `platform-request-not-satisfied.png`)
 
-The slot opens "Set the filter": a grid of the items **this hub requests whose Import from is the record's planet** (the hub's logistic sections, `Requests`, M4 3a), each with its quality badge; "Nothing found" in red when there are none. Requests with no Import from are not listed (a guess; E2). A condition a blueprint already holds naming an item not requested there is drawn normally and kept; the game refuses to set one ("Items which are not requested cannot be set"), so the designer only refuses it in the filter. No quality row: an item's quality is the request's. A click writes `{name, quality}` and closes. **Shift+click** adds another condition of the same type for that item (with AND) and leaves the window open, as its hint says ("Shift + Left-click to fast-add wait conditions").
+The slot opens "Set the filter": a grid of the items **this hub requests whose Import from is the record's planet** (the hub's logistic sections, `Requests`, M4 3a), each with its quality badge; "Nothing found" in red when there are none. Requests with no Import from are not listed (E2: `request-satisfied-no-import.png`, "Nothing found"). A condition a blueprint already holds naming an item not requested there is drawn normally and kept; the game refuses to set one ("Items which are not requested cannot be set"), so the designer only refuses it in the filter. No quality row: an item's quality is the request's. A click writes `{name, quality}` and closes. **Shift+click** adds another condition of the same type for that item (with AND) and leaves the window open, as its hint says ("Shift + Left-click to fast-add wait conditions").
 
-In an **interrupt**, a condition has no record and so no planet: the filter offers every item the hub requests, whatever its Import from (a guess; E2).
+In an **interrupt target**, the target's planet decides, as a record's does (E2: `request-satisfied-in-target.png`, a Nauvis target listing the Nauvis import). In an interrupt's **conditions**, which have no planet, the filter offers every item the hub requests, whatever its Import from (a guess, unconfirmed: low stakes, since a blueprint's condition is kept whatever it names).
 
 ## 7. Interrupts
 
@@ -205,7 +207,7 @@ In an **interrupt**, a condition has no record and so no planet: the filter offe
 A floating window "Add interrupt" with search and close: a name field (with the rich-text icon button, as M4's text fields have it, and a green Enter), and under it the interrupts known, by name, sorted case-insensitively as the shots show. Interrupts already in this schedule are listed last, greyed, and cannot be picked (`platform-add-interrupt.png`); a click on one says "This interrupt is already present in the schedule." With none known, the list reads "No interrupts found."
 
 - **Picking a name** adds that interrupt, with its conditions, targets and `inside_interrupt`, to the end of this schedule's `interrupts`, and closes.
-- **Enter with a new name** adds an interrupt of that name with no conditions or targets, `inside_interrupt: false`, and opens Edit interrupt on it (E2 confirms the game opens it). An empty name is refused ("Interrupt name cannot be empty."), and so is the name of an interrupt in this blueprint's schedules of the same kind ("Interrupt names must be unique."), as the game refuses a name on the force and as the API's `add_interrupt` adds only a name not yet used; the message shows under the field. A name found only in the library is taken as a pick of the library's copy (§10).
+- **Enter with a new name** adds an interrupt of that name with no conditions or targets, `inside_interrupt: false`, and opens Edit interrupt on it (E2: the user, the game opens it). An empty name is refused ("Interrupt name cannot be empty."), and so is the name of an interrupt in this blueprint's schedules of the same kind ("Interrupt names must be unique."), as the game refuses a name on the force and as the API's `add_interrupt` adds only a name not yet used; the message shows under the field. A name found only in the library is taken as a pick of the library's copy (§10).
 
 **Which interrupts are known.** In the game, interrupts belong to the force and are shared by name: every train with "Refuel" runs the same one. A blueprint carries a copy in each schedule. The designer knows:
 - the interrupts in this blueprint's schedules of the same kind (trains with trains, platforms with platforms), first;
@@ -222,7 +224,7 @@ A floating window "Edit interrupt", with close:
 - **Targets** ⓘ: each target a header and its conditions. The header, as the shots draw it, holds only the place's name (on platforms, its icon and **Unload** ⓘ), a grip and ×: no ▶ and no pencil, so a target's place is not changed, only removed and added again. Its conditions are rows as §6.2, with the and/or column and + Add wait condition (the station list). Then **+ Add interrupt station** (Add station, §5);
 - **Save interrupt**, green, at the bottom right.
 
-Edits in the window change a draft; **Save interrupt** writes the draft as one step of undo, and close or Esc drops it (E2 confirms the game's close drops edits).
+Edits in the window change a draft; **Save interrupt** writes the draft as one step of undo. Close or Esc with unsaved edits asks first, as the game does (`interrupt-unsaved-confirm.png`): a "Confirmation" box, "There are unconfirmed changes.", with **Back** and a red **Discard changes**; with no edits it closes at once.
 
 **Shared by name.** Saving writes the interrupt into every schedule of this blueprint, of the same kind, that has an interrupt of that name, as the game's interrupts are "shared globally between all trains or space platforms" (its tooltip). A rename renames it in each. (The user's other blueprints are not touched.)
 
@@ -232,7 +234,7 @@ The pencil by the header's group name opens "Change train group", floating, with
 
 - **Which groups:** those named by this blueprint's schedules, each counted in trains (§3.1: a train counts once, in the group of the schedule it shows); "[No group assigned]" first, counting this blueprint's trains with no group, those with no schedule included; then the groups in the rest of the library, without counts, under a thin rule (new work for the library index).
 - **Picking a group** sets this schedule's `group`. If another schedule in this blueprint has that group, this schedule takes the first such schedule's records and interrupts (in `schedules`' order), as a train joining a group takes the group's schedule in the game, by the copy rule below, so its own temporary records stay. A group known only from the library has no schedule here to take: picking it sets the name only (§10). **"[No group assigned]"** removes `group` and keeps the records and interrupts.
-- **Enter with a new name** sets `group` to it, keeping the records; Enter with the name of a group listed picks that group. **Ctrl+Enter** (the game's "Hold [key] while submitting to rename the entire group"; the locale leaves the key a parameter, so Ctrl is unconfirmed until E2) renames the group in every schedule of this blueprint that has it.
+- **Enter with a new name** sets `group` to it, keeping the records; Enter with the name of a group listed picks that group. **Ctrl+Enter** (the game's "Hold Control while submitting to rename the entire group", `group-rename-tooltip.png`) renames the group in every schedule of this blueprint that has it.
 - **Two schedules with one group but different contents** (drifted copies): each shows its own until one of them is edited; that edit is then written to all of them, making them the edited one.
 - **Shared by group.** While a schedule has a group, every edit to it is written to every schedule in this blueprint with the same group, as the game shares one schedule across the group, except temporary records, which each keeps as its own (the locale's tooltip: "ignoring any temporary stops").
 - **The copy rule.** Sharing never replays an edit by index: after the edit, the edited schedule's records that are not temporary, and its interrupts, are copied into each other schedule of the group, replacing theirs. Each schedule's temporary records keep their indices, clamped to its new length.
@@ -246,18 +248,21 @@ Platforms have no groups in the game's window: a hub's `schedule.group`, if a bl
 
 - **Every change is one step of undo**, through one edit, `SetSchedules`, which snapshots the whole `schedules` array before and after, with its place among the blueprint's keys, as `SetTrains` already does with `setSchedules`. One snapshot covers an entry made or removed (§9.2), a train split off (§3.1), and every schedule a shared interrupt or group rewrites. Undo puts it back exactly.
 - **Only what changed is touched.** An edit changes the nodes it edits inside the existing JSON, so keys the designer doesn't know, and the order of keys, stay as read. A blueprint opened and exported unedited keeps `schedules` byte for byte (as today's test).
-- **As the game writes it** (§1, the strings): every condition carries `compare_type`; times are `ticks`; a record with no conditions has no `wait_conditions` key (removed when the last is deleted); `allows_unloading` only when `false`; a condition's `condition` written as M4's `Condition` writes it; an interrupt writes `name`, `conditions`, `targets`, `inside_interrupt` (always, `false` included, §1); keys in the game's order (`station`, `wait_conditions`; `type`, `compare_type`, then the type's fields).
+- **As the game writes it** (§1, the strings): every condition carries `compare_type`; times are `ticks`; a record with no conditions has no `wait_conditions` key (removed when the last is deleted); `allows_unloading` only when `false`; a condition's `condition` written as M4's `Condition` writes it; an interrupt writes `name`, `conditions`, `targets`, `inside_interrupt` (always, `false` included, §1); keys in the game's order (a schedule's `records`, `group`, `interrupts`, E1; a record's `station`, `wait_conditions`, `allows_unloading`; a condition's `type`, `compare_type`, then the type's fields; a target with no conditions has no `wait_conditions`).
+- **The game merges identical schedules on export:** two trains with the same schedule (and no group) export as one entry listing both trains' locomotives (E1, paste-onto-empty). The designer does not merge; the game reads either form.
 
 ### 9.2 Making and removing an entry
 
 - **The first edit** of a train or hub with no schedule adds an entry at the end of `schedules` (making the array where `SetTrains` makes it today, m5-plan §5): `{"locomotives": [...], "schedule": {...}}`. A train's `locomotives` lists every locomotive of its train in number order, as `Trains.Join` writes it; a hub's, the hub.
-- **An entry left empty** (no records, no interrupts, no group) is removed, and the array with it if the blueprint was read without one; E1 checks that the game writes no entry for an empty schedule.
+- **An entry left empty** (no records, no interrupts, no group) is removed, and the array with it if the blueprint was read without one: E1 found the game writes no entry for a schedule emptied of everything, and an entry holding only a group (`{"group": "Lonely group"}`) for a train in a group with nothing else.
 
 ### 9.3 Copy and paste of settings
 
-As M4 6a's `SettingsPaste` (m4-design-step6), extended: **a locomotive onto a locomotive** pastes the schedule (records, interrupts and group) onto the target's train, its own entry split off first as §3.1; **a hub onto a hub** pastes the route plan. `SettingsPaste` works on one entity's JSON, so the paste is one undo group of its entity edit (the colour) and a `SetSchedules`.
+As M4 6a's `SettingsPaste` (m4-design-step6), extended with what E1 found (`copy_settings`; the B7 session's locomotives had no schedule, so its colour-only answer did not cover this):
 
-This is unconfirmed: the B7 session found that locomotive onto locomotive pasted only the colour (m5-plan §5, item 9), but its locomotives may have had no schedule; the hub is in no paste matrix yet. E1 decides both, with Shift's variant and whether the group comes along. If the game pastes no schedule, neither does the designer. Once E1 answers, this section states the result for each case: onto a train with no schedule; onto a train with one (replaced, or appended to); from a locomotive with no schedule (whether the target's is cleared); interrupts (replaced, or merged by name); and a target in a group (the whole group rewritten by §8's copy rule, or the target taken out of it).
+- **A locomotive onto a locomotive** gives the target's train the source's schedule whole: records, interrupts and group. A target with a schedule has it replaced, interrupts included (not merged). A target in a group leaves it, taking the source's group or none; the rest of its old group keep theirs. A source with no schedule clears the target's.
+- **A hub onto a hub** replaces the target's route plan with the source's.
+- The target's own entry is split off first as §3.1. `SettingsPaste` works on one entity's JSON, so the paste is one undo group of its entity edit (the colour) and a `SetSchedules`.
 
 ## 10. Differences from the game
 
@@ -272,13 +277,9 @@ This is unconfirmed: the B7 session found that locomotive onto locomotive pasted
 
 ## 11. To confirm, and order of work
 
-**E1, the export run** (`tools/m5-probe-e`, unattended, as m5-probe: starts the game on its own scenario, writes its results, closes the game normally). By script (`LuaSchedule`):
-1. each wait condition type added fresh to a station record, to an interrupt's conditions and to an interrupt's target, exported: its defaults (§6.3); a record and a target added fresh: whether they get a condition;
-2. a schedule emptied of every record and interrupt, exported: whether the entry stays;
-3. two trains in one group, exported; `copy_settings` (and Shift's variant if the API offers it), each exported: a locomotive with a schedule onto one without, onto one with another schedule and interrupts, and onto one in a group; a locomotive with no schedule onto one with; a hub's plan onto another hub;
-4. a circuit condition set to each wildcard: which the game accepts.
+**E1, the export run** (`tools/m5-probe-e`, done 2026-12-25, two runs): conditions added fresh to records and targets of a train and a platform, and written to interrupts; a schedule emptied, and a group with nothing else; two trains in a group; `copy_settings` onto a train with none, with another, in a group, from none, from a grouped source, and hub onto hub; wildcards in a circuit condition; the planet set three ways. Results in §6.3, §9.1 to §9.3 and §6.2 (`planet` is `{"name": ...}`; the API drops it when given as a string). The API accepts every wildcard in a circuit condition, so it says nothing of what the game's picker offers: E2 asks.
 
-**E2, a few shots from the user** (a short list, given when E1 is done): the tooltip on Change train group's confirm (which key renames the whole group), a Damage taken row, the time slider's ends, Enter with a new name in Add interrupt (does Edit interrupt open), Edit interrupt closed without saving (are edits dropped), a Request satisfied filter where a request has no Import from, and one in an interrupt.
+**E2, the user's checks** (done 2026-12-25, nine shots filed under `game-reference\schedules`): Control renames the whole group; a schedule's circuit condition takes no wildcards; Damage taken's editor; the time slider's ends (0 to 120 s); Enter with a new name opens Edit interrupt; closing it unsaved asks first; Request satisfied lists no request without Import from, and a target uses its own planet. Results in §3, §6.2, §6.4, §6.5, §7 and §8.
 
 **Then build**, each step tested by the user:
 1. `Blueprint.Format`: `ScheduleEdits` (add, remove, move, set a field, add a condition with defaults, interrupts by name, groups, a train split off its shared entry) and `SetSchedules`, with tests, the round trip among them.
