@@ -277,6 +277,25 @@
                 </DockPanel>
             </Border>
 
+            <!-- "Blueprint parametrisation" (docs/blueprint-parameters.md §5): over the canvas, which takes no clicks while it is open
+                 (the blocker); it opens centred and drags by its title bar. -->
+            <Border x:Name="ParamBlocker" Grid.Row="1" Grid.Column="2" Visibility="Collapsed" Background="#01000000" />
+            <Border x:Name="ParamPanel" Grid.Row="1" Grid.Column="2" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Style="{StaticResource GameWindow}">
+                <Border.RenderTransform>
+                    <TranslateTransform x:Name="ParamOffset" />
+                </Border.RenderTransform>
+                <DockPanel>
+                    <DockPanel x:Name="ParamTitleBar" DockPanel.Dock="Top" Style="{StaticResource GameTitleBar}"
+                               MouseLeftButtonDown="ParamTitle_MouseDown" MouseMove="ParamTitle_MouseMove" MouseLeftButtonUp="ParamTitle_MouseUp">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource PaletteTitleButton}" Content="&#xE711;" Click="ParamClose_Click"
+                                ToolTip="Close without applying (Esc)" Cursor="Arrow" />
+                        <TextBlock Text="Blueprint parametrisation" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <ContentControl x:Name="ParamHost" Focusable="False" />
+                </DockPanel>
+            </Border>
+
             <!-- A picker ("Select a signal", "Select a recipe", ...), over the building's window (m4-design §4.2, §4.3). -->
             <Border x:Name="PickerPanel" Grid.Row="1" Grid.Column="2" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"
                     Style="{StaticResource GameWindow}">

@@ -102,6 +102,7 @@ public partial class MainWindow
         if (_history?.Blueprint == blueprint) return; // drawn again (game data arrived), same edits
         CommitSetupText(); // the setup panel's typing belongs to the blueprint it was typed for
         if (_setup?.Kind == SetupKind.Blueprint) CloseSetup(commit: false);
+        if (ParamOpen) CloseParametrise(); // its rows belong to the blueprint it opened on
         _history?.EndGroup();
         FlushSave();
         _history = new EditHistory(blueprint);
@@ -132,6 +133,7 @@ public partial class MainWindow
 
     private void OnEdited(IEdit edit)
     {
+        if (ParamOpen) CloseParametrise(); // its rows were read from the blueprint as it was (§5)
         _tilesChanged = TouchesTiles(edit);
         if (_tilesChanged) _tileVersion++;
         if (!InfoOnly(edit)) Rebuild();
@@ -602,6 +604,16 @@ public partial class MainWindow
         {
             _picker?.ClickUnderMouse();
             return true;
+        }
+        // The Parametrise window: Esc closes it without applying (§5.1); other keys go to its boxes, and nothing reaches the editor.
+        if (ParamOpen && !PickerOpen)
+        {
+            if (e.Key == Key.Escape && modifiers == ModifierKeys.None)
+            {
+                CloseParametrise();
+                return true;
+            }
+            return Keyboard.FocusedElement is not TextBox;
         }
         if (SettingsOpen && e.Key == Key.Escape && Keyboard.FocusedElement == BuildingSearchBox && CloseBuildingSearch()) return true;
         if (Keyboard.FocusedElement is TextBox) return false;

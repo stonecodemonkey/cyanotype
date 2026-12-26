@@ -316,6 +316,13 @@ public partial class MainWindow
         if (target.Kind == SetupKind.Blueprint)
         {
             GridSection(column);
+            var parametrise = new Button
+            {
+                Content = "Parametrise…", Padding = new Thickness(10, 3, 10, 3), HorizontalAlignment = HorizontalAlignment.Left,
+                Margin = new Thickness(0, 10, 0, 0), ToolTip = ParametriseTip,
+            };
+            parametrise.Click += (_, _) => OpenParametrise();
+            column.Children.Add(parametrise);
             column.Children.Add(Caption("Components", 8));
             _setupComponents = new WrapPanel { Margin = new Thickness(0, 2, 0, 0) };
             column.Children.Add(new ScrollViewer

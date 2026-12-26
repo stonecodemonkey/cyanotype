@@ -201,6 +201,19 @@ public partial class MainWindow : Window
             ResolvePaletteIcons();
             shot = (FrameworkElement)Content;
         }
+        else if (_options.Parametrise)
+        {
+            OpenParametrise();
+            await Task.Delay(1500);
+            // A tick on the first unticked item row, to show its placeholder arriving (the user's test of C2).
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            if (_draft?.Rows.FirstOrDefault(r => !r.IsNumber && !r.Ticked) is { } row) TickDraftRow(row, true);
+            UpdateLayout();
+            File.WriteAllText(Path.ChangeExtension(_options.Screenshot!, ".time.txt"), $"{_draft?.Rows.Count} rows, tick {timer.Elapsed.TotalMilliseconds:F0} ms");
+            await Task.Delay(1500);
+            ResolveParamIcons();
+            shot = (FrameworkElement)Content;
+        }
         else if (_options.Open is { } open)
         {
             // The whole window; with the window of the building there, if there is one (an empty spot shows the window as it is).

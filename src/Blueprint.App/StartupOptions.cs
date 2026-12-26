@@ -36,6 +36,8 @@ public sealed record StartupOptions
     public string? LibraryFolder { get; init; }
     public System.Windows.Point? Open { get; init; }
     public bool Panels { get; init; }
+    /// <summary>Opens the Parametrise window before the screenshot (blueprint-parameters §5).</summary>
+    public bool Parametrise { get; init; }
     public string? ModBuilding { get; init; }
     public bool Dev { get; init; }
     public string? Hand { get; init; }
@@ -77,6 +79,7 @@ public sealed record StartupOptions
                 case "--import": o = o with { Import = Next() }; break;
                 case "--open": o = o with { Open = Point(Next()) }; break;
                 case "--panels": o = o with { Panels = true }; break;
+                case "--parametrise": o = o with { Parametrise = true }; break;
                 case "--mod-building": o = o with { ModBuilding = Next() }; break;
                 case "--dev": o = o with { Dev = true }; break;
                 case "--hand": o = o with { Hand = Next() }; break;
