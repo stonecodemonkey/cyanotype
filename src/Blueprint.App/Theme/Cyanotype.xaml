@@ -1,0 +1,33 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!--
+    Cyanotype: the colours of a real blueprint, deep Prussian blue paper with off-white lines
+    (docs/theme.md §2). The same keys as Palette.xaml (the MonolithTheme, kept as Dark), so every
+    template that reaches them by DynamicResource repaints when one palette replaces the other.
+    ThemeTests checks the two keep the same keys.
+    -->
+
+    <SolidColorBrush x:Key="WindowBackgroundBrush" Color="#0E2A47"/>
+    <SolidColorBrush x:Key="NormalBrush" Color="#133659"/>
+    <SolidColorBrush x:Key="NormalBorderBrush" Color="#2E5A85"/>
+    <SolidColorBrush x:Key="SelectedBackgroundBrush" Color="#2A5F95"/>
+    <SolidColorBrush x:Key="HoverBrush" Color="#1A426B"/>
+
+    <SolidColorBrush x:Key="DisabledBackgroundBrush" Color="#133659"/>
+    <SolidColorBrush x:Key="DisabledBorderBrush" Color="#2E5A85"/>
+    <SolidColorBrush x:Key="DisabledForegroundBrush" Color="#5F7F9C"/>
+
+    <!-- Light: text on an accent background is written in WindowBackgroundBrush, not TextBrush (§2). -->
+    <SolidColorBrush x:Key="AccentBrush" Color="#7FD4FF"/>
+    <SolidColorBrush x:Key="CheckIconBrush" Color="#7FD4FF"/>
+    <SolidColorBrush x:Key="FocusBorderBrush" Color="#7FD4FF"/>
+
+    <SolidColorBrush x:Key="MutedForegroundBrush" Color="#8FB0CC"/>
+    <SolidColorBrush x:Key="ErrorBrush" Color="#FF7A7A"/>
+    <SolidColorBrush x:Key="WarningBrush" Color="#F2C14E"/>
+    <SolidColorBrush x:Key="InfoBrush" Color="#7FD4FF"/>
+
+    <SolidColorBrush x:Key="TextBrush" Color="#E8EEF4"/>
+
+</ResourceDictionary>

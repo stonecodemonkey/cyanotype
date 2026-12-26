@@ -35,6 +35,9 @@ public sealed class Settings
     /// <summary>Whether alt mode is on (Alt turns it on and off, as in the game). Off at first, as in the game.</summary>
     public bool AltMode { get; set; }
 
+    /// <summary>The theme, "Cyanotype" or "Dark" (docs/theme.md §7); missing or unknown means Cyanotype.</summary>
+    public string? Theme { get; set; }
+
     /// <summary>The tile brush's size, shared by every tile and kept as the game keeps it; 8 at first, about the game's own start.</summary>
     public int TileBrush { get; set; } = 8;
 

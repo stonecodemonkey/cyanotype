@@ -40,6 +40,8 @@ public sealed record StartupOptions
     public bool Grid { get; init; }
     /// <summary>Opens a planner string file's window before the screenshot (docs/upgrade-modules.md §8 step 3).</summary>
     public string? Planner { get; init; }
+    /// <summary>"cyanotype" or "dark" for this run only, never saved (docs/theme.md §8): screenshots of each theme, and a way back.</summary>
+    public string? Theme { get; init; }
     /// <summary>With <see cref="Planner"/>: opens a pair's picker, "from:INDEX" or "to:INDEX"; ":N" after it also opens
     /// the picker of the settings box's Nth slot (0 the Entity filter; slots from 0).</summary>
     public string? PlannerPick { get; init; }
@@ -99,6 +101,7 @@ public sealed record StartupOptions
                 case "--panels": o = o with { Panels = true }; break;
                 case "--grid": o = o with { Grid = true }; break;
                 case "--planner": o = o with { Planner = Next() }; break;
+                case "--theme": o = o with { Theme = Next() }; break;
                 case "--tool-box": o = o with { ToolBox = Next() }; break;
                 case "--tool-filters": o = o with { ToolFilters = Next() }; break;
                 case "--tool-create": o = o with { ToolCreate = true }; break;

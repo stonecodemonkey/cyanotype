@@ -36,6 +36,8 @@ public partial class App : Application
     {
         base.OnStartup(e);
         var options = StartupOptions.Parse(e.Args);
+        // The theme before any window (docs/theme.md §8 step 1): --theme for this run, else the setting, else Cyanotype.
+        Themes.Start(Themes.Parse(options.Theme ?? Settings.Load().Theme));
         bool tool = options.BlueprintFile is not null || options.Screenshot is not null || options.Bench || options.Generate is not null
                     || options.Import is not null || options.InstallPath is not null || options.DumpPath is not null;
         if (tool)
@@ -55,7 +57,7 @@ public partial class App : Application
         check.Show();
     }
 
-    private static void Log(Exception e)
+    internal static void Log(Exception e)
     {
         try
         {
