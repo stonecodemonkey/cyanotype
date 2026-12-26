@@ -168,7 +168,7 @@ public sealed class ExportWindow : Window
         Owner = owner;
         Title = "Import from Factorio";
         SetResourceReference(StyleProperty, typeof(Window));
-        DarkTitleBar.Use(this);
+        TitleBar.Use(this);
         Width = 420;
         SizeToContent = SizeToContent.Height;
         ResizeMode = ResizeMode.NoResize;

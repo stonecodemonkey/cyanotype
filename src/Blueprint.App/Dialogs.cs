@@ -15,7 +15,7 @@ public sealed class NameDialog : Window
         Owner = owner;
         Title = title;
         SetResourceReference(StyleProperty, typeof(Window)); // the theme's window style (WPF applies it only to plain Window)
-        DarkTitleBar.Use(this);
+        TitleBar.Use(this);
         Width = 420;
         SizeToContent = SizeToContent.Height;
         ResizeMode = ResizeMode.NoResize;
@@ -57,7 +57,7 @@ public sealed class JsonWindow : Window
         Owner = owner;
         Title = title + " (JSON)";
         SetResourceReference(StyleProperty, typeof(Window)); // the theme's window style (WPF applies it only to plain Window)
-        DarkTitleBar.Use(this);
+        TitleBar.Use(this);
         Width = 900;
         Height = 700;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;

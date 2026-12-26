@@ -42,7 +42,7 @@ public sealed class StartupWindow : Window
         _about = about;
         Title = about ? "About your Factorio" : "Blueprint Designer";
         SetResourceReference(StyleProperty, typeof(Window)); // the theme's window style (WPF applies it only to plain Window)
-        DarkTitleBar.Use(this);
+        TitleBar.Use(this);
         Width = 760;
         SizeToContent = SizeToContent.Height;
         ResizeMode = ResizeMode.NoResize;

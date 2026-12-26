@@ -37,7 +37,21 @@ public sealed class BlueprintCanvas : FrameworkElement
     public const double QualityBadgeTiles = 0.5;
 
     private static readonly Brush Background = Frozen(new SolidColorBrush(Color.FromRgb(0x1E, 0x1F, 0x22)));
-    private static readonly Pen GridPen = Frozen(new Pen(Frozen(new SolidColorBrush(Color.FromRgb(0x2A, 0x2C, 0x30))), 1));
+    private Pen _gridPen = GridPenOf(Color.FromRgb(0x2A, 0x2C, 0x30));
+    private static Pen GridPenOf(Color color) => Frozen(new Pen(Frozen(new SolidColorBrush(color)), 1));
+
+    /// <summary>The grid lines' colour, set by the app from its theme (docs/theme.md §5); the dark grey of before by default.</summary>
+    public Color GridColor
+    {
+        get => _gridColor;
+        set
+        {
+            _gridColor = value;
+            _gridPen = GridPenOf(value);
+            InvalidateVisual();
+        }
+    }
+    private Color _gridColor = Color.FromRgb(0x2A, 0x2C, 0x30);
     /// <summary>Wires are this thick, in tiles (about 1 pixel at the game's default zoom, as the game draws them), and their shadows likewise.</summary>
     public const double WireThickness = 0.03;
     private static readonly Pen[] WirePens =
@@ -1124,12 +1138,12 @@ public sealed class BlueprintCanvas : FrameworkElement
         for (double x = Math.Floor(view.Left); x <= view.Right; x++)
         {
             double sx = Math.Round((x - Origin.X) * s) + half;
-            dc.DrawLine(GridPen, new Point(sx, 0), new Point(sx, ActualHeight));
+            dc.DrawLine(_gridPen, new Point(sx, 0), new Point(sx, ActualHeight));
         }
         for (double y = Math.Floor(view.Top); y <= view.Bottom; y++)
         {
             double sy = Math.Round((y - Origin.Y) * s) + half;
-            dc.DrawLine(GridPen, new Point(0, sy), new Point(ActualWidth, sy));
+            dc.DrawLine(_gridPen, new Point(0, sy), new Point(ActualWidth, sy));
         }
     }
 

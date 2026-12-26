@@ -29,15 +29,15 @@ public sealed class ImportWindow : Window
     {
         _plan = plan;
         _prototypes = prototypes;
-        _mine = new BlueprintCanvas { Icons = icons, Sprites = sprites };
-        _game = new BlueprintCanvas { Icons = icons, Sprites = sprites };
+        _mine = new BlueprintCanvas { Icons = icons, Sprites = sprites, GridColor = Themes.GridColor }; // docs/theme.md §5
+        _game = new BlueprintCanvas { Icons = icons, Sprites = sprites, GridColor = Themes.GridColor };
         _mine.ViewChanged += (_, _) => Follow(_mine, _game);
         _game.ViewChanged += (_, _) => Follow(_game, _mine);
         _pictures = PicturePanel();
         Owner = owner;
         Title = "Import into your library";
         SetResourceReference(StyleProperty, typeof(Window)); // the theme's window style (WPF applies it only to plain Window)
-        DarkTitleBar.Use(this);
+        TitleBar.Use(this);
         Width = 1000;
         Height = 860;
         MinWidth = 520;

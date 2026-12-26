@@ -30,8 +30,10 @@ public partial class MainWindow : Window
     {
         _startup = startup;
         InitializeComponent();
-        DarkTitleBar.Use(this);
+        TitleBar.Use(this);
         _options = StartupOptions.Parse(Environment.GetCommandLineArgs().Skip(1).ToArray());
+        ApplyThemeToCanvas(); // docs/theme.md §5
+        if (Themes.LoadError is { } themeError) Loaded += (_, _) => Message(themeError); // §9: Dark stood in for Cyanotype
         if (_options.Maximized) WindowState = WindowState.Maximized;
         if (_options.Dev || _options.Bench || _options.Generate is not null)
             GenerateButton.Visibility = BenchButton.Visibility = Visibility.Visible;
