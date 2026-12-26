@@ -38,6 +38,10 @@ public sealed record StartupOptions
     public bool Panels { get; init; }
     /// <summary>Opens the Parametrise window before the screenshot (blueprint-parameters §5).</summary>
     public bool Parametrise { get; init; }
+    /// <summary>Pastes a blueprint string file as Ctrl+V does before the screenshot (blueprint-parameters §6).</summary>
+    public string? Paste { get; init; }
+    /// <summary>With <see cref="Paste"/>: the first slot's value, TYPE:NAME or TYPE:NAME:QUALITY.</summary>
+    public string? Pick { get; init; }
     public string? ModBuilding { get; init; }
     public bool Dev { get; init; }
     public string? Hand { get; init; }
@@ -80,6 +84,8 @@ public sealed record StartupOptions
                 case "--open": o = o with { Open = Point(Next()) }; break;
                 case "--panels": o = o with { Panels = true }; break;
                 case "--parametrise": o = o with { Parametrise = true }; break;
+                case "--paste": o = o with { Paste = Next() }; break;
+                case "--pick": o = o with { Pick = Next() }; break;
                 case "--mod-building": o = o with { ModBuilding = Next() }; break;
                 case "--dev": o = o with { Dev = true }; break;
                 case "--hand": o = o with { Hand = Next() }; break;

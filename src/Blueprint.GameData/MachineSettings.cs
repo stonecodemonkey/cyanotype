@@ -113,6 +113,9 @@ public sealed record ItemFacts(int StackSize, string ImportFrom, bool Robot)
 {
     /// <summary>The fuel categories it burns in (<c>fuel_categories</c>, or 2.0's <c>fuel_category</c>); empty for an item that isn't fuel.</summary>
     public IReadOnlyList<string> Fuel { get; init; } = [];
+
+    /// <summary>Its explicit <c>weight</c>, or null where the game works one out from recipes (blueprint-parameters §6.3).</summary>
+    public double? Weight { get; init; }
 }
 
 /// <summary>Recipes, modules and qualities, read from the dump, and what goes in what.</summary>
@@ -122,6 +125,53 @@ public sealed class MachineSettings
 
     /// <summary>An item's request facts; null for a name that is no item.</summary>
     public ItemFacts? Item(string name) => _items.GetValueOrDefault(name);
+
+    // Each item's and fluid's place in the game's menus ("item:iron-plate"): group, subgroup, then order.
+    private readonly Dictionary<string, (string Group, string Subgroup, string Order)> _menuOrder = new(StringComparer.Ordinal);
+
+    // The recipes making each item or fluid ("item:iron-plate"), in the game data's order.
+    private readonly Dictionary<string, List<string>> _makers = new(StringComparer.Ordinal);
+
+    /// <summary>What a rocket lifts (<c>utility-constants.default_rocket_lift_weight</c>; 1,000,000 by default).</summary>
+    public double RocketLiftWeight { get; private set; } = 1_000_000;
+
+    /// <summary>
+    /// A recipe's ingredients in the order the game takes them for a parameter's Ingredient of (blueprint-parameters
+    /// §6.2, checked in the game, §9 Q2): the items by their place in the menus (group, subgroup, order), then the
+    /// fluids the same way; each with its amount. Null for a recipe the game doesn't have.
+    /// </summary>
+    public IReadOnlyList<(string Type, string Name, double Amount)>? IngredientsInGameOrder(string recipe)
+    {
+        if (Recipe(recipe) is not { Ingredients: { } ingredients } info) return null;
+        var list = ingredients.Select((x, i) => (x.Type, x.Name, Amount: i < info.Amounts.Count ? info.Amounts[i] : 1)).ToList();
+        (string, string, string) Key(string type, string name) =>
+            _menuOrder.TryGetValue((type == "fluid" ? "fluid:" : "item:") + name, out var k) ? k : ("", "", "");
+        string GroupOrder(string g) => _groups.TryGetValue(g, out var o) ? o.Order : "";
+        string SubgroupOrder(string s) => _subgroups.TryGetValue(s, out var o) ? o.Order : "";
+        return list
+            .OrderBy(x => x.Type == "fluid" ? 1 : 0)
+            .ThenBy(x => GroupOrder(Key(x.Type, x.Name).Item1), StringComparer.Ordinal)
+            .ThenBy(x => SubgroupOrder(Key(x.Type, x.Name).Item2), StringComparer.Ordinal)
+            .ThenBy(x => Key(x.Type, x.Name).Item3, StringComparer.Ordinal)
+            .ThenBy(x => x.Name, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    /// <summary>
+    /// The recipe an item or fluid stands for as a parameter's source (§6.2): the recipe of its name, else the only
+    /// recipe making it that isn't recycling, else the first such in the game data's order; null for none.
+    /// </summary>
+    public string? DefaultRecipe(string type, string name)
+    {
+        if (Recipe(name) is { Parameter: false }) return name;
+        var makers = _makers.GetValueOrDefault((type == "fluid" ? "fluid:" : "item:") + name);
+        return makers?.FirstOrDefault(r => Recipe(r) is { } info && !info.Parameter && !info.Categories.Contains("recycling")
+            && !r.EndsWith("-recycling", StringComparison.Ordinal));
+    }
+
+    /// <summary>How many of an item a rocket lifts (§6.3): its explicit weight into the lift weight, rounded down; null without one.</summary>
+    public int? RocketCapacity(string item) =>
+        Item(item) is { Weight: double w and > 0 } ? (int)Math.Min(int.MaxValue, Math.Floor(RocketLiftWeight / w)) : null;
 
     private readonly Dictionary<string, RecipeInfo> _recipes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ModuleInfo> _modules = new(StringComparer.Ordinal);
@@ -255,8 +305,21 @@ public sealed class MachineSettings
             if (item.TryGetProperty("fuel_categories", out var fc) && fc.ValueKind == JsonValueKind.Array)
                 fuel.AddRange(fc.EnumerateArray().Where(c => c.ValueKind == JsonValueKind.String).Select(c => c.GetString()!));
             else if (item.TryGetProperty("fuel_category", out var f1) && f1.ValueKind == JsonValueKind.String) fuel.Add(f1.GetString()!);
-            settings._items[key[5..]] = new ItemFacts(stack, from, robots.Contains(Str(item, "place_result"))) { Fuel = fuel };
+            settings._items[key[5..]] = new ItemFacts(stack, from, robots.Contains(Str(item, "place_result")))
+            {
+                Fuel = fuel,
+                Weight = item.TryGetProperty("weight", out var wt) && wt.ValueKind == JsonValueKind.Number ? wt.GetDouble() : null,
+            };
         }
+        foreach (var (key, proto) in products)
+        {
+            string sub = Str(proto, "subgroup", key.StartsWith("fluid:", StringComparison.Ordinal) ? "fluid" : "other");
+            settings._menuOrder[key] = (settings._subgroups.TryGetValue(sub, out var sgi) ? sgi.Group : "other", sub, Str(proto, "order"));
+        }
+        if (raw.TryGetProperty("utility-constants", out var uc) && uc.ValueKind == JsonValueKind.Object
+            && uc.TryGetProperty("default", out var ucd) && ucd.ValueKind == JsonValueKind.Object
+            && ucd.TryGetProperty("default_rocket_lift_weight", out var lift) && lift.ValueKind == JsonValueKind.Number)
+            settings.RocketLiftWeight = lift.GetDouble();
 
         if (raw.TryGetProperty("recipe", out var recipes) && recipes.ValueKind == JsonValueKind.Object)
             foreach (var r in recipes.EnumerateObject())
@@ -293,6 +356,12 @@ public sealed class MachineSettings
                     Energy = p.TryGetProperty("energy_required", out var er) && er.ValueKind == JsonValueKind.Number ? er.GetDouble() : 0.5,
                     PasteMultiplier = p.TryGetProperty("requester_paste_multiplier", out var pm) && pm.ValueKind == JsonValueKind.Number ? pm.GetDouble() : 30,
                 };
+                foreach (var (type, name) in settings._recipes[r.Name].Results ?? [])
+                {
+                    string makerKey = (type == "fluid" ? "fluid:" : "item:") + name;
+                    if (!settings._makers.TryGetValue(makerKey, out var makers)) settings._makers[makerKey] = makers = [];
+                    makers.Add(r.Name);
+                }
             }
 
         var modules = new List<(string Subgroup, string Order, ModuleInfo Module)>();

@@ -16,6 +16,12 @@ public sealed class HeldBlueprint
     private readonly List<JsonObject> _stock;
     private List<BlueprintTile> _tiles;
 
+    // A parametrised build's buildings and schedules with their placeholders (blueprint-parameters §6.1): moved, turned
+    // and flipped with the rest, so the values picked can be written again from them whatever the hand has done since.
+    private List<BlueprintEntity>? _template;
+    private List<JsonObject>? _templateSchedules;
+    private JsonArray? _templateRows;
+
     public HeldBlueprint(IEnumerable<JsonObject> entities, IEnumerable<BlueprintWire> wires, IEnumerable<BlueprintTile> tiles, long version,
         IEnumerable<JsonObject>? schedules = null, IEnumerable<JsonObject>? stock = null)
     {
@@ -41,6 +47,41 @@ public sealed class HeldBlueprint
     public long Version { get; }
 
     public bool IsEmpty => _entities.Count == 0 && _tiles.Count == 0;
+
+    /// <summary>Whether it keeps its placeholders aside for a parametrised build (<see cref="KeepParameters"/>).</summary>
+    public bool Parametrised => _template is not null;
+
+    /// <summary>
+    /// Keeps the buildings and schedules as they stand, placeholders and all, with the blueprint's rows, for a
+    /// parametrised build (§6.1): <see cref="Unresolved"/> gives them back as they stand after any turn or flip.
+    /// </summary>
+    public void KeepParameters(JsonArray? rows)
+    {
+        _template = _entities.Select(e => new BlueprintEntity((JsonObject)e.Json.DeepClone())).ToList();
+        _templateSchedules = _schedules.Select(s => (JsonObject)s.DeepClone()).ToList();
+        _templateRows = (JsonArray?)rows?.DeepClone();
+    }
+
+    /// <summary>The kept buildings, schedules and rows as a blueprint, a copy: what the values are written into.</summary>
+    public Blueprint? Unresolved()
+    {
+        if (_template is null) return null;
+        var json = new JsonObject { ["entities"] = new JsonArray(_template.Select(e => (JsonNode)e.Json.DeepClone()).ToArray()) };
+        if (_templateSchedules!.Count > 0) json["schedules"] = new JsonArray(_templateSchedules.Select(s => (JsonNode)s.DeepClone()).ToArray());
+        if (_templateRows is not null) json["parameters"] = _templateRows.DeepClone();
+        return new Blueprint(json);
+    }
+
+    /// <summary>Takes the buildings and schedules of <paramref name="resolved"/>, made from <see cref="Unresolved"/>, as what is in hand.</summary>
+    public void TakeResolved(Blueprint resolved)
+    {
+        var entities = resolved.Entities;
+        if (entities.Count != _entities.Count) throw new ArgumentException("Not the buildings in hand.", nameof(resolved));
+        for (int i = 0; i < entities.Count; i++) _entities[i] = new BlueprintEntity((JsonObject)entities[i].Json.DeepClone());
+        _schedules.Clear();
+        if (resolved.Json["schedules"] is JsonArray schedules)
+            _schedules.AddRange(schedules.OfType<JsonObject>().Select(s => (JsonObject)s.DeepClone()));
+    }
 
     /// <summary>The grid it snaps to (a pasted string's, §4.3), or null; its Width and Height are the cell's as it stands now.</summary>
     public GridSettings? Grid { get; private set; }
@@ -89,7 +130,7 @@ public sealed class HeldBlueprint
     public void Move(int dx, int dy)
     {
         if (dx == 0 && dy == 0) return;
-        foreach (var e in _entities)
+        foreach (var e in _template is null ? _entities : _entities.Concat(_template))
         {
             e.X += dx;
             e.Y += dy;
@@ -105,9 +146,12 @@ public sealed class HeldBlueprint
     /// </summary>
     public void Rotate(int cx, int cy, bool clockwise, Func<BlueprintEntity, int> turned)
     {
-        Transform.Rotate(_entities, cx, cy, clockwise, _ => false);
-        foreach (var e in _entities)
-            if (e.Orientation is null) e.Direction = turned(e);
+        foreach (var list in _template is null ? new[] { _entities } : new[] { _entities, _template })
+        {
+            Transform.Rotate(list, cx, cy, clockwise, _ => false);
+            foreach (var e in list)
+                if (e.Orientation is null) e.Direction = turned(e);
+        }
         // A tile is its top-left corner: turn its centre, then step back half a tile.
         _tiles = _tiles.Select(t => clockwise
             ? t with { X = cx + cy - t.Y - 1, Y = cy + t.X - cx }
@@ -122,6 +166,7 @@ public sealed class HeldBlueprint
     public void Flip(int cx, int cy, bool horizontal, Func<BlueprintEntity, (int Direction, bool Mirror)> flipped)
     {
         Transform.Flip(_entities, cx, cy, horizontal, flipped);
+        if (_template is not null) Transform.Flip(_template, cx, cy, horizontal, flipped);
         _tiles = _tiles.Select(t => horizontal ? t with { X = 2 * cx - t.X - 1 } : t with { Y = 2 * cy - t.Y - 1 }).ToList();
         if (Grid is null) return;
         var (x, y, w, h) = Cell;

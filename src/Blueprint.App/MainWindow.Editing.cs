@@ -346,6 +346,7 @@ public partial class MainWindow
     /// <summary>The hand at the cursor, and the cursor boxes that go with it.</summary>
     private void UpdateGhost()
     {
+        KeepBuildWithHand();
         UpdateHandGhost();
         UpdateRailLayerText();
         UpdateCursorBoxes();
@@ -423,7 +424,8 @@ public partial class MainWindow
         }
         if (_print is not null)
         {
-            PlacePrintAt(world, first);
+            if (BuildOpen) Message("Choose its values, then the check (blueprint parameters).");
+            else PlacePrintAt(world, first);
             return;
         }
         if (RailInHand)
@@ -614,6 +616,12 @@ public partial class MainWindow
                 return true;
             }
             return Keyboard.FocusedElement is not TextBox;
+        }
+        // The parametrised build: Esc is its × (§6.1); R, H and V still turn and flip the blueprint in hand.
+        if (BuildOpen && !PickerOpen && e.Key == Key.Escape && modifiers == ModifierKeys.None)
+        {
+            BuildClose_Click(this, new RoutedEventArgs());
+            return true;
         }
         if (SettingsOpen && e.Key == Key.Escape && Keyboard.FocusedElement == BuildingSearchBox && CloseBuildingSearch()) return true;
         if (Keyboard.FocusedElement is TextBox) return false;

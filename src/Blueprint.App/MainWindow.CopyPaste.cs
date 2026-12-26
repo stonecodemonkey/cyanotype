@@ -142,8 +142,8 @@ public partial class MainWindow
         }
     }
 
-    /// <summary>Ctrl+V over the canvas: the clipboard's blueprint in hand (a book's active blueprint).</summary>
-    private void PasteIntoHand()
+    /// <summary>Ctrl+V over the canvas: the clipboard's blueprint in hand (a book's active blueprint); <paramref name="given"/> in its place for --paste.</summary>
+    private void PasteIntoHand(string? given = null)
     {
         if (_history is null)
         {
@@ -153,7 +153,7 @@ public partial class MainWindow
         string text;
         try
         {
-            text = Clipboard.GetText();
+            text = given ?? Clipboard.GetText();
         }
         catch (System.Runtime.InteropServices.COMException)
         {
@@ -182,6 +182,7 @@ public partial class MainWindow
             return;
         }
         held.SetGrid(BlueprintSetup.Grid(blueprint.Json)); // blueprint-setup §4.3
+        if (TakeParametrised(blueprint, held)) return; // blueprint-parameters §6.1
         TakePrint(held);
         string grid = held.Grid is { } g ? $", on a {g.Width}×{g.Height} grid{(g.Absolute ? " (absolute: Ctrl+arrows move it)" : "")}" : "";
         Message($"{blueprint.Label ?? "Blueprint"} in hand ({Count(held.Entities.Count, held.Tiles.Count)}{grid}): click to place, R turns, H and V flip, Q puts it away.");

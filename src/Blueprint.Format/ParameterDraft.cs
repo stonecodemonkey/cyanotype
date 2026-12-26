@@ -320,10 +320,10 @@ public sealed class ParameterDraft
         return shape && (accepts?.Invoke(s, type, name) ?? true);
     }
 
-    private static readonly string[] SignalOrder = ["index", "type", "name", "quality", "comparator", "count", "max_count"];
+    internal static readonly string[] SignalOrder = ["index", "type", "name", "quality", "comparator", "count", "max_count"];
 
     /// <summary>Writes one site's new value in its own shape (§4.1, §4.2).</summary>
-    private static void Write(ParameterSite s, string type, string name, long number)
+    internal static void Write(ParameterSite s, string type, string name, long number)
     {
         switch (s.Kind)
         {

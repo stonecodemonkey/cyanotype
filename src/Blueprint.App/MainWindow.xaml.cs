@@ -214,6 +214,34 @@ public partial class MainWindow : Window
             ResolveParamIcons();
             shot = (FrameworkElement)Content;
         }
+        else if (_options.Paste is { } pasteFile)
+        {
+            // A parametrised string as Ctrl+V takes it, the first slot filled, the hand at --mouse; what is in hand written beside the shot.
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            PasteIntoHand(File.ReadAllText(pasteFile));
+            double paste = timer.Elapsed.TotalMilliseconds;
+            double pick = 0;
+            if (_options.Pick?.Split(':') is [var type, var name, ..] parts && _buildSlots.FirstOrDefault(s => !s.IsNumber) is { } slot && _buildHeld is { } held)
+            {
+                timer.Restart();
+                _buildIds[slot.Parameter] = new BuildValue(type, name, parts.Length > 2 ? parts[2] : "normal");
+                ResolveBuild(held);
+                ShowBuild();
+                pick = timer.Elapsed.TotalMilliseconds;
+            }
+            _mouseWorld = _options.Mouse ?? _mouseWorld;
+            UpdateGhost();
+            if (_print is not null)
+                File.WriteAllText(Path.ChangeExtension(_options.Screenshot!, ".hand.txt"),
+                    $"paste {paste:F0} ms, pick {pick:F0} ms, {_buildSlots.Count} slots\n"
+                    + string.Join("\n", _print.Entities.Select(e => e.Json.ToJsonString())));
+            await Task.Delay(1500);
+            ResolvePaletteIcons();
+            _mouseWorld = _options.Mouse ?? _mouseWorld; // the real mouse may have left the canvas meanwhile
+            UpdateGhost();
+            await Task.Delay(500);
+            shot = (FrameworkElement)Content;
+        }
         else if (_options.Open is { } open)
         {
             // The whole window; with the window of the building there, if there is one (an empty spot shows the window as it is).

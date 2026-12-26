@@ -296,6 +296,25 @@
                 </DockPanel>
             </Border>
 
+            <!-- "Parametrised build" (docs/blueprint-parameters.md §6.1): the values a pasted blueprint asks for; the hand
+                 shows the blueprint as chosen, and places once the check closes it. It opens at the top left, clear of the
+                 blueprint in hand it redraws, and drags. -->
+            <Border x:Name="BuildPanel" Grid.Row="1" Grid.Column="2" Visibility="Collapsed" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="16,48,0,0"
+                    Style="{StaticResource GameWindow}">
+                <Border.RenderTransform>
+                    <TranslateTransform x:Name="BuildOffset" />
+                </Border.RenderTransform>
+                <DockPanel>
+                    <DockPanel x:Name="BuildTitleBar" DockPanel.Dock="Top" Style="{StaticResource GameTitleBar}"
+                               MouseLeftButtonDown="BuildTitle_MouseDown" MouseMove="BuildTitle_MouseMove" MouseLeftButtonUp="BuildTitle_MouseUp">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource PaletteTitleButton}" Content="&#xE711;" Click="BuildClose_Click"
+                                ToolTip="Put the blueprint away (Esc)" Cursor="Arrow" />
+                        <TextBlock Text="Parametrised build" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <ContentControl x:Name="BuildHost" Focusable="False" />
+                </DockPanel>
+            </Border>
+
             <!-- A picker ("Select a signal", "Select a recipe", ...), over the building's window (m4-design §4.2, §4.3). -->
             <Border x:Name="PickerPanel" Grid.Row="1" Grid.Column="2" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"
                     Style="{StaticResource GameWindow}">
