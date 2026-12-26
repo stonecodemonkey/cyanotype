@@ -57,7 +57,7 @@ public partial class MainWindow
             LibraryTitle.Text = "No library: use Library folder…";
             return;
         }
-        await SetLibraryFolderAsync(folder, _settings.LastSelected);
+        await SetLibraryFolderAsync(folder, _options.Select ?? _settings.LastSelected);
     }
 
     private async void ShowEmptySlots_Click(object sender, RoutedEventArgs e)

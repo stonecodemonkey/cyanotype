@@ -50,8 +50,9 @@ public partial class MainWindow : Window
         ApplyThemeToCanvas(); // docs/theme.md §5
         if (Themes.LoadError is { } themeError) Loaded += (_, _) => Message(themeError); // §9: Dark stood in for Cyanotype
         if (_options.Maximized) WindowState = WindowState.Maximized;
+        // The dev buttons and the frame timings (a readout from the M0 speed test) only for development runs.
         if (_options.Dev || _options.Bench || _options.Generate is not null)
-            GenerateButton.Visibility = BenchButton.Visibility = Visibility.Visible;
+            GenerateButton.Visibility = BenchButton.Visibility = FrameItem.Visibility = FrameSeparator.Visibility = Visibility.Visible;
         CommandBindings.Add(new CommandBinding(FitCommand, (_, _) => Canvas.FitToView()));
         HookEditor();
         Canvas.ViewChanged += (_, _) => UpdateZoomText();
@@ -341,6 +342,11 @@ public partial class MainWindow : Window
             ResolvePaletteIcons();
             shot = (FrameworkElement)Content;
         }
+        if (_options.Window)
+        {
+            ResolvePaletteIcons();
+            shot = (FrameworkElement)Content;
+        }
         Canvas.InvalidateVisual();
         await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
         var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(Canvas);
@@ -355,6 +361,7 @@ public partial class MainWindow : Window
         var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
         encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
         using (var stream = File.Create(path)) encoder.Save(stream);
+        if (_options.Window) await Task.Delay(8000); // time for a screen capture of the window as Windows shows it
         Close();
     }
 

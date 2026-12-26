@@ -48,6 +48,12 @@ public sealed record StartupOptions
     public IReadOnlyList<System.Windows.Point> Drag { get; init; } = [];
     /// <summary>Hide the library before a screenshot (docs/library-panel.md); never saved.</summary>
     public bool HideLibrary { get; init; }
+
+    /// <summary>Dev: with --screenshot, save the whole window (library, toolbar and canvas), not only the canvas, and stay open 8 s after saving for a screen capture.</summary>
+    public bool Window { get; init; }
+
+    /// <summary>Dev: open the library with this item selected (a full path in it) in place of the last selection.</summary>
+    public string? Select { get; init; }
     /// <summary>Close the blueprint before a screenshot (docs/library-panel.md).</summary>
     public bool CloseBlueprint { get; init; }
     /// <summary>With <see cref="Planner"/>: opens a pair's picker, "from:INDEX" or "to:INDEX"; ":N" after it also opens
@@ -67,6 +73,7 @@ public sealed record StartupOptions
     /// <summary>With <see cref="Paste"/>: the first slot's value, TYPE:NAME or TYPE:NAME:QUALITY.</summary>
     public string? Pick { get; init; }
     public string? ModBuilding { get; init; }
+    /// <summary>Dev: shows the Generate and Bench buttons and the frame timings in the status bar.</summary>
     public bool Dev { get; init; }
     public string? Hand { get; init; }
     public IReadOnlyList<System.Windows.Point> Clicks { get; init; } = [];
@@ -113,6 +120,8 @@ public sealed record StartupOptions
                 case "--switch-theme": o = o with { SwitchTheme = Next() }; break;
                 case "--drag": o = o with { Drag = (Next() ?? "").Split(';').Select(Point).OfType<System.Windows.Point>().ToList() }; break;
                 case "--hide-library": o = o with { HideLibrary = true }; break;
+                case "--window": o = o with { Window = true }; break;
+                case "--select": o = o with { Select = Next() }; break;
                 case "--close-blueprint": o = o with { CloseBlueprint = true }; break;
                 case "--tool-box": o = o with { ToolBox = Next() }; break;
                 case "--tool-filters": o = o with { ToolFilters = Next() }; break;
