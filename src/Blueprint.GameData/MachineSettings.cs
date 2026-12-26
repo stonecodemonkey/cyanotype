@@ -173,8 +173,13 @@ public sealed class MachineSettings
         return list;
     }
 
+    /// <summary>
+    /// Whether a machine can be set to a recipe: by its categories, and a blueprint parameter's placeholder recipe
+    /// ("parameter-0", category <c>parameters</c>) on any machine that picks a recipe, as the game's
+    /// <c>set_recipe</c> takes it (blueprint-parameters §3.2).
+    /// </summary>
     public static bool Makes(MachineRules machine, RecipeInfo recipe) =>
-        recipe.Categories.Any(machine.CraftingCategories.Contains);
+        recipe.Parameter ? machine.PicksRecipe : recipe.Categories.Any(machine.CraftingCategories.Contains);
 
     /// <summary>
     /// Whether a machine takes a module, with a recipe or none: each of the module's good effects (above zero)

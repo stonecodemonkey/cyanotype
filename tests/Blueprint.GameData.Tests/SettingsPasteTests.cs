@@ -61,6 +61,20 @@ public sealed class SettingsPasteTests
         Assert.IsFalse(gears.Takes, "an electromagnetic plant makes no gears");
     }
 
+    /// <summary>A placeholder recipe goes to every machine that picks one, as the game's set_recipe took it (blueprint-parameters §3.2).</summary>
+    [TestMethod]
+    [DataRow("assembling-machine-2")]
+    [DataRow("chemical-plant")]
+    [DataRow("centrifuge")]
+    [DataRow("oil-refinery")]
+    [DataRow("electromagnetic-plant")]
+    public void APlaceholderRecipePastesOntoEveryMachineThatPicksARecipe(string machine)
+    {
+        var (result, target) = Paste("""{"name":"assembling-machine-3","recipe":"parameter-0","recipe_quality":"normal"}""", "{\"name\":\"" + machine + "\"}");
+        Assert.IsTrue(result.Takes && result.RecipeChanged);
+        Assert.AreEqual("parameter-0", target["recipe"]!.GetValue<string>());
+    }
+
     [TestMethod]
     [DataRow("""{"name":"assembling-machine-2"}""")]
     [DataRow("""{"name":"rocket-silo","recipe":"rocket-part","recipe_quality":"normal"}""")]

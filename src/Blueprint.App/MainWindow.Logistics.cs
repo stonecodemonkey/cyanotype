@@ -21,8 +21,6 @@ namespace Blueprint.App;
 /// </summary>
 public partial class MainWindow
 {
-    private static readonly Regex RichTag = new(@"\[(item|fluid|virtual-signal|entity|recipe|planet|space-location|quality)=([^\],]+)(?:,quality=[^\]]+)?\]", RegexOptions.Compiled);
-
     // ---- The parts of the chest's and roboport's columns ----
 
     /// <summary>The requester's and buffer's part (§5.5): Logistic requests, its checkboxes, the sections and trash slots.</summary>
@@ -634,10 +632,10 @@ public partial class MainWindow
     {
         var block = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Foreground = (Brush)FindResource("TextBrush") };
         int at = 0;
-        foreach (Match m in RichTag.Matches(text))
+        foreach (Match m in RichText.Tag.Matches(text))
         {
             if (m.Index > at) block.Inlines.Add(new Run(text[at..m.Index]));
-            string type = m.Groups[1].Value switch { "virtual-signal" => "virtual", "planet" => "space-location", var t => t };
+            string type = RichText.TypeOf(m.Groups[1].Value);
             if (_prototypes?.SignalIcon(type, m.Groups[2].Value) is { } icon)
                 block.Inlines.Add(new InlineUIContainer(LayerIcon(icon, 16)) { BaselineAlignment = BaselineAlignment.Center });
             else block.Inlines.Add(new Run(m.Value));
