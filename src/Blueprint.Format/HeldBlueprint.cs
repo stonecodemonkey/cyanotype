@@ -48,6 +48,12 @@ public sealed class HeldBlueprint
 
     public bool IsEmpty => _entities.Count == 0 && _tiles.Count == 0;
 
+    /// <summary>
+    /// The parameter rows that go with it (blueprint-parameters §7): a copy's, the rows its placeholders and numbers
+    /// need; a resolved build's, the rows of what was left unchosen. Null for none.
+    /// </summary>
+    public JsonArray? Parameters { get; set; }
+
     /// <summary>Whether it keeps its placeholders aside for a parametrised build (<see cref="KeepParameters"/>).</summary>
     public bool Parametrised => _template is not null;
 
@@ -81,6 +87,7 @@ public sealed class HeldBlueprint
         _schedules.Clear();
         if (resolved.Json["schedules"] is JsonArray schedules)
             _schedules.AddRange(schedules.OfType<JsonObject>().Select(s => (JsonObject)s.DeepClone()));
+        Parameters = (JsonArray?)resolved.Json["parameters"]?.DeepClone();
     }
 
     /// <summary>The grid it snaps to (a pasted string's, §4.3), or null; its Width and Height are the cell's as it stands now.</summary>
@@ -113,8 +120,11 @@ public sealed class HeldBlueprint
         var taken = from.Entities.Where(e => chosen.Contains(e.Json)).ToList();
         var numbers = taken.Select(e => e.EntityNumber).ToHashSet();
         var wires = from.Wires.Where(w => numbers.Contains(w.Entity1) && numbers.Contains(w.Entity2));
-        return new HeldBlueprint(taken.Select(e => e.Json), wires, tiles, VersionOf(from), Format.Schedules.Of(from.Json, numbers),
-            Trains.Of(from.Json, numbers));
+        var schedules = Format.Schedules.Of(from.Json, numbers);
+        return new HeldBlueprint(taken.Select(e => e.Json), wires, tiles, VersionOf(from), schedules, Trains.Of(from.Json, numbers))
+        {
+            Parameters = ParameterCopy.Needed(from.Json, taken.Select(e => e.Json).ToList(), schedules),
+        };
     }
 
     /// <summary>A whole blueprint in hand (a pasted string).</summary>
@@ -239,6 +249,7 @@ public sealed class HeldBlueprint
                 ["position"] = new JsonObject { ["x"] = t.X + dx, ["y"] = t.Y + dy },
                 ["name"] = t.Name,
             }).ToArray());
+        if (Parameters is { Count: > 0 } rows) blueprint["parameters"] = rows.DeepClone(); // after tiles, as the game writes it
         blueprint["item"] = "blueprint";
         blueprint["version"] = Version;
         return BlueprintString.Encode(new JsonObject { ["blueprint"] = blueprint });

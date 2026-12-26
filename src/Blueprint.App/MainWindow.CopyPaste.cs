@@ -426,12 +426,21 @@ public partial class MainWindow
             if (!quiet) Message($"Foundation is missing under the blueprint ({check.Missing.Count:N0} cells): Shift+click lays it, as in the game.");
             return false;
         }
+        // Its parameters merge into the blueprint's, renumbered where they would clash (blueprint-parameters §7).
+        var merge = ParameterMerge.Plan(blueprint.Json, held.Parameters, held.Entities.Select(e => e.Json), held.Schedules, out string? refusal);
+        if (refusal is not null)
+        {
+            if (!quiet) Message(refusal);
+            return false;
+        }
+        JsonObject Placed(JsonObject json) => merge is { Renumbers: true } ? merge.Place(json, entity: true) : json;
+        var schedules = merge is { Renumbers: true } ? held.Schedules.Select(s => merge.Place(s, entity: false)).ToList() : held.Schedules;
         var edits = new List<IEdit>();
         if (check.Clears.Count > 0)
             edits.Add(new RemoveEntities(check.Clears.Where(i => i < blueprint.Entities.Count).Select(i => blueprint.Entities[i]).ToList()));
         if (check.Build.Count > 0)
         {
-            var add = new AddEntities(blueprint, new Fragment(check.Build.Select(e => e.Json).ToList(), held.Wires, held.Schedules, held.Stock));
+            var add = new AddEntities(blueprint, new Fragment(check.Build.Select(e => Placed(e.Json)).ToList(), held.Wires, schedules, held.Stock));
             edits.Add(add);
             var gone = check.Clears.Where(i => i < blueprint.Entities.Count).Select(i => blueprint.Entities[i].EntityNumber).ToHashSet();
             if (PastedPoleWires(check.Build, add, gone) is { } wires) edits.Add(wires);
@@ -444,7 +453,7 @@ public partial class MainWindow
             .Select(p => (p.To.Name, Edit: new ChangeEntities("Settings", [p.To], e =>
             {
                 var info = _prototypes!.Find(e.Name)!;
-                PasteOnto(p.From.Json, _prototypes.Find(p.From.Name)!, e, info, planet);
+                PasteOnto(Placed(p.From.Json), _prototypes.Find(p.From.Name)!, e, info, planet);
                 // Unlike Shift+click, a blueprint brings its modules too (checked by the user in game, 2026-12-23).
                 int inventory = AltIcons.ModuleInventory(info.Type);
                 var modules = p.From.Slots(inventory);
@@ -473,6 +482,7 @@ public partial class MainWindow
             if (!quiet) Message(check.Same.Count > 0 ? "All of it is there already, set up the same." : "Nothing in it can go here.");
             return false;
         }
+        if (merge?.Rows is { } rows) edits.Add(new SetKeys("Parameters", [("parameters", rows)]));
         string description = check.Build.Count == 0 && laid == 0
             ? $"Pasted settings onto {(updates.Count == 1 ? Pretty(updates[0].Name) : $"{updates.Count:N0} buildings")}"
             : "Placed " + Count(check.Build.Count, laid) + (updates.Count > 0 ? $", and pasted settings onto {updates.Count:N0} already there" : "");
