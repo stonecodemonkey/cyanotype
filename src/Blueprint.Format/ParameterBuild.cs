@@ -130,7 +130,8 @@ public static class ParameterBuild
                     int k = taken.GetValueOrDefault(src);
                     taken[src] = k + 1;
                     var list = source is not null && RecipeOf(source) is { } recipe ? facts.Ingredients(recipe) : null;
-                    values[n] = list is not null && k < list.Count ? new BuildValue(list[k].Type, list[k].Name) : null;
+                    // The ingredient takes its source's quality, as the game's build does (§8 step 6, checked 2026-12-25).
+                    values[n] = list is not null && k < list.Count ? new BuildValue(list[k].Type, list[k].Name, source!.Quality) : null;
                     continue;
                 }
                 if (ids.TryGetValue(n, out var chosen)) values[n] = chosen;

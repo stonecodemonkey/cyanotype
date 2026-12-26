@@ -386,8 +386,10 @@ public partial class MainWindow
         var formula = new TextBox { Text = row.Formula ?? "", Width = 150, IsEnabled = row.FormulaOn, Margin = new Thickness(4, 0, 4, 0) };
         on.Click += (_, _) =>
         {
-            row.FormulaOn = on.IsChecked == true;
+            bool wasTicked = row.Ticked;
+            ParameterDraft.SetFormula(row, on.IsChecked == true);
             formula.IsEnabled = row.FormulaOn;
+            if (row.Ticked != wasTicked) RedrawDraftRow(draft.Rows.IndexOf(row)); // the formula ticked Parameter
             RefreshDraftProblems();
         };
         formula.TextChanged += (_, _) =>

@@ -254,4 +254,24 @@ public sealed class ParameterDraftTests
         Assert.AreEqual((long)int.MaxValue, MathExpression.Whole(1e12));
         Assert.IsNull(MathExpression.Whole(double.NaN));
     }
+
+    [TestMethod]
+    public void AFormulaTicksItsRowAsTheGamesFormulaRowsAllAre()
+    {
+        var h = History(Combinator);
+        var draft = ParameterDraft.Open(h.Blueprint);
+        var row = Row(draft, "100");
+        ParameterDraft.SetFormula(row, true);
+        row.Formula = "2 * 3";
+        Assert.IsTrue(row.Ticked);
+        h.Apply(Confirm(draft));
+        var written = Parameters.Rows(h.Blueprint.Json).Single(r => r.IsNumber);
+        Assert.IsTrue(written.Dependent);
+        Assert.IsTrue(written.Ticked, "no not-parametrised on a formula row");
+
+        draft = ParameterDraft.Open(h.Blueprint);
+        row = draft.Rows.Single(r => r.Stored?.IsNumber == true);
+        draft.SetTicked(row, false);
+        Assert.IsFalse(row.FormulaOn, "unticking takes the formula off");
+    }
 }

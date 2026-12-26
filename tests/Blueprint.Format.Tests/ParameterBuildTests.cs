@@ -113,7 +113,8 @@ public sealed class ParameterBuildTests
     {
         var r = Build(Upcycler, "item", "chemical-science-pack", "legendary");
         Assert.AreEqual("legendary", Entity(r, 0)["recipe_quality"]!.GetValue<string>());
-        Assert.AreEqual("normal", Entity(r, 1)["filters"]![0]!["quality"]!.GetValue<string>(), "an ingredient row takes no quality of its source's slot");
+        Assert.AreEqual("legendary", Entity(r, 1)["filters"]![0]!["quality"]!.GetValue<string>(), "an ingredient takes its source's quality, as the game's build did");
+        Assert.AreEqual("uncommon", Entity(r, 1)["filters"]![3]!["quality"]!.GetValue<string>(), "a site at another quality keeps it");
     }
 
     [TestMethod]
@@ -204,6 +205,6 @@ public sealed class ParameterBuildTests
              "item":"blueprint","version":1}
             """;
         var r = Build(json, "item", "iron-gear-wheel", "rare");
-        Assert.AreEqual("[item=iron-gear-wheel,quality=rare] to [item=iron-plate] ", Entity(r, 0)["station"]!.GetValue<string>());
+        Assert.AreEqual("[item=iron-gear-wheel,quality=rare] to [item=iron-plate,quality=rare] ", Entity(r, 0)["station"]!.GetValue<string>());
     }
 }

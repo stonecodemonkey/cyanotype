@@ -163,6 +163,7 @@ public sealed class ParameterDraft
         if (row.IsNumber)
         {
             row.Ticked = ticked;
+            if (!ticked) row.FormulaOn = false; // a formula belongs to a ticked row: the library's 207 all are
             return true;
         }
         if (ticked == row.Ticked) return true;
@@ -180,6 +181,13 @@ public sealed class ParameterDraft
             if (r.IngredientOf == row.Parameter) r.IngredientOf = null;
         if (!Parameters.IsPlaceholder(row.Original)) row.Parameter = -1;
         return true;
+    }
+
+    /// <summary>Turns a number row's formula on or off; on ticks the row, as every formula row the game writes is ticked.</summary>
+    public static void SetFormula(DraftRow row, bool on)
+    {
+        row.FormulaOn = on;
+        if (on) row.Ticked = true;
     }
 
     /// <summary>Whether a row's Value is still a placeholder with no real value: Confirm waits for a pick (§5.3).</summary>
