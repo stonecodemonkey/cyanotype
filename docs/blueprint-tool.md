@@ -1,8 +1,8 @@
 # The blueprint tool
 
-Draft 4 (2026-12-26), after three review rounds (round 3 found one blocking point, fixed here) and the user's answers on where a new blueprint goes. **Approved by the user, 2026-12-26.** Item 4 of the parity audit's order, gap 10 ([parity-audit.md](parity-audit.md); Appendix 3 rows 23 and 24): the blueprint tool, which makes a new blueprint from a box drawn over the open one, with the game's include filters. The new blueprint comes into the hand, as the game's comes into the cursor, and the user saves it by putting it somewhere in the library. Components are done already (blueprint-setup §3.5).
+Draft 4 (2026-12-26), after three review rounds (round 3 found one blocking point, fixed here) and the user's answers on where a new blueprint goes. **Approved by the user, 2026-12-26.** The game session (§7) ran the same day; its answers are in §10 and written into the spec below. Item 4 of the parity audit's order, gap 10 ([parity-audit.md](parity-audit.md); Appendix 3 rows 23 and 24): the blueprint tool, which makes a new blueprint from a box drawn over the open one, with the game's include filters. The new blueprint comes into the hand, as the game's comes into the cursor, and the user saves it by putting it somewhere in the library. Components are done already (blueprint-setup §3.5).
 
-Section 1 gives the sources and sections 2 to 6 are the spec. Anything still to confirm is in *italics*; the game session in §7 settles those points before building.
+Section 1 gives the sources and sections 2 to 6 are the spec. The points that were to confirm were settled by the game session (§7, results in §10).
 
 ## 1. Sources
 
@@ -48,7 +48,7 @@ Section 1 gives the sources and sections 2 to 6 are the spec. Anything still to 
   - `setup.png`: no modules and no Filters section;
   - `components-modules.png`: a blueprint with modules ends in "Filters" with one ticked checkbox, "Modules".
 
-  They suggest that a filter is shown only when there is something for it to act on. For the new window, §7 Q1 settles it.
+  They suggest that a filter is shown only when there is something for it to act on. For the new window, §7 Q1 settled it (§10).
 - **The user** (2026-12-26):
   - In the game, the blueprint made by a drag stays in hand. The player drops it on a hotbar slot, or opens the blueprint library and drops it into a slot or a book. With a blueprint in hand, a right click on a book opens it and shows its slots.
   - So the designer must not pick a slot for it: the user chooses where it goes.
@@ -85,7 +85,7 @@ Known from the sources:
 3. In the preview, the right button removes a building and the left restores it. Components removes or restores whole types with Alt+Ctrl+right or left click.
 4. An empty result is refused: "The blueprint is empty."
 
-To confirm (§7):
+Asked in §7, answered in §10:
 
 - **Q1.** What each filter needs to be shown.
 - **Q2.** The filters' defaults in a fresh save, whether a change is remembered for the next box, and what a Shift+drag uses.
@@ -135,7 +135,7 @@ To confirm (§7):
 - **It edits a draft, not the open blueprint.** This is a new `SetupKind.NewBlueprint`, with draft fields as the planner kind has. The name, icons, description, grid, filters and what is left out all live in the draft, and nothing goes through the open blueprint's `EditHistory`.
 - **The canvas is the preview.**
   - The box stays drawn while the window is open.
-  - What will go in carries the copy tool's cursor boxes. What is left out, by a filter or by hand, carries none and is drawn faint. *The game's look for a left-out building is to confirm (§7 Q5 shot).*
+  - What will go in carries the copy tool's cursor boxes. What is left out by hand carries none and is drawn tinted cyan, as the game's preview tints it (`leave-out.png`). What a filter leaves out isn't drawn in the game's preview at all (`filters-full.png`: no train, car or spidertron); on the canvas, where it can't vanish, it is drawn tinted cyan too.
   - With Snap to grid on, the draft's grid cell is drawn in the game's green dashed frame, with the red flag at its centre (blueprint-setup §4.2), in place of the open blueprint's own grid while the window is open.
 - **The canvas is locked while the window is open,** apart from the preview's clicks (§4.3) and Shift+click (§4.2). Placing, deleting, undo and redo wait until it closes.
 
@@ -143,7 +143,7 @@ To confirm (§7):
 
 Top to bottom, as in `components-modules.png`:
 
-1. **Name:** empty, with "Unnamed blueprint" shown faint in the box, *as §7 Q7 confirms*. It becomes the label. With no name, the blueprint has no label and, when saved, its file is "Unnamed blueprint.txt", then "Unnamed blueprint (2).txt" and so on, as `Library.UniquePath` names an import with no label.
+1. **Name:** empty, with "<Unnamed blueprint>" shown in its place, as the game's header shows it (§10). It becomes the label. With no name, the blueprint has no label and, when saved, its file is "Unnamed blueprint.txt", then "Unnamed blueprint (2).txt" and so on, as `Library.UniquePath` names an import with no label.
 2. **Icon:** the four slots and the big icon. They start as the default icons of what will go in (blueprint-setup §3.3). The draft works them out again on every change of a filter or a leave-out, until an icon is set by hand. After that they stay as set.
 3. **Description:** as in the setup panel.
 4. **Snap to grid:** off at first. Ticking it suggests the size of what will go in and selects Absolute, as the game does and as the setup panel does (blueprint-setup §4.1).
@@ -151,8 +151,10 @@ Top to bottom, as in `components-modules.png`:
    - **Shift+click on the canvas**, or typing in Grid position's X and Y, moves the draft's cell. It doesn't move buildings, which belong to the open blueprint. `Encode` counts positions from that cell (`Cell`), as it does for a copy with a grid.
    - **The absolute offset** (`position-relative-to-grid`) starts at the cell's corner, in the open blueprint's coordinates, modulo the size. A new absolute grid then lines up with where its source sits, as the game's does with the world (blueprint-setup §4.1).
    - **On the 2-tile grid** (rails in what will go in), the rules are blueprint-setup §4.1's: an odd size is rounded up to even, the corner moves by even tiles (so Grid position may start at 1), and an odd Shift+click or typed change is refused.
-5. **Components:** built from everything the box took (`Components.For`), so a type left out stays listed; the counts of what is left out, by a filter or by hand, are drawn faint. The Alt+Ctrl clicks of §4.3 work on its icons.
-6. **Filters:** the checkboxes the game shows for this selection (§7 Q1), in the game's order: Entities, Tiles, Modules, Vehicle fuel, Train stop names, Trains, Vehicles.
+5. **Components:** built from everything the box took, less what the filters leave out (`Components.For`). A building or tile type left out by hand stays listed with the count 0 on a red slot, as in `leave-out.png`, so it can be clicked back. The Alt+Ctrl clicks of §4.3 work on its icons.
+6. **Filters:** the checkboxes the game shows for this selection, in the game's window order (`filters-full.png`): Modules, Entities, Tiles, Train stop names, Trains, Vehicle fuel, Vehicles.
+   - **Shown when:** Entities and Tiles always (both shots); Modules when a building in the box has modules; Train stop names when a train stop is in it; Trains when rolling stock is; Vehicle fuel when a locomotive or vehicle with fuel is; Vehicles when a car, tank or spidertron is.
+   - **Ticked at first, every time:** Modules, Entities, Train stop names and Vehicle fuel; Tiles, Trains and Vehicles not. The game doesn't remember a change (§6).
    - A tick takes effect at once on the canvas marks, Components and the default icons.
    - The section is hidden when none applies.
 7. **"Create blueprint"**: the game's green confirm button, at the bottom right.
@@ -167,32 +169,32 @@ The game's preview hints, on the canvas, inside the box:
 - **A whole type**, on a Components icon:
   - Alt+Ctrl+right click leaves out every building of that type, and Alt+Ctrl+left click puts them back.
   - On a tile's icon, it does the same for that tile.
-  - On a module's icon, it leaves out those modules from their machines, which stay. *To confirm (§7 Q5).*
-  - A type left out stays in the list, drawn faint, so it can be clicked back. *The game's look for this is to confirm (§7 Q5).*
+  - On a module's icon, it leaves out those modules from their machines, which stay (`leave-out.png`: the assembler kept its other two modules until it was left out itself). The module's icon then leaves the list, as the game's does.
+  - A building or tile type left out stays in the list with 0 on a red slot.
 - **Tiles** are left out by type only, not one by one.
 - **Wires** go with their buildings. A wire to a building left out is dropped, as a copy drops it.
 
 ### 4.4 What each filter does
 
-These are the API's meanings. §7 Q3 settles the detail before building.
+From the session's exports (§10).
 
 | Filter | Unticked |
 |---|---|
-| Entities | the buildings stay out; *whether the tiles then go in with Tiles off (Q3)* |
-| Tiles | tiles stay out of a box that has buildings; a box with no buildings always takes its tiles |
-| Modules | module insert plans dropped from `items`; other insert plans stay *(Q3)* |
-| Vehicle fuel | fuel insert plans of the vehicles dropped *(which vehicles: Q3)* |
-| Train stop names | the stop's `station` dropped *(Q3)* |
-| Trains | locomotives and wagons dropped, with their own `schedules` and `stock_connections` *(Q3)*. A hub's route plan stays with the hub |
-| Vehicles | cars, tanks and spidertrons dropped |
+| Entities | the buildings stay out; with Tiles off nothing is left, so the result is empty ("The blueprint is empty."); with Tiles on, only the tiles. Vehicles are not under Entities, but under Vehicles |
+| Tiles | (off at first) tiles stay out of a box that has buildings; a box with no buildings always takes its tiles |
+| Modules | module insert plans dropped from `items` (the key goes when nothing is left); fuel insert plans stay |
+| Vehicle fuel | fuel insert plans of locomotives and vehicles dropped (`trains-no-fuel`). Spidertrons' ammunition never goes in, ticked or not |
+| Train stop names | the stop's `station` written as `""`, not dropped |
+| Trains | (off at first) locomotives and wagons dropped, with their own `schedules` and `stock_connections`. A hub's route plan stays with the hub |
+| Vehicles | (off at first) cars, tanks and spidertrons dropped |
 
-*When each filter is shown is settled by §7 Q1 and added to the table then.*
+When each is shown: §4.2 item 6.
 
 **The order:** `BlueprintFilters` makes a filtered deep clone of the open blueprint: what the box took, less what the filters and the leave-outs drop, with `items` and `station` stripped as the filters say, its tiles, and the open blueprint's `schedules`, `stock_connections` and `parameters`. `HeldBlueprint.Copy(clone, clone.Entities, clone.Tiles)` then makes the new blueprint from the clone, so the parameter rows, stock connections and schedules it carries are only those of what went in. The open blueprint is never touched (`Copy` matches entities by reference, so filtering clones alone would give nothing, and filtering in place would change the open blueprint).
 
 **Cases a filter or the box can produce:**
 
-- **Part of a train in the box:** `stock_connections` are kept only among the stock taken, and a schedule goes with the locomotives it names. This is what `HeldBlueprint.Copy` already does for a copy (`Trains.Of`, `Schedules.Of`). *Q3's export checks it against the game.*
+- **Part of a train in the box:** `stock_connections` are kept only among the stock taken, and a schedule goes with the locomotives it names. This is what `HeldBlueprint.Copy` already does for a copy (`Trains.Of`, `Schedules.Of`).
 - **A parametrised source:** the new blueprint keeps the parameter rows its contents need, as a copy does (`ParameterCopy.Needed`, blueprint-parameters C4). The game can't be asked, since the world has no parameters.
 - **A gridded source:** the source's grid isn't carried over. The new blueprint has only the grid set in the window.
 
@@ -220,10 +222,9 @@ These are the API's meanings. §7 Q3 settles the detail before building.
 - **Lost without saving:** Q, Esc, taking another tool or building from the bar or the palette, taking a planner from the library, a Ctrl+V of another string, or closing the app. Each drops it with no question, as Q does in the game. The message after Q or Esc says so: "The unsaved blueprint was thrown away."
 - **What is written:** `HeldBlueprint.Encode` learns to write the label and the description. Every key goes in the game's order, `BlueprintSetup.BlueprintOrder`. The version is the open blueprint's. §8 step 5 checks the result against the game's own blueprint.
 
-## 6. The filters remembered
+## 6. The filters are not remembered
 
-- *If §7 Q2 finds the game remembers the filters,* the designer keeps them in `settings.json`, the same for every blueprint. A Shift+drag uses them as they were last left.
-- *If the game does not remember them,* each box starts from the game's defaults, and so does a Shift+drag.
+The game starts every box from its defaults (§4.2 item 6): a change isn't kept for the next box (`filters-reopened.png`), and a Shift+drag uses the defaults (§10). So the designer keeps nothing in `settings.json` for them.
 
 ## 7. The game session
 
@@ -260,13 +261,12 @@ A prepared session (`tools/blueprint-tool-session`), with one question per scena
   - `BlueprintFilters` (Entities, Tiles, Modules, Fuel, StationNames, Trains, Vehicles) and the leave-outs: a filtered deep clone of the open blueprint (§4.4), which `HeldBlueprint.Copy` then copies whole.
   - `HeldBlueprint` gains a label, a description and icons, and a way to set the cell's corner. `Encode` writes them in `BlueprintSetup.BlueprintOrder`.
   - Tests take every row of §4.4 against the game's exports (§7).
-- **GameData:** which filters apply to a selection, by the rule §7 Q1 finds: modules by `Prototypes.ModuleSlots`, fuel by burner and fuel categories, rolling stock and vehicle types.
+- **GameData:** which filters apply to a selection, by the rule of §4.2 item 6: modules by `Prototypes.ModuleSlots`, fuel by burner and fuel categories, rolling stock and vehicle types.
 - **App:**
   - `Tool.Blueprint`, the bar's button (`BarShortcuts`, `BarKeys` with "Alt+B", the key handler), and the live Shift border in `SelectionChanged`;
   - `SetupKind.NewBlueprint` with its draft (`MainWindow.BlueprintSetup.cs`: Components, icons and the grid section write to the draft for this kind);
   - `MainWindow.BlueprintTool.cs`: the box, the Shift+drag bypass, the preview's clicks, and Create into the hand;
   - the library while an unsaved blueprint is in hand (`MainWindow.Library.cs`, `LibraryNode.Load`): empty slots shown, the mouse-up and Enter on a slot, "Put the blueprint here" (folders, books, the root), and `SaveIntoLibraryAsync` with a place and "don't open";
-  - the filters remembered in `settings.json`.
 - **Docs:**
   - toolbar-design §2: the button back, the new layout, and the cursor icon;
   - blueprint-setup §8: the Filters line points here (§9);
@@ -274,7 +274,7 @@ A prepared session (`tools/blueprint-tool-session`), with one question per scena
 
 Order of work:
 
-1. The game session (§7), with its results written into this spec.
+1. The game session (§7), with its results written into this spec. **Done 2026-12-26** (§10).
 2. `BlueprintFilters` and `Encode`, with tests from the exports.
 3. The tool, the window, and the blueprint in hand.
 4. Saving into the library.
@@ -289,3 +289,20 @@ Order of work:
 - **Reassigning a blueprint's contents** ("Select new contents for the blueprint"): the designer edits the contents directly (audit row 24).
 - **Leaving pieces out in the preview of a blueprint that already exists:** the designer edits it on the canvas.
 - **A book in hand cycling its blueprints:** audit gap 7, separate.
+
+## 10. The session's results
+
+`tools/blueprint-tool-session`, 2026-12-26: the unattended runs (`auto`, and three added later, run at the start of `filters-shown`) and the four hand cases; results in `%APPDATA%\Factorio\script-output\bpd-blueprint-tool\`, shots in `game-reference\windows\blueprint-tool\`.
+
+- **Q1** (`filters-plain.png`, `filters-full.png`): the plain area showed Entities and Tiles only; the full area all seven, in the order Modules, Entities, Tiles, Train stop names, Trains, Vehicle fuel, Vehicles.
+- **Q2:** ticked at first: Modules, Entities, Train stop names, Vehicle fuel (Train stop names is on, where the API's default is off). After unticking Modules and Vehicles and creating, the next window started from the defaults again (`filters-reopened.png`), and a Shift+drag took the modules and left the vehicles out: the defaults. Not remembered.
+- **Q3** (`create_blueprint` and the window):
+  - Modules off drops the module plans; Train stop names off writes `"station": ""`;
+  - Trains on brings rolling stock with `schedules` and `stock_connections`;
+  - fuel off with trains on drops both the locomotive's and the car's fuel. With trains off, the API's `include_fuel = false` kept the car's coal, an oddity of the API (the window's Vehicle fuel is checked again in §8 step 5);
+  - Entities off: the API kept the car and spidertron (vehicles are their own filter in the window); over an area with no vehicles and tiles at their default, nothing (`plain-no-entities`: empty); with `always_include_tiles`, the tiles only;
+  - Vehicles off (window) drops the car and the spidertron;
+  - spidertron ammunition is never written.
+- **Q5** (`leave-out.png`): a building left out is tinted cyan in the preview; a type left out by Alt+Ctrl+right click stays in Components with 0 on a red slot; a module's Alt+Ctrl+right click takes those modules out of the machines and its icon leaves the list. The result held only what was left (the stop and the rails), with the default icon of what went in (rail).
+- **Q6:** a Ctrl+C copy doesn't follow the window's filters: it kept the modules and the stop's name after Modules had been unticked. Copies keep working as now.
+- **Q7:** the header shows "<Unnamed blueprint>"; the blueprint has no `label`.
