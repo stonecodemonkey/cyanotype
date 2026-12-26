@@ -1,6 +1,6 @@
 # Vehicles: cars, tanks and spidertrons
 
-Status: **approved by the user (2026-12-25)**; V1 built and committed (`9dd2c09`). §8, the V2 windows, is **approved by the user (2026-12-26)** after three review rounds, and **built** (§8.9): 767 tests pass; the game check (§8.7) passed with 0 differences; the user's session is still to run. Item 3 of the parity audit's order ([parity-audit.md](parity-audit.md) gaps 7 and 8).
+Status: **approved by the user (2026-12-25)**; V1 built and committed (`9dd2c09`). §8, the V2 windows, is **approved by the user (2026-12-26)** after three review rounds, and **built** (§8.9): 767 tests pass; the game check (§8.7) passed with 0 differences; the user's session (2026-12-26) confirmed all three window writes. **V2 done.** Item 3 of the parity audit's order ([parity-audit.md](parity-audit.md) gaps 7 and 8).
 
 ## 1. What the game does
 
@@ -238,6 +238,11 @@ Placing and removing equipment is V3. In V2 the grid shows what the blueprint ho
   2. **Ammo filter:** on a placed tank, set the cannon's ammo slot filter; exported. The same question.
   3. **Request:** on a placed spidertron, set a request with Set request; exported. Does it carry `import_from`?
   Answers change only what the designer writes; the windows' layout stands.
+  The session is `tools/vehicles-session` (`run.ps1 -Case trunk-filter | ammo-filter | spider-request`): each time the vehicle's window closes, the script blueprints it and records the key in question, shown in the panel and written to `script-output\bpd-vehicles-session\<case>.txt`.
+  **Results (the user, 2026-12-26; copies `trunk-filter.txt`, `ammo-filter.txt`, `spider-request.txt` in `game-reference\windows\vehicles`):** all three as the designer writes them, so nothing changed.
+  1. Trunk filter: `{"index":1,"name":"iron-plate","quality":"normal","comparator":"="}`, quality and comparator written.
+  2. Ammo filter: `{"index":1,"name":"cannon-shell","quality":"normal","comparator":"="}`, the same.
+  3. Request: `{"index":1,"name":"iron-plate","quality":"normal","comparator":"=","count":100,"import_from":"nauvis"}`, `import_from` written.
 
 ### 8.9 As built (2026-12-26)
 
