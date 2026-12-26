@@ -525,6 +525,7 @@ public partial class MainWindow
         int kind = _print is { Unsaved: true } ? 1 : UnsavedPlanner ? 2 : 0;
         if (kind == _unsavedShown) return;
         _unsavedShown = kind;
+        if (kind != 0) ShowLibraryIfHidden(); // it is saved by a click on a library slot (docs/library-panel.md §1)
         Run(RefreshLibraryAsync());
     }
 

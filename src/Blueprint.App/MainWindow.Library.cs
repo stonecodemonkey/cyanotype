@@ -548,6 +548,10 @@ public partial class MainWindow
             Message($"Couldn't delete it: {ex.Message}");
             return;
         }
+        // docs/library-panel.md §2: the open blueprint, or a book or folder holding it, deleted: closed now; the
+        // neighbour selected below opens if it is a blueprint or book.
+        if (_shownPath is { } shown && (SamePath(shown, node.Path) || shown.StartsWith(node.Path.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)))
+            CloseBlueprint();
         Message($"{node.Name} went to the Recycle Bin");
         await RefreshLibraryAsync(next, show: true);
     }
@@ -722,6 +726,11 @@ public partial class MainWindow
         }
         _altAlone = false;
         if (SearchKey(e)) // Ctrl+F: a search box (docs/library-search.md §2.2)
+        {
+            e.Handled = true;
+            return;
+        }
+        if (LibraryPanelKey(e)) // Ctrl+L, Ctrl+W (docs/library-panel.md §3)
         {
             e.Handled = true;
             return;

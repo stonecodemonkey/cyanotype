@@ -14,6 +14,7 @@ public partial class MainWindow
     /// <summary>Called as the View menu opens: the current theme ticked, the items greyed while a panel is open.</summary>
     private void ViewMenu_Opened(object sender, RoutedEventArgs e)
     {
+        ShowLibraryItem.IsChecked = LibraryShown; // docs/library-panel.md §1
         bool free = !ThemePanelOpen;
         ThemeCyanotypeItem.IsChecked = Themes.Current == ThemeName.Cyanotype;
         ThemeDarkItem.IsChecked = Themes.Current == ThemeName.Dark;

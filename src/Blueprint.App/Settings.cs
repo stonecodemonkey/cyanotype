@@ -17,6 +17,12 @@ public sealed class Settings
 
     public string? DumpMods { get; set; }
 
+    /// <summary>Whether the library panel is shown (docs/library-panel.md §1); shown at first.</summary>
+    public bool ShowLibrary { get; set; } = true;
+
+    /// <summary>The library's width, as last dragged; null for the first 280.</summary>
+    public double? LibraryWidth { get; set; }
+
     /// <summary>The game version new blueprints were last stamped with ("2.1.28.4"), for when the game's log has no map build (docs/small-functions.md §3a).</summary>
     public string? LastGameVersion { get; set; }
 

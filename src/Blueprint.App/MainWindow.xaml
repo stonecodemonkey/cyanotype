@@ -20,7 +20,10 @@
     <DockPanel>
         <!-- The app's commands (toolbar-design §4). No access keys: Alt and Alt+letter are the game's (alt mode, wires, planners). -->
         <Menu DockPanel.Dock="Top" Focusable="False">
-            <MenuItem Header="Library">
+            <MenuItem Header="Library" SubmenuOpened="LibraryTopMenu_Opened">
+                <MenuItem x:Name="CloseBlueprintItem" Header="Close blueprint" InputGestureText="Ctrl+W" Click="CloseBlueprint_Click"
+                          ToolTip="Close the blueprint on the canvas; nothing is lost: edits are saved as they are made" />
+                <Separator />
                 <MenuItem Header="Library folder…" Click="ChooseLibrary_Click" ToolTip="Choose the folder your blueprint library lives in" />
                 <Separator />
                 <MenuItem Header="Import from Factorio…" Click="ImportFromFactorio_Click" FontWeight="SemiBold"
@@ -30,6 +33,9 @@
             </MenuItem>
             <!-- docs/theme.md §7: the theme, at once; greyed while a panel built in code is open. -->
             <MenuItem Header="View" SubmenuOpened="ViewMenu_Opened">
+                <!-- docs/library-panel.md §1: hide the library so the canvas has the whole width. -->
+                <MenuItem x:Name="ShowLibraryItem" Header="Library" IsCheckable="True" InputGestureText="Ctrl+L" Click="ShowLibraryItem_Click" />
+                <Separator />
                 <MenuItem Header="Theme">
                     <MenuItem x:Name="ThemeCyanotypeItem" Header="Cyanotype" Click="ThemeCyanotype_Click" ToolTipService.ShowOnDisabled="True"
                               ToolTip="The colours of a real blueprint: deep blue paper, white lines" />
@@ -55,8 +61,8 @@
         </StatusBar>
         <Grid>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="280" MinWidth="120" />
-                <ColumnDefinition Width="5" />
+                <ColumnDefinition x:Name="LibraryColumn" Width="280" MinWidth="120" />
+                <ColumnDefinition x:Name="SplitterColumn" Width="5" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
             <Grid.RowDefinitions>
@@ -64,13 +70,22 @@
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <Grid Grid.Column="0" Grid.RowSpan="2">
+            <!-- docs/library-panel.md §1: the strip in the library's place while it is hidden. -->
+            <Border x:Name="LibraryStrip" Grid.Column="0" Grid.RowSpan="2" Visibility="Collapsed" Background="{DynamicResource NormalBrush}"
+                    Cursor="Hand" MouseLeftButtonUp="LibraryStrip_MouseUp" ToolTip="Show the library (Ctrl+L)">
+                <Button VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,4,0,0" Style="{StaticResource PaletteTitleButton}"
+                        Content="&#xE76C;" Click="ShowLibrary_Click" ToolTip="Show the library (Ctrl+L)" Focusable="False" />
+            </Border>
+
+            <Grid x:Name="LibraryPanel" Grid.Column="0" Grid.RowSpan="2">
                 <!-- The library: books are folders, blueprints files. -->
                 <DockPanel>
                     <DockPanel DockPanel.Dock="Top" Margin="8,4,8,4">
                         <!-- The search (docs/library-search.md): a magnifier opens a box that filters the tree. -->
                         <ToggleButton x:Name="LibrarySearchButton" DockPanel.Dock="Right" Style="{StaticResource PaletteTitleToggle}" Content="&#xE721;"
                                       Click="LibrarySearchButton_Click" ToolTip="Search the library (Ctrl+F)" />
+                        <Button DockPanel.Dock="Right" Style="{StaticResource PaletteTitleButton}" Content="&#xE76B;" Margin="0,0,4,0"
+                                Click="HideLibrary_Click" ToolTip="Hide the library (Ctrl+L)" Focusable="False" />
                         <TextBlock x:Name="LibraryTitle" FontWeight="SemiBold" VerticalAlignment="Center"
                                    TextTrimming="CharacterEllipsis" Text="Library" />
                     </DockPanel>
@@ -178,12 +193,16 @@
 
             </Grid>
 
-            <GridSplitter Grid.Column="1" Grid.RowSpan="2" Width="5" HorizontalAlignment="Stretch" ResizeBehavior="PreviousAndNext" />
+            <GridSplitter x:Name="LibrarySplitter" Grid.Column="1" Grid.RowSpan="2" Width="5" HorizontalAlignment="Stretch" ResizeBehavior="PreviousAndNext"
+                          DragCompleted="LibrarySplitter_DragCompleted" />
 
             <!-- The blueprint's header (toolbar-design §4): its name and the surface it is for. -->
             <Border x:Name="BlueprintHeader" Grid.Row="0" Grid.Column="2" Visibility="Collapsed" Padding="8,3"
                     Background="{DynamicResource NormalBrush}" BorderBrush="{DynamicResource NormalBorderBrush}" BorderThickness="0,0,0,1">
                 <DockPanel>
+                    <!-- docs/library-panel.md §2: close the blueprint, at the far right. -->
+                    <Button DockPanel.Dock="Right" Style="{StaticResource PaletteTitleButton}" Content="&#xE711;" Margin="8,0,0,0"
+                            Click="CloseBlueprint_Click" ToolTip="Close the blueprint (Ctrl+W)" Focusable="False" />
                     <ComboBox x:Name="SurfaceBox" DockPanel.Dock="Right" Width="150" IsEnabled="False" SelectionChanged="SurfaceBox_SelectionChanged"
                               ToolTip="The surface this blueprint is for: buildings are checked against its rules, as the game checks them" />
                     <TextBlock DockPanel.Dock="Right" Text="Surface" VerticalAlignment="Center" Margin="12,0,6,0" />

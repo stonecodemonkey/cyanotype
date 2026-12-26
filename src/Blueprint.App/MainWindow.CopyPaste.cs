@@ -195,6 +195,7 @@ public partial class MainWindow
         }
         if (_history is null)
         {
+            ShowLibraryIfHidden(); // docs/library-panel.md §1
             Message("Open a blueprint first, or make one (right-click the library, New blueprint), to paste into.");
             return;
         }

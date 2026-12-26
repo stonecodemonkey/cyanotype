@@ -1,6 +1,6 @@
 # Hide the library, close the blueprint
 
-Draft 3 (2026-12-26; reviewed three rounds, the last clean but for three precisions, folded in). **Approved by the user, 2026-12-26.** Two backlog wishes for this release (the user, 2026-12-25 and 2026-12-26): hide the library panel so the canvas gets the whole width, and close the open blueprint, leaving the canvas empty with nothing selected in the library. Neither exists in the game (its library is a window over the map, and there is no "open blueprint"), so they follow the designer's own layout.
+Draft 3 (2026-12-26; reviewed three rounds, the last clean but for three precisions, folded in). **Approved by the user, 2026-12-26.** Built (`MainWindow.LibraryPanel.cs`) and tested by the user, 2026-12-26: **done**. Two backlog wishes for this release (the user, 2026-12-25 and 2026-12-26): hide the library panel so the canvas gets the whole width, and close the open blueprint, leaving the canvas empty with nothing selected in the library. Neither exists in the game (its library is a window over the map, and there is no "open blueprint"), so they follow the designer's own layout.
 
 ## 1. Hide the library
 
@@ -36,7 +36,7 @@ Draft 3 (2026-12-26; reviewed three rounds, the last clean but for three precisi
 - **The hand is kept** otherwise, as the game's cursor keeps what it holds: a building or tile, a copy of buildings, an unsaved blueprint or planner (still saved by a click on a slot), a planner, a module. What needs a blueprint says so when used (the messages that exist), and works again once one is opened.
 - **Opening again:** a click on any blueprint or book in the library opens it, as now, the one just closed included.
 - **A blueprint not in the library** (opened from a string, the clipboard or a file on the command line) closes the same way. Its edits were never saved (the status bar said so at each edit); closing doesn't ask: the string it came from is unchanged.
-- **Deleting in the library:** a delete selects a neighbour, which opens if it is a blueprint or book, as now. Before deleting, note whether the deleted path is `_shownPath` or a folder holding it; after `RefreshLibraryAsync(next, show: true)`, if it was and `_shownPath` is still that path (the neighbour opened nothing: a folder, a planner, an empty book or slot, a file that won't read), the open blueprint is closed as above (now the canvas keeps showing a blueprint whose file is gone).
+- **Deleting in the library:** a delete selects a neighbour, which opens if it is a blueprint or book, as now. When the deleted path is `_shownPath` or a folder holding it, the open blueprint is closed as above right after the delete, before the refresh; the neighbour then opens if it is a blueprint or book, so a neighbour that opens nothing (a folder, a planner, an empty book or slot, a file that won't read) leaves the canvas empty (now it keeps showing a blueprint whose file is gone). (As built: the refresh doesn't wait for the neighbour to load, so closing first avoids a race; the outcome is the rule's.)
 - **Copy with nothing open:** Ctrl+C over the library copies the selected item as now; with nothing selected and nothing open it does nothing.
 
 ## 3. Keys

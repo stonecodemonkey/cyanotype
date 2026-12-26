@@ -571,12 +571,19 @@ public partial class MainWindow
 
     /// <summary>
     /// A click with the planner in hand. While planning, it lays the path and plans on from its end. Over track,
-    /// it starts planning from the lit arrow's end. On open ground, it lays one straight piece. A drag lays
-    /// nothing more: the path follows the cursor, and the view pans with W, A, S, D.
+    /// it starts planning from the lit arrow's end. On open ground, it lays one straight piece, and a drag from
+    /// there lays the same piece at every spot the cursor passes, as a building drag does (m5-plan A3, "A drag on
+    /// open ground"). A drag while planning lays nothing more: the path follows the cursor.
     /// </summary>
     private void PlaceRail(Point world, bool first)
     {
-        if (!first || _history is null) return;
+        if (_history is null) return;
+        if (!first)
+        {
+            if (_railDragFrom is { } from) DragRail(from, world);
+            return;
+        }
+        _railDragFrom = null;
         if (RailPlanning)
         {
             var (pieces, plan) = RailPlanAt(world, out _, out bool unreachable);
@@ -615,7 +622,45 @@ public partial class MainWindow
         var straight = RailHandAt(world);
         if (RailPieceOf(straight) is not { } piece) return;
         if (!_history.Blueprint.Entities.Any(e => RailPieceOf(e) is { } p && PieceKey(p) == PieceKey(piece))) LayClear([straight]);
+        _railDragFrom = world; // a drag from here lays the piece along it
         UpdateGhost();
+    }
+
+    private Point? _railDragFrom; // where the cursor last was in a drag that started on open ground
+
+    /// <summary>
+    /// A drag on open ground: the piece in hand laid again on every spot the cursor's piece lands on, walking from
+    /// the last point to this one in steps of at most a tile so a fast mouse leaves no gap. A spot that holds the
+    /// piece already, or where it can't go, is skipped quietly.
+    /// </summary>
+    private void DragRail(Point from, Point to)
+    {
+        double dx = to.X - from.X, dy = to.Y - from.Y;
+        int steps = Math.Max(1, (int)Math.Ceiling(Math.Max(Math.Abs(dx), Math.Abs(dy))));
+        var have = _history!.Blueprint.Entities.Select(RailPieceOf).OfType<RailPiece>().Select(PieceKey).ToHashSet();
+        bool laid = false;
+        for (int i = 1; i <= steps; i++)
+        {
+            var straight = RailHandAt(new Point(from.X + dx * i / steps, from.Y + dy * i / steps));
+            if (RailPieceOf(straight) is not { } piece || !have.Add(PieceKey(piece))) continue;
+            if (RailBlockers(straight).Any())
+            {
+                if (SuperForceBuild && LayClearQuiet(straight)) laid = true;
+                continue;
+            }
+            Lay([straight]);
+            laid = true;
+        }
+        _railDragFrom = to;
+        if (laid) UpdateGhost();
+    }
+
+    /// <summary>Super-forced, a drag removes what is in the way when it can be mined, as a click does; else it skips.</summary>
+    private bool LayClearQuiet(BlueprintEntity piece)
+    {
+        var blueprint = _history!.Blueprint;
+        if (RailBlockers(piece).Any(i => _prototypes!.Find(blueprint.Entities[i].Name) is not { MiningTime: not null })) return false;
+        return LayClear([piece]);
     }
 
     private void Lay(List<BlueprintEntity> pieces)

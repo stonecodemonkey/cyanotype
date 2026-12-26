@@ -36,6 +36,7 @@ public partial class MainWindow
 
     private void OpenLibrarySearch()
     {
+        ShowLibraryIfHidden(); // docs/library-panel.md §1
         LibrarySearchButton.IsChecked = true;
         LibrarySearchPanel.Visibility = Visibility.Visible;
         LibrarySearchBox.Focus();

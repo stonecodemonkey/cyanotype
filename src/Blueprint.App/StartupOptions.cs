@@ -44,6 +44,12 @@ public sealed record StartupOptions
     public string? Theme { get; init; }
     /// <summary>"cyanotype" or "dark": switched to after start, as View ▸ Theme does, before a screenshot; never saved.</summary>
     public string? SwitchTheme { get; init; }
+    /// <summary>With --hand: a drag through these points (the first a click), as the mouse would make it.</summary>
+    public IReadOnlyList<System.Windows.Point> Drag { get; init; } = [];
+    /// <summary>Hide the library before a screenshot (docs/library-panel.md); never saved.</summary>
+    public bool HideLibrary { get; init; }
+    /// <summary>Close the blueprint before a screenshot (docs/library-panel.md).</summary>
+    public bool CloseBlueprint { get; init; }
     /// <summary>With <see cref="Planner"/>: opens a pair's picker, "from:INDEX" or "to:INDEX"; ":N" after it also opens
     /// the picker of the settings box's Nth slot (0 the Entity filter; slots from 0).</summary>
     public string? PlannerPick { get; init; }
@@ -105,6 +111,9 @@ public sealed record StartupOptions
                 case "--planner": o = o with { Planner = Next() }; break;
                 case "--theme": o = o with { Theme = Next() }; break;
                 case "--switch-theme": o = o with { SwitchTheme = Next() }; break;
+                case "--drag": o = o with { Drag = (Next() ?? "").Split(';').Select(Point).OfType<System.Windows.Point>().ToList() }; break;
+                case "--hide-library": o = o with { HideLibrary = true }; break;
+                case "--close-blueprint": o = o with { CloseBlueprint = true }; break;
                 case "--tool-box": o = o with { ToolBox = Next() }; break;
                 case "--tool-filters": o = o with { ToolFilters = Next() }; break;
                 case "--tool-create": o = o with { ToolCreate = true }; break;

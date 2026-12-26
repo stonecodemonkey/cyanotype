@@ -57,6 +57,7 @@ public partial class MainWindow : Window
         Canvas.ViewChanged += (_, _) => UpdateZoomText();
         _statusTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(250), DispatcherPriority.Background,
             (_, _) => UpdateFrameText(), Dispatcher);
+        Loaded += (_, _) => ApplyLibrarySettings(); // docs/library-panel.md §1
         Loaded += async (_, _) => await StartAsync();
         Closed += (_, _) =>
         {
@@ -128,6 +129,8 @@ public partial class MainWindow : Window
         else if (_options.Screenshot is { } shot)
         {
             if (Enum.TryParse<ThemeName>(_options.SwitchTheme, ignoreCase: true, out var theme)) SwitchTheme(theme, save: false);
+            if (_options.HideLibrary) SetLibraryShown(false, save: false);
+            if (_options.CloseBlueprint) CloseBlueprint(save: false);
             await SaveScreenshotAsync(shot);
         }
     }
@@ -193,7 +196,14 @@ public partial class MainWindow : Window
                     Rotate(back: step is "ShiftR");
                 }
             }
-            if (_options.Clicks.Count > 0 && _history is not null)
+            for (int i = 0; i < _options.Drag.Count; i++)
+            {
+                if (i == 0) _history?.BeginGroup();
+                _mouseWorld = _options.Drag[i];
+                Place(_options.Drag[i], first: i == 0);
+                if (i == _options.Drag.Count - 1) EndGroup();
+            }
+            if ((_options.Clicks.Count > 0 || _options.Drag.Count > 0) && _history is not null)
                 File.WriteAllText(Path.ChangeExtension(path, ".json"), _history.Blueprint.Json.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
             _mouseWorld = _options.Mouse;
             UpdateGhost();
@@ -399,7 +409,11 @@ public partial class MainWindow : Window
             Message("The clipboard holds no text. Copy a blueprint string first.");
             return;
         }
-        if (await PasteIntoLibraryAsync(text)) return;
+        if (await PasteIntoLibraryAsync(text))
+        {
+            ShowLibraryIfHidden(); // so the user sees where it went (docs/library-panel.md §1)
+            return;
+        }
         Open(text, "clipboard");
     }
 
