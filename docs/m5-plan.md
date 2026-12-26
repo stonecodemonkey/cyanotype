@@ -157,6 +157,14 @@ The results are in `C:\My\factorio\game-reference\rails\results.txt`, with its s
 - on open ground lays one straight piece, as shown. It does not start planning;
 - on an arrow starts planning from that end. The button is let go; planning stays on.
 
+**A drag on open ground** (amendment, 2026-12-26, approved by the user; from `tools/rail-drag-session`, case `straight`, and the user: "this acts just like placing conveyors"):
+- A drag that starts on open ground (not on an arrow, not while planning) lays the piece in hand again at every spot the cursor's piece lands on as it moves, as a building drag does: the same straight piece, at the direction it was turned to, on the 2-tile grid. No planning: nothing curves, and no planned track follows the cursor after the button is let go; the hand is one piece again.
+- So the shape follows the hand's direction against the drag's (the game's log): dragged along its own direction, the pieces join end to end into straight track; dragged across it, they stand side by side; a diagonal piece dragged diagonally follows the cursor, a staircase of spots that joins into diagonal track while the hand is steady (the game: "a steady hand is required"). Unlike a belt drag, it isn't held to one row or column: it follows the cursor.
+- Every spot the cursor passes is filled, however fast it moves: the path from the last spot to the cursor is walked in steps of at most one tile, and each new spot's piece is laid. A spot that already holds that piece, or where it can't go, is skipped quietly (as a building drag skips).
+- The click and its drag are one step of undo, as every drag is. The first piece is the click's, as now.
+- A drag while planning, or one that starts on an arrow, does nothing more than its click, as now (the path follows the cursor; m5-plan A3 above).
+- The game's rail limit (22.5 tiles) is the planner's; a drag has none, as a belt drag has none.
+
 **While planning:**
 - the path from the start to the cursor is drawn as ghosts and redrawn as the cursor moves and as the view pans (W, A, S, D);
 - where the path meets existing track piece for piece, it reuses that track, drawn as it is, not red;
