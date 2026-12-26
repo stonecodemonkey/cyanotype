@@ -195,6 +195,44 @@ public sealed class IconCache(FactorioInstall install)
         return levels.ToArray();
     }
 
+    private readonly ConcurrentDictionary<string, Entry> _sprites = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// A sprite's rectangle of its file, whole (an equipment's picture in a grid, vehicles.md §8.5), or null while it
+    /// loads or when it can't be loaded. Loaded on a background thread; <see cref="IconLoaded"/> says when.
+    /// </summary>
+    public ImageSource? Sprite(SpriteLayer sprite)
+    {
+        string key = $"{sprite.File}|{sprite.X}|{sprite.Y}|{sprite.Width}|{sprite.Height}";
+        if (_sprites.TryGetValue(key, out var entry)) return entry.Levels is { Length: > 0 } l ? l[0] : null;
+        entry = new Entry();
+        if (_sprites.TryAdd(key, entry))
+            Task.Run(() =>
+            {
+                try
+                {
+                    using Stream? stream = install.Open(sprite.File);
+                    if (stream is null) return;
+                    var image = new BitmapImage();
+                    image.BeginInit();
+                    image.CacheOption = BitmapCacheOption.OnLoad;
+                    image.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
+                    image.StreamSource = stream;
+                    image.EndInit();
+                    image.Freeze();
+                    int w = Math.Min(sprite.Width, image.PixelWidth - sprite.X), h = Math.Min(sprite.Height, image.PixelHeight - sprite.Y);
+                    if (w <= 0 || h <= 0) return;
+                    BitmapSource part = sprite.X == 0 && sprite.Y == 0 && w == image.PixelWidth && h == image.PixelHeight
+                        ? image : new CroppedBitmap(image, new Int32Rect(sprite.X, sprite.Y, w, h));
+                    part.Freeze();
+                    entry.Levels = [part];
+                }
+                catch (Exception e) when (e is IOException or NotSupportedException or FileFormatException or UnauthorizedAccessException) { return; }
+                IconLoaded?.Invoke();
+            });
+        return null;
+    }
+
     private sealed class Entry
     {
         public volatile BitmapSource[]? Levels;

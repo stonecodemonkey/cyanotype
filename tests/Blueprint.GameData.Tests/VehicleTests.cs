@@ -95,6 +95,56 @@ public sealed class VehicleTests
     }
 
     [TestMethod]
+    public void TheWindowsPartsComeFromThePrototype()
+    {
+        // vehicles.md §8.1: fuel for a burner, logistics where there are trash slots, the grid where there is one.
+        var car = Car("car");
+        Assert.AreEqual((80, 1, 0), (car.InventorySize, car.FuelSlots, car.Trash));
+        CollectionAssert.AreEqual(new[] { "chemical" }, car.FuelCategories.ToList());
+        Assert.IsNull(car.Grid);
+        Assert.IsFalse(car.RemoteDriving);
+        var tank = Car("tank");
+        Assert.AreEqual((80, 2, 20), (tank.InventorySize, tank.FuelSlots, tank.Trash));
+        Assert.AreEqual(new EquipmentGridSize("medium-equipment-grid", 6, 8), tank.Grid);
+        Assert.IsTrue(tank.RemoteDriving);
+        var spider = Car("spidertron");
+        Assert.AreEqual((80, 0, 20), (spider.InventorySize, spider.FuelSlots, spider.Trash));
+        Assert.AreEqual(new EquipmentGridSize("spidertron-equipment-grid", 10, 6), spider.Grid);
+    }
+
+    [TestMethod]
+    public void EachGunTakesOnlyItsOwnAmmo()
+    {
+        string Guns(string name) => string.Join(" ", Car(name).Guns.Select(g => g.Name + ":" + string.Join(",", g.AmmoCategories)));
+        Assert.AreEqual("vehicle-machine-gun:bullet", Guns("car"));
+        Assert.AreEqual("tank-cannon:cannon-shell tank-machine-gun:bullet tank-flamethrower:flamethrower", Guns("tank"));
+        Assert.AreEqual(4, Car("spidertron").Guns.Count(g => g.AmmoCategories.SequenceEqual(["rocket"])));
+        // The ammo picker's test: an item's category against the gun's.
+        Assert.AreEqual("bullet", Protos.Settings.Item("firearm-magazine")!.AmmoCategory);
+        Assert.AreEqual("cannon-shell", Protos.Settings.Item("explosive-cannon-shell")!.AmmoCategory);
+        Assert.AreEqual("rocket", Protos.Settings.Item("capture-robot-rocket")!.AmmoCategory);
+        Assert.IsNull(Protos.Settings.Item("iron-plate")!.AmmoCategory);
+    }
+
+    [TestMethod]
+    public void EquipmentHasItsShapeAndSprite()
+    {
+        var exo = Protos.Equipment("exoskeleton-equipment")!;
+        Assert.AreEqual((2, 4), (exo.Width, exo.Height));
+        Assert.IsNotNull(exo.Sprite);
+        Assert.AreEqual((1, 1), (Protos.Equipment("solar-panel-equipment")!.Width, Protos.Equipment("solar-panel-equipment")!.Height));
+        Assert.IsNull(Protos.Equipment("iron-plate"));
+    }
+
+    [TestMethod]
+    public void VehiclesOpenTheVehicleWindow()
+    {
+        Assert.AreEqual(WindowKind.Vehicle, WindowCoverage.For("car", "tank").Kind);
+        Assert.AreEqual(WindowKind.Vehicle, WindowCoverage.For("spider-vehicle", "spidertron").Kind);
+        Assert.AreEqual("vehicles.md §8", WindowCoverage.For("car", "car").Entry);
+    }
+
+    [TestMethod]
     public void PlacingWritesTheGamesFieldsInItsOrder()
     {
         // The game's export of each placed plain (tools/vehicles-probe, EXPORT plain), less number and position.

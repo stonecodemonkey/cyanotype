@@ -85,6 +85,7 @@ public partial class MainWindow
         _constantSlot = null;
         _fuelSlot = null;
         _barArmed = false;
+        _gridView = false;
         _ghostQuality = "normal";
         BuildingOffset.X = BuildingOffset.Y = 0;
         CloseBuildingSearch();
@@ -112,11 +113,15 @@ public partial class MainWindow
         CircuitBody.Children.Clear();
         LogisticBody.Children.Clear();
         _settingsIcons.Clear();
+        _settingsSprites.Clear();
         _windowGrid = null;
         UpdatePaletteVisibility();
     }
 
-    private void BuildingClose_Click(object sender, RoutedEventArgs e) => CloseSettings();
+    private void BuildingClose_Click(object sender, RoutedEventArgs e)
+    {
+        if (!LeaveGridView()) CloseSettings();
+    }
 
     /// <summary>The building whose window is open, as the blueprint has it now; null when it's gone (undone, mined).</summary>
     private BlueprintEntity? SettingsEntity =>
@@ -157,6 +162,7 @@ public partial class MainWindow
         string search = BuildingSearchBox.Text;
         BuildingColumns.Children.Clear();
         _settingsIcons.Clear();
+        _settingsSprites.Clear();
         _windowGrid = null;
         var row = WindowCoverage.For(info.Type, entity.Name);
         BuildingTitle.Text = Pretty(entity.Name);
@@ -279,6 +285,9 @@ public partial class MainWindow
                 break;
             case WindowKind.ArtilleryWagon when info.Train is { } train:
                 ArtilleryWagonColumn(column, entity, info, train);
+                break;
+            case WindowKind.Vehicle when info.Car is { } car:
+                VehicleColumns(entity, info, car);
                 break;
             case WindowKind.Lamp:
                 column.Children.Add(LampHeader(entity));
@@ -593,7 +602,7 @@ public partial class MainWindow
     private void Change(BlueprintEntity entity, string description, Action<BlueprintEntity> change)
     {
         if (_history is null) return;
-        var edit = new ChangeEntities(description, [entity], change);
+        var edit = new ChangeEntities(description, [entity], KeepVehicleKeys(change));
         if (!edit.IsEmpty) _history.Apply(edit);
     }
 

@@ -359,6 +359,8 @@ public partial class MainWindow
         foreach (var list in new[] { _paletteIcons, _paletteSlotIcons, _settingsIcons, _pickerIcons, _setupIcons, _paramIcons, _buildIcons })
             foreach (var (image, layer, size) in list)
                 if (image.Source is null && icons.Get(layer, size * scale) is { } source) image.Source = source;
+        foreach (var (image, sprite) in _settingsSprites)
+            if (image.Source is null && icons.Sprite(sprite) is { } source) image.Source = source;
     }
 
     /// <summary>A prototype name as words: "assembling-machine-2" reads "Assembling machine 2".</summary>

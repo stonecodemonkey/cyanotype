@@ -1,6 +1,6 @@
 # Dev tool: the vehicles check (docs/vehicles.md §7). Installs control.lua as the bpd-vehicles-check
 # scenario, with data.lua (the designer's blueprints, -Data FILE, a Lua chunk returning { designer = "...", lone = "..." }),
-# and starts Factorio on it. Unattended: the script builds them, exports what it built, places items, then writes
+# and starts Factorio on it. For V2 (vehicles.md §8.7), make -Data with BPD_VEHICLES_CHECK=FILE dotnet test --filter VehiclesGameCheck. Unattended: the script builds them, exports what it built, places items, then writes
 # done.txt; run.ps1 waits for it and closes the game as a player would. Compare with compare.py.
 #   run.ps1 -Remove   deletes the scenario
 # Close Factorio first. SteamAppId makes factorio.exe start directly instead of restarting through Steam.

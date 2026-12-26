@@ -116,6 +116,9 @@ public sealed record ItemFacts(int StackSize, string ImportFrom, bool Robot)
 
     /// <summary>Its explicit <c>weight</c>, or null where the game works one out from recipes (blueprint-parameters §6.3).</summary>
     public double? Weight { get; init; }
+
+    /// <summary>An ammo item's <c>ammo_category</c>; null for an item that isn't ammo.</summary>
+    public string? AmmoCategory { get; init; }
 }
 
 /// <summary>Recipes, modules and qualities, read from the dump, and what goes in what.</summary>
@@ -309,6 +312,7 @@ public sealed class MachineSettings
             {
                 Fuel = fuel,
                 Weight = item.TryGetProperty("weight", out var wt) && wt.ValueKind == JsonValueKind.Number ? wt.GetDouble() : null,
+                AmmoCategory = item.TryGetProperty("ammo_category", out var ac) && ac.ValueKind == JsonValueKind.String ? ac.GetString() : null,
             };
         }
         foreach (var (key, proto) in products)

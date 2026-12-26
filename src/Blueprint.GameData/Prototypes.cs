@@ -707,7 +707,30 @@ public sealed class Prototypes
         result.Items = ItemCatalog.Read(raw);
         result.Upgrades = UpgradeRules.Read(raw, collisionLayers, defaultMasks);
         result.RailCosts = RailCosts.Read(raw);
+        ReadEquipment(raw, result._equipment);
         return result;
+    }
+
+    private readonly Dictionary<string, EquipmentArt> _equipment = new(StringComparer.Ordinal);
+
+    /// <summary>A piece of equipment by name (any of the equipment types), as an equipment grid draws it; null for none.</summary>
+    public EquipmentArt? Equipment(string name) => _equipment.GetValueOrDefault(name);
+
+    /// <summary>Every equipment prototype: the types with a <c>shape</c> and a <c>sprite</c> (night-vision-equipment, roboport-equipment, ...).</summary>
+    private static void ReadEquipment(JsonElement raw, Dictionary<string, EquipmentArt> into)
+    {
+        foreach (var type in raw.EnumerateObject())
+        {
+            if (!type.Name.EndsWith("equipment", StringComparison.Ordinal) || type.Value.ValueKind != JsonValueKind.Object) continue;
+            foreach (var p in type.Value.EnumerateObject())
+            {
+                if (p.Value.ValueKind != JsonValueKind.Object || !p.Value.TryGetProperty("shape", out var shape) || shape.ValueKind != JsonValueKind.Object) continue;
+                int w = shape.TryGetProperty("width", out var sw) && sw.ValueKind == JsonValueKind.Number ? sw.GetInt32() : 1;
+                int h = shape.TryGetProperty("height", out var sh) && sh.ValueKind == JsonValueKind.Number ? sh.GetInt32() : 1;
+                var sprite = p.Value.TryGetProperty("sprite", out var s) ? SpriteReader.ReadLayer(s, 0) : null;
+                into[p.Name] = new EquipmentArt(w, h, sprite);
+            }
+        }
     }
 
     /// <summary>The buildings a blueprint can hold, each with the item that places it (see <see cref="Blueprintable"/>).</summary>

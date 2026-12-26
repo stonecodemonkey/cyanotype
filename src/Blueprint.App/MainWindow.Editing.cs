@@ -654,6 +654,8 @@ public partial class MainWindow
             }
             if (e.Key is Key.Escape or Key.E)
             {
+                // Esc in a vehicle's equipment grid goes back to the vehicle's window (vehicles.md §8.5).
+                if (e.Key == Key.Escape && LeaveGridView()) return true;
                 CloseSettings();
                 Canvas.Focus();
                 return true;

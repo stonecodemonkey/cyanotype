@@ -10,10 +10,27 @@ namespace Blueprint.GameData;
 public sealed record VehicleArt(bool Spider, Box Collision, Box Selection, Tint Color, RotatedPicture? Body, RotatedPicture? Turret,
     IReadOnlyList<SpriteLayer> SpiderBase, RotatedPicture? SpiderTorso, double Height, IReadOnlyList<SpiderLegArt> Legs)
 {
-    /// <summary>The types that are cars (car, tank) and spider vehicles.</summary>
     /// <summary>Its trash slots (<c>trash_inventory_size</c>): a tank's and a spidertron's 20, a car's none.</summary>
     public int Trash { get; init; }
 
+    /// <summary>Its trunk (<c>inventory_size</c>), the same at every quality (vehicles.md §8.1).</summary>
+    public int InventorySize { get; init; }
+
+    /// <summary>Its fuel slots (a burner's <c>fuel_inventory_size</c>; none for a spidertron's void energy source) and what they burn.</summary>
+    public int FuelSlots { get; init; }
+
+    public IReadOnlyList<string> FuelCategories { get; init; } = [];
+
+    /// <summary>Its guns, in order, each with the ammo categories it fires; each has one ammo slot.</summary>
+    public IReadOnlyList<VehicleGun> Guns { get; init; } = [];
+
+    /// <summary>Its equipment grid, or null for none (the car).</summary>
+    public EquipmentGridSize? Grid { get; init; }
+
+    /// <summary><c>allow_remote_driving</c>: a car-type vehicle with it shows "Drive remotely" (the user's tank shot; the car has none).</summary>
+    public bool RemoteDriving { get; init; }
+
+    /// <summary>The types that are cars (car, tank) and spider vehicles.</summary>
     public static readonly IReadOnlySet<string> Types = new HashSet<string>(StringComparer.Ordinal) { "car", "spider-vehicle" };
 
     /// <summary>
@@ -41,9 +58,9 @@ public sealed record VehicleArt(bool Spider, Box Collision, Box Selection, Tint 
         Box selection = p.TryGetProperty("selection_box", out var sb) && Prototypes.TryReadBox(sb, out var s) ? s : collision;
         int trash = Int(p, "trash_inventory_size", 0);
         if (type == "car")
-            return new VehicleArt(false, collision, selection, CarDefault,
+            return Window(new VehicleArt(false, collision, selection, CarDefault,
                 p.TryGetProperty("animation", out var a) ? ReadAnimation(a) : null,
-                p.TryGetProperty("turret_animation", out var t) ? ReadAnimation(t) : null, [], null, 0, []) { Trash = trash };
+                p.TryGetProperty("turret_animation", out var t) ? ReadAnimation(t) : null, [], null, 0, []) { Trash = trash }, p, raw);
 
         var graphics = p.TryGetProperty("graphics_set", out var g) && g.ValueKind == JsonValueKind.Object ? g : default;
         var spiderBase = new List<SpriteLayer>();
@@ -69,7 +86,46 @@ public sealed record VehicleArt(bool Spider, Box Collision, Box Selection, Tint 
             foreach (var spec in legSpecs)
                 if (SpiderLegArt.Read(spec, raw) is { } leg) legs.Add(leg);
         }
-        return new VehicleArt(true, collision, selection, SpiderDefault, null, null, spiderBase, torso, height, legs) { Trash = trash };
+        return Window(new VehicleArt(true, collision, selection, SpiderDefault, null, null, spiderBase, torso, height, legs) { Trash = trash }, p, raw);
+    }
+
+    /// <summary>What its window shows (vehicles.md §8.1), from the prototype: trunk, fuel, guns and grid.</summary>
+    private static VehicleArt Window(VehicleArt art, JsonElement p, JsonElement raw)
+    {
+        int fuel = 0;
+        var categories = new List<string>();
+        if (p.TryGetProperty("energy_source", out var es) && es.ValueKind == JsonValueKind.Object && Str(es, "type", "") == "burner")
+        {
+            fuel = Int(es, "fuel_inventory_size", 0);
+            if (es.TryGetProperty("fuel_categories", out var fc) && fc.ValueKind == JsonValueKind.Array)
+                categories.AddRange(fc.EnumerateArray().Where(c => c.ValueKind == JsonValueKind.String).Select(c => c.GetString()!));
+            else if (es.TryGetProperty("fuel_category", out var f1) && f1.ValueKind == JsonValueKind.String) categories.Add(f1.GetString()!);
+            else categories.Add("chemical");
+        }
+        var guns = new List<VehicleGun>();
+        if (p.TryGetProperty("guns", out var g) && g.ValueKind == JsonValueKind.Array)
+            foreach (var gun in g.EnumerateArray())
+                if (gun.ValueKind == JsonValueKind.String)
+                    guns.Add(new VehicleGun(gun.GetString()!, AmmoCategories(raw, gun.GetString()!)));
+        EquipmentGridSize? grid = null;
+        if (p.TryGetProperty("equipment_grid", out var eg) && eg.ValueKind == JsonValueKind.String
+            && raw.TryGetProperty("equipment-grid", out var grids) && grids.TryGetProperty(eg.GetString()!, out var gp))
+            grid = new EquipmentGridSize(eg.GetString()!, Int(gp, "width", 0), Int(gp, "height", 0));
+        return art with
+        {
+            InventorySize = Int(p, "inventory_size", 0), FuelSlots = fuel, FuelCategories = categories, Guns = guns, Grid = grid,
+            RemoteDriving = p.TryGetProperty("allow_remote_driving", out var rd) && rd.ValueKind == JsonValueKind.True,
+        };
+    }
+
+    /// <summary>A gun's ammo categories: its <c>attack_parameters</c>' <c>ammo_category</c>, or the list <c>ammo_categories</c>.</summary>
+    private static IReadOnlyList<string> AmmoCategories(JsonElement raw, string gun)
+    {
+        if (!raw.TryGetProperty("gun", out var guns) || !guns.TryGetProperty(gun, out var g)
+            || !g.TryGetProperty("attack_parameters", out var ap) || ap.ValueKind != JsonValueKind.Object) return [];
+        if (ap.TryGetProperty("ammo_categories", out var list) && list.ValueKind == JsonValueKind.Array)
+            return list.EnumerateArray().Where(c => c.ValueKind == JsonValueKind.String).Select(c => c.GetString()!).ToList();
+        return ap.TryGetProperty("ammo_category", out var one) && one.ValueKind == JsonValueKind.String ? [one.GetString()!] : [];
     }
 
     private static string Str(JsonElement e, string name, string fallback) =>
@@ -238,3 +294,12 @@ public sealed record SpiderLegArt(double MountX, double MountY, double GroundX, 
         return result;
     }
 }
+
+/// <summary>A vehicle's gun (<c>guns</c>) and the ammo categories it fires, from its <c>attack_parameters</c>.</summary>
+public sealed record VehicleGun(string Name, IReadOnlyList<string> AmmoCategories);
+
+/// <summary>A vehicle's equipment grid prototype: its name and size in cells.</summary>
+public sealed record EquipmentGridSize(string Name, int Width, int Height);
+
+/// <summary>A piece of equipment as a grid draws it: its shape's size in cells and its <c>sprite</c>.</summary>
+public sealed record EquipmentArt(int Width, int Height, SpriteLayer? Sprite);

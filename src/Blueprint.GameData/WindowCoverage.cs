@@ -18,6 +18,8 @@ public enum WindowKind
     Locomotive, CargoWagon, ArtilleryWagon,
     /// <summary>The game opens no window for it (the fluid wagon, m5-plan §5 B6): a click says what it holds instead.</summary>
     NoWindow,
+    /// <summary>docs/vehicles.md §8: cars, tanks and spidertrons, their parts chosen by the prototype (fuel, guns, trunk, logistics, grid).</summary>
+    Vehicle,
 }
 
 /// <param name="Entry">The spec's entry, e.g. "§5.1".</param>
@@ -108,8 +110,8 @@ public static class WindowCoverage
         Row("m5-plan §5 B6", WindowKind.CargoWagon, "container_gui", "cargo-wagon");
         Row("m5-plan §5 B6", WindowKind.ArtilleryWagon, "container_gui", "artillery-wagon");
         Row("m5-plan §5 B6", WindowKind.NoWindow, null, "fluid-wagon");
-        Row("M5; the fallback in M4", WindowKind.Fallback, "car_gui", "car");
-        Row("M5; the fallback in M4", WindowKind.Fallback, "spider_vehicle_gui", "spider-vehicle");
+        Row("vehicles.md §8", WindowKind.Vehicle, "car_gui", "car");
+        Row("vehicles.md §8", WindowKind.Vehicle, "spider_vehicle_gui", "spider-vehicle");
         // Robots: not offered; a blueprint the game makes never holds one (§7 B7).
         Row("§5.12, robots", WindowKind.Fallback, null, "construction-robot", "logistic-robot");
         return t;

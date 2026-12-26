@@ -231,22 +231,23 @@ public sealed class SetTrains : IEdit
 public static class Vehicles
 {
     /// <summary>A cargo wagon's slot filters by slot index (from 1), read by the API's rules (<see cref="ItemFilters.Read"/>):
-    /// a filter with no quality is Any quality.</summary>
-    public static SortedDictionary<int, ItemFilter> Filters(BlueprintEntity wagon) => ItemFilters.ReadList(wagon.Json["inventory"]?["filters"]);
+    /// a filter with no quality is Any quality. <paramref name="key"/> names the inventory: a car's <c>trunk_inventory</c>
+    /// or <c>ammo_inventory</c> (docs/vehicles.md §8.6).</summary>
+    public static SortedDictionary<int, ItemFilter> Filters(BlueprintEntity wagon, string key = "inventory") => ItemFilters.ReadList(wagon.Json[key]?["filters"]);
 
     /// <summary>A cargo wagon's limit: how many slots are open; null for none.</summary>
     public static int? Bar(BlueprintEntity wagon) => Trains.Int(wagon.Json["inventory"]?["bar"]);
 
     /// <summary>Sets (or with null clears) a slot's filter, written as the game writes it ({index, name, quality,
     /// comparator}, docs/quality-filters.md §4); a filter already there keeps its other keys.</summary>
-    public static void SetFilter(BlueprintEntity wagon, int index, ItemFilter? filter)
+    public static void SetFilter(BlueprintEntity wagon, int index, ItemFilter? filter, string key = "inventory")
     {
-        var inventory = Inventory(wagon);
+        var inventory = Inventory(wagon, key);
         var array = inventory["filters"] as JsonArray ?? [];
         ItemFilters.SetAt(array, index, filter, ItemFilters.Indexed);
         if (array.Count > 0 && inventory["filters"] is null) inventory["filters"] = array;
         if (array.Count == 0) inventory.Remove("filters");
-        Settle(wagon, inventory);
+        Settle(wagon, inventory, key);
     }
 
     /// <summary>Sets a cargo wagon's limit (null takes it away); written before the filters, as the game writes it.</summary>
@@ -273,12 +274,28 @@ public static class Vehicles
         vehicle.Json.Insert(at, "copy_color_from_train_stop", copies);
     }
 
-    private static JsonObject Inventory(BlueprintEntity wagon) => wagon.Json["inventory"] as JsonObject ?? [];
+    /// <summary>A spidertron's Auto targeting (vehicles.md §8.3): without a gunner true and with one false when not written.</summary>
+    public static (bool Without, bool With) AutoTargeting(BlueprintEntity vehicle)
+    {
+        var p = vehicle.Json["automatic_targeting_parameters"] as JsonObject;
+        static bool Get(JsonObject? o, string key, bool fallback) => o?[key] is JsonValue v && v.TryGetValue(out bool b) ? b : fallback;
+        return (Get(p, "auto_target_without_gunner", true), Get(p, "auto_target_with_gunner", false));
+    }
+
+    /// <summary>Writes both keys always, as every export does; other keys there are kept.</summary>
+    public static void SetAutoTargeting(BlueprintEntity vehicle, bool without, bool with)
+    {
+        if (vehicle.Json["automatic_targeting_parameters"] is not JsonObject p) vehicle.Json["automatic_targeting_parameters"] = p = new JsonObject();
+        p["auto_target_without_gunner"] = without;
+        p["auto_target_with_gunner"] = with;
+    }
+
+    private static JsonObject Inventory(BlueprintEntity wagon, string key = "inventory") => wagon.Json[key] as JsonObject ?? [];
 
     /// <summary>Writes the inventory back: null once it holds neither a limit nor a filter, as the game writes an untouched wagon.</summary>
-    private static void Settle(BlueprintEntity wagon, JsonObject inventory)
+    private static void Settle(BlueprintEntity wagon, JsonObject inventory, string key = "inventory")
     {
-        if (inventory.Count == 0) wagon.Json["inventory"] = null;
-        else if (!ReferenceEquals(wagon.Json["inventory"], inventory)) wagon.Json["inventory"] = inventory;
+        if (inventory.Count == 0) wagon.Json[key] = null;
+        else if (!ReferenceEquals(wagon.Json[key], inventory)) wagon.Json[key] = inventory;
     }
 }

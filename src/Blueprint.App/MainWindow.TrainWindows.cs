@@ -107,16 +107,25 @@ public partial class MainWindow
     /// The Fuel tab: the locomotive's fuel slots as an insert plan (B6), each slot a fuel it burns and a count. A click
     /// on an empty slot picks a fuel (a full stack); on a filled one, shows its count to set; the right button clears it.
     /// </summary>
-    private void FuelTab(StackPanel column, BlueprintEntity entity, RollingStockArt train)
+    private void FuelTab(StackPanel column, BlueprintEntity entity, RollingStockArt train) =>
+        FuelSlotsRow(column, entity, train.FuelSlots, train.FuelCategories, "the locomotive");
+
+    /// <summary>
+    /// Fuel slots as an insert plan in inventory 1 (the locomotive's, a car's and a tank's, vehicles.md §8.2): a click on
+    /// an empty slot picks a fuel of <paramref name="categories"/> (a full stack); on a filled one, shows its count to
+    /// set; the right button clears it.
+    /// </summary>
+    private void FuelSlotsRow(StackPanel column, BlueprintEntity entity, int count, IReadOnlyList<string> categories, string owner)
     {
-        var fuels = FuelsFor(train);
+        var fuels = FuelsFor(categories);
         var slots = entity.Slots(FuelInventory);
         var row = new StackPanel { Orientation = Orientation.Horizontal };
-        for (int i = 0; i < train.FuelSlots; i++)
+        for (int i = 0; i < count; i++)
         {
             int at = i;
             var held = slots.TryGetValue(at, out var h) ? h : ((string Name, string? Quality)?)null;
-            UIElement? content = null;
+            // An empty slot shows the game's faint fuel mark (car-user.png, tank-user.png).
+            UIElement? content = Faint(QualityIcon(FuelPlaceholder, null));
             if (held is { } fuel)
             {
                 var grid = new Grid { Width = PickerGrid.SlotIcon, Height = PickerGrid.SlotIcon };
@@ -141,7 +150,7 @@ public partial class MainWindow
                         {
                             int stack = _prototypes.Settings.Item(entry.Name)?.StackSize ?? 1;
                             _fuelSlot = at;
-                            Change($"Put {Pretty(entry.Name)} in the locomotive", e => e.SetSlot(FuelInventory, at, entry.Name, quality, stack));
+                            Change($"Put {Pretty(entry.Name)} in {owner}", e => e.SetSlot(FuelInventory, at, entry.Name, quality, stack));
                         }, selectFirst: true);
                 },
                 () =>
@@ -163,15 +172,15 @@ public partial class MainWindow
         }
     }
 
-    /// <summary>The items a locomotive burns: those whose fuel categories meet its own.</summary>
-    private HashSet<string> FuelsFor(RollingStockArt train)
+    /// <summary>The items a burner burns: those whose fuel categories meet its own.</summary>
+    private HashSet<string> FuelsFor(IReadOnlyList<string> categories)
     {
         var fuels = new HashSet<string>(StringComparer.Ordinal);
         if (_prototypes is null) return fuels;
         foreach (var group in _prototypes.Signals.Groups)
             foreach (var row in group.Rows)
                 foreach (var s in row)
-                    if (s.Type == "item" && _prototypes.Settings.Item(s.Name) is { } item && item.Fuel.Any(train.FuelCategories.Contains))
+                    if (s.Type == "item" && _prototypes.Settings.Item(s.Name) is { } item && item.Fuel.Any(categories.Contains))
                         fuels.Add(s.Name);
         return fuels;
     }

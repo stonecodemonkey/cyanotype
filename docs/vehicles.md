@@ -1,6 +1,6 @@
 # Vehicles: cars, tanks and spidertrons
 
-Status: **approved by the user (2026-12-25)**; V1 built and committed (`9dd2c09`). §8, the V2 windows, is **approved by the user (2026-12-26)** after three review rounds. Item 3 of the parity audit's order ([parity-audit.md](parity-audit.md) gaps 7 and 8).
+Status: **approved by the user (2026-12-25)**; V1 built and committed (`9dd2c09`). §8, the V2 windows, is **approved by the user (2026-12-26)** after three review rounds, and **built** (§8.9): 767 tests pass; the game check (§8.7) passed with 0 differences; the user's session is still to run. Item 3 of the parity audit's order ([parity-audit.md](parity-audit.md) gaps 7 and 8).
 
 ## 1. What the game does
 
@@ -238,6 +238,20 @@ Placing and removing equipment is V3. In V2 the grid shows what the blueprint ho
   2. **Ammo filter:** on a placed tank, set the cannon's ammo slot filter; exported. The same question.
   3. **Request:** on a placed spidertron, set a request with Set request; exported. Does it carry `import_from`?
   Answers change only what the designer writes; the windows' layout stands.
+
+### 8.9 As built (2026-12-26)
+
+Built to §8.1 to §8.6 (`MainWindow.VehicleWindows.cs`, `VehicleKeys`, `Requests.SetEnabled`, `Vehicles.SetFilter`'s key, `VehicleArt`'s window parts, `Prototypes.Equipment`, `IconCache.Sprite`). The user's own window shots (2026-12-26, filed as `*-user.png`, `*-grid-user.png` and `*-set-request.png` in `game-reference\windows\vehicles`) added three details, built so:
+- A car-type vehicle with `allow_remote_driving` (the tank, not the car) shows **Drive remotely** under its picture, still, as the locomotive's. The spidertron, which has it too, shows none.
+- The spidertron's label is bold text with a pencil, which turns it into a box (not a box all the time).
+- An empty fuel slot shows the game's faint fuel mark (`empty-fuel-slot.png`), as an empty ammo slot shows its ammo mark; the locomotive's Fuel tab too.
+- The car has no logistics (the user: an early game vehicle, loaded by hand), which §8.1's rule already gives: it has no trash slots.
+
+The grid window's pieces fill their cells on the grid's own grey, as the game draws them.
+
+Tests (`VehicleWindowTests` against the game's exports, and `VehicleTests`): every control writes the export's key and value in the game's order; clearing the last filter gives `null` back; `enabled` only when off and last; deleting the last section drops `request_filters` and Add section gives it back; the ammo picker's categories; fuel slots, trash, grid and Drive remotely from the prototype; the coverage table.
+
+**The game check (2026-12-26, unattended):** `VehiclesGameCheck` (run with `BPD_VEHICLES_CHECK=FILE`) writes the designer's blueprint through the windows' own writers: a car with trunk filters at a quality and at any, an ammo filter and coal; a tank with two ammo filters, solid fuel, logistics off, Trash unrequested, two request sections and logistics while moving off; a spidertron with label, colour, Auto targeting, an ammo filter, a trunk filter and a request. `tools/vehicles-check` built it through the cursor and exported it. The one difference was the colour's numbers: the game keeps colours in single precision (0.2 comes back as 0.20000000298023224), so the colour flyout now writes them so, for every building with a colour. After that, **0 differences in 4 entities**. Copies of the blueprint and results: `v2-check-designer.txt`, `v2-check-results.txt` in `game-reference\windows\vehicles`.
 
 ### 8.8 Left for later
 

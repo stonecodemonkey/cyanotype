@@ -116,11 +116,13 @@ public partial class MainWindow
     /// frame (the pad's "Controlled by circuit network", the hub's "Requests for construction"); <paramref name="orbital"/>
     /// opens the hub's "Set orbital request" in place of Set request.
     /// </summary>
-    private FrameworkElement SectionsBlock(BlueprintEntity entity, bool robotsOnly, FrameworkElement? lead = null, bool orbital = false, bool signals = false)
+    private FrameworkElement SectionsBlock(BlueprintEntity entity, bool robotsOnly, FrameworkElement? lead = null, bool orbital = false, bool signals = false,
+        bool noneIsNone = false)
     {
         var sections = Requests.Read(entity.Json);
-        // A building that came with none (an older blueprint) shows one empty section, written once a slot is set.
-        if (sections.Count == 0) sections = [new RequestSection(0, null, 1, true, new Dictionary<int, RequestFilter>())];
+        // A building that came with none (an older blueprint) shows one empty section, written once a slot is set; a
+        // vehicle with none had its sections deleted, and shows only Add section (vehicles.md §8.4).
+        if (sections.Count == 0 && !noneIsNone) sections = [new RequestSection(0, null, 1, true, new Dictionary<int, RequestFilter>())];
         var block = new StackPanel();
         if (lead is not null) block.Children.Add(lead);
         foreach (var section in sections)
@@ -132,7 +134,7 @@ public partial class MainWindow
         add.Click += (_, _) => Change(entity, $"Added a section to {Pretty(entity.Name)}", e =>
         {
             if (signals && Requests.Sections(e.Json) is null) Requests.CombinatorSections(e.Json); // a combinator's go in its control_behavior
-            if (Requests.Sections(e.Json) is not { Count: > 0 }) Requests.AddSection(e.Json); // the shown empty section becomes real first
+            if (!noneIsNone && Requests.Sections(e.Json) is not { Count: > 0 }) Requests.AddSection(e.Json); // the shown empty section becomes real first
             Requests.AddSection(e.Json);
         });
         block.Children.Add(add);
@@ -231,14 +233,14 @@ public partial class MainWindow
         if (_history is null) return;
         string? group = Requests.Read(entity.Json).FirstOrDefault(s => s.Position == position)?.Group;
         var others = group is null ? [] : _history.Blueprint.Entities.Where(e => e.Json != entity.Json && Requests.InGroup([e.Json], group).Any()).ToList();
-        var change = new ChangeEntities(description, [entity, .. others], e =>
+        var change = new ChangeEntities(description, [entity, .. others], KeepVehicleKeys(e =>
         {
             if (e.Json == entity.Json) edit(e.Json);
             if (group is null) return;
             var filters = Requests.FiltersOf(entity.Json, position);
             foreach (var (_, at) in Requests.InGroup([e.Json], group).ToList())
                 if (!(e.Json == entity.Json && at == position)) Requests.SetFilters(e.Json, at, filters);
-        });
+        }));
         if (!change.IsEmpty) _history.Apply(change);
     }
 

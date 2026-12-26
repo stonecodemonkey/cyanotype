@@ -413,7 +413,7 @@ public partial class MainWindow
                 {
                     "item_count" => s => s.Type == "item",
                     "fluid_count" => s => s.Type == "fluid",
-                    "fuel_item_count_all" or "fuel_item_count_any" when owner.Train is { } t && FuelsFor(t) is var fuels => s => s.Type == "item" && fuels.Contains(s.Name),
+                    "fuel_item_count_all" or "fuel_item_count_any" when owner.Train is { } t && FuelsFor(t.FuelCategories) is var fuels => s => s.Type == "item" && fuels.Contains(s.Name),
                     _ => null,
                 };
                 var read = Condition.Read(condition["condition"]);

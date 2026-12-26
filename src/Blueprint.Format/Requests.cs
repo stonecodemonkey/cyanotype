@@ -71,12 +71,47 @@ public static class Requests
 
     public static void SetFlag(JsonObject entity, string key, bool value)
     {
-        if (value) RequestFilters(entity)[key] = true;
+        if (value)
+        {
+            RequestFilters(entity)[key] = true;
+            EnabledLast(entity);
+        }
         else if (entity["request_filters"] is JsonObject rf)
         {
             rf.Remove(key);
             Tidy(entity);
         }
+    }
+
+    /// <summary>
+    /// A vehicle's "Vehicle logistics" (docs/vehicles.md §8.4): <c>request_filters.enabled</c>, true by default and
+    /// written only when false, the opposite of the other flags.
+    /// </summary>
+    public static bool Enabled(JsonObject entity) =>
+        entity["request_filters"] is not JsonObject rf || rf["enabled"] is not JsonValue v || !v.TryGetValue(out bool b) || b;
+
+    /// <summary>Sets it; <c>enabled</c> always goes last in <c>request_filters</c>, as the game writes it whichever was set first.</summary>
+    public static void SetEnabled(JsonObject entity, bool enabled)
+    {
+        if (!enabled)
+        {
+            RequestFilters(entity)["enabled"] = false;
+            EnabledLast(entity);
+        }
+        else if (entity["request_filters"] is JsonObject rf)
+        {
+            rf.Remove("enabled");
+            Tidy(entity);
+        }
+    }
+
+    /// <summary>Moves <c>enabled</c> to the end of <c>request_filters</c> (after sections and trash_not_requested, the export run).</summary>
+    private static void EnabledLast(JsonObject entity)
+    {
+        if (entity["request_filters"] is not JsonObject rf || !rf.ContainsKey("enabled") || rf.IndexOf("enabled") == rf.Count - 1) return;
+        var node = rf["enabled"]?.DeepClone();
+        rf.Remove("enabled");
+        rf["enabled"] = node;
     }
 
     /// <summary>

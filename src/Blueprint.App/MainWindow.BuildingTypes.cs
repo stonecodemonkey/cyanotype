@@ -317,9 +317,11 @@ public partial class MainWindow
             _keepWindow = true;
             try
             {
+                // The game keeps a colour in single precision and exports it so (0.2 as 0.20000000298023224, the vehicles check, 2026-12-26).
+                static double Single(byte v) => (double)(float)(v / 255.0);
                 Change($"Changed the {Pretty(entity.Name).ToLowerInvariant()}'s colour", e => e.Json["color"] = new JsonObject
                 {
-                    ["r"] = Math.Round(rgb[0] / 255.0, 6), ["g"] = Math.Round(rgb[1] / 255.0, 6), ["b"] = Math.Round(rgb[2] / 255.0, 6), ["a"] = 1,
+                    ["r"] = Single(rgb[0]), ["g"] = Single(rgb[1]), ["b"] = Single(rgb[2]), ["a"] = 1,
                 });
             }
             finally { _keepWindow = false; }
