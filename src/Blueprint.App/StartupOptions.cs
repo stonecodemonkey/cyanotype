@@ -54,6 +54,9 @@ public sealed record StartupOptions
 
     /// <summary>Dev: open the library with this item selected (a full path in it) in place of the last selection.</summary>
     public string? Select { get; init; }
+
+    /// <summary>Dev: open the palette before a screenshot (it is remembered, as E would).</summary>
+    public bool Palette { get; init; }
     /// <summary>Close the blueprint before a screenshot (docs/library-panel.md).</summary>
     public bool CloseBlueprint { get; init; }
     /// <summary>With <see cref="Planner"/>: opens a pair's picker, "from:INDEX" or "to:INDEX"; ":N" after it also opens
@@ -122,6 +125,7 @@ public sealed record StartupOptions
                 case "--hide-library": o = o with { HideLibrary = true }; break;
                 case "--window": o = o with { Window = true }; break;
                 case "--select": o = o with { Select = Next() }; break;
+                case "--palette": o = o with { Palette = true }; break;
                 case "--close-blueprint": o = o with { CloseBlueprint = true }; break;
                 case "--tool-box": o = o with { ToolBox = Next() }; break;
                 case "--tool-filters": o = o with { ToolFilters = Next() }; break;

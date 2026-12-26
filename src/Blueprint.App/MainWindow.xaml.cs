@@ -225,6 +225,7 @@ public partial class MainWindow : Window
                 File.WriteAllLines(Path.ChangeExtension(path, ".bench.txt"), lines);
             }
         }
+        if (_options.Palette) SetPaletteOpen(true);
         await Task.Delay(2500); // icons and sprites load in the background
         FrameworkElement shot = Canvas;
         if (_options.ModBuilding is { } modBuilding)
