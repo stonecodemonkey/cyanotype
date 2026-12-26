@@ -254,6 +254,11 @@ public partial class MainWindow : Window
                     _circuitOpen = _logisticOpen = true;
                     ShowSettings();
                 }
+                if (_options.Grid)
+                {
+                    _gridView = true;
+                    ShowSettings();
+                }
             }
             await Task.Delay(1500);
             ResolvePaletteIcons();

@@ -105,11 +105,11 @@ public sealed class VehicleTests
         Assert.IsFalse(car.RemoteDriving);
         var tank = Car("tank");
         Assert.AreEqual((80, 2, 20), (tank.InventorySize, tank.FuelSlots, tank.Trash));
-        Assert.AreEqual(new EquipmentGridSize("medium-equipment-grid", 6, 8), tank.Grid);
+        Assert.AreEqual(("medium-equipment-grid", 6, 8), (tank.Grid!.Name, tank.Grid.Width, tank.Grid.Height));
         Assert.IsTrue(tank.RemoteDriving);
         var spider = Car("spidertron");
         Assert.AreEqual((80, 0, 20), (spider.InventorySize, spider.FuelSlots, spider.Trash));
-        Assert.AreEqual(new EquipmentGridSize("spidertron-equipment-grid", 10, 6), spider.Grid);
+        Assert.AreEqual(("spidertron-equipment-grid", 10, 6), (spider.Grid!.Name, spider.Grid.Width, spider.Grid.Height));
     }
 
     [TestMethod]

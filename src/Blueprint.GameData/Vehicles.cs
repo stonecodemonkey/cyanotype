@@ -110,7 +110,12 @@ public sealed record VehicleArt(bool Spider, Box Collision, Box Selection, Tint 
         EquipmentGridSize? grid = null;
         if (p.TryGetProperty("equipment_grid", out var eg) && eg.ValueKind == JsonValueKind.String
             && raw.TryGetProperty("equipment-grid", out var grids) && grids.TryGetProperty(eg.GetString()!, out var gp))
-            grid = new EquipmentGridSize(eg.GetString()!, Int(gp, "width", 0), Int(gp, "height", 0));
+            grid = new EquipmentGridSize(eg.GetString()!, Int(gp, "width", 0), Int(gp, "height", 0))
+            {
+                Categories = gp.TryGetProperty("equipment_categories", out var gc) && gc.ValueKind == JsonValueKind.Array
+                    ? gc.EnumerateArray().Where(c => c.ValueKind == JsonValueKind.String).Select(c => c.GetString()!).ToList() : [],
+                Locked = gp.TryGetProperty("locked", out var lk) && lk.ValueKind == JsonValueKind.True,
+            };
         return art with
         {
             InventorySize = Int(p, "inventory_size", 0), FuelSlots = fuel, FuelCategories = categories, Guns = guns, Grid = grid,
@@ -299,7 +304,55 @@ public sealed record SpiderLegArt(double MountX, double MountY, double GroundX, 
 public sealed record VehicleGun(string Name, IReadOnlyList<string> AmmoCategories);
 
 /// <summary>A vehicle's equipment grid prototype: its name and size in cells.</summary>
-public sealed record EquipmentGridSize(string Name, int Width, int Height);
+public sealed record EquipmentGridSize(string Name, int Width, int Height)
+{
+    /// <summary>The equipment categories it takes (<c>equipment_categories</c>).</summary>
+    public IReadOnlyList<string> Categories { get; init; } = [];
+
+    /// <summary><c>locked</c>: the user can't put equipment in or take it out.</summary>
+    public bool Locked { get; init; }
+
+    /// <summary>Its size at a quality: each way grown by the quality's bonus (vehicles.md §9.1; the run: a legendary tank's is 11×13).</summary>
+    public (int Width, int Height) At(QualityInfo? quality) =>
+        (Width + (quality?.GridWidthBonus ?? 0), Height + (quality?.GridHeightBonus ?? 0));
+
+    /// <summary>
+    /// Whether <paramref name="art"/> fits with its top-left at (x, y) in a grid of <paramref name="size"/> (§9.1): the grid
+    /// isn't locked and takes one of its categories, and every cell it covers is inside and not in <paramref name="taken"/>.
+    /// </summary>
+    public bool Fits(EquipmentArt art, int x, int y, (int Width, int Height) size, IReadOnlySet<(int X, int Y)> taken)
+    {
+        if (Locked || !art.Categories.Any(Categories.Contains)) return false;
+        foreach (var (cx, cy) in art.Cells())
+        {
+            int gx = x + cx, gy = y + cy;
+            if (gx < 0 || gy < 0 || gx >= size.Width || gy >= size.Height || taken.Contains((gx, gy))) return false;
+        }
+        return true;
+    }
+}
 
 /// <summary>A piece of equipment as a grid draws it: its shape's size in cells and its <c>sprite</c>.</summary>
-public sealed record EquipmentArt(int Width, int Height, SpriteLayer? Sprite);
+public sealed record EquipmentArt(int Width, int Height, SpriteLayer? Sprite)
+{
+    /// <summary>Its categories (<c>categories</c>): it fits a grid that takes one of them.</summary>
+    public IReadOnlyList<string> Categories { get; init; } = [];
+
+    /// <summary>A <c>manual</c> shape's cells; null for a <c>full</c> one, which covers its width × height.</summary>
+    public IReadOnlyList<(int X, int Y)>? Points { get; init; }
+
+    /// <summary>The item it stands for in <c>items</c> (<c>take_result</c>, else its own name).</summary>
+    public string Item { get; init; } = "";
+
+    /// <summary>The cells it covers, from its top-left corner.</summary>
+    public IEnumerable<(int X, int Y)> Cells()
+    {
+        if (Points is { } points)
+        {
+            foreach (var p in points) yield return p;
+            yield break;
+        }
+        for (int y = 0; y < Height; y++)
+            for (int x = 0; x < Width; x++) yield return (x, y);
+    }
+}

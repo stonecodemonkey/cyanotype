@@ -102,6 +102,11 @@ public sealed record QualityInfo(string Name, int Level, IconLayer? Icon, double
 
     /// <summary>A fluid wagon's capacity at this quality, where its prototype lets quality count (<c>fluid_wagon_capacity_multiplier</c>, defaulted the same way).</summary>
     public double FluidWagonCapacity { get; init; } = 1;
+
+    /// <summary>What an equipment grid grows by at this quality, each way (<c>equipment_grid_width_bonus</c>, <c>_height_bonus</c>; its level by default).</summary>
+    public int GridWidthBonus { get; init; }
+
+    public int GridHeightBonus { get; init; }
 }
 
 /// <summary>A tab of a recipe picker: an item group's icon and its rows (subgroups) of recipe names.</summary>
@@ -119,6 +124,9 @@ public sealed record ItemFacts(int StackSize, string ImportFrom, bool Robot)
 
     /// <summary>An ammo item's <c>ammo_category</c>; null for an item that isn't ammo.</summary>
     public string? AmmoCategory { get; init; }
+
+    /// <summary>The equipment it puts in a grid (<c>place_as_equipment_result</c>); null for none.</summary>
+    public string? PlacesEquipment { get; init; }
 }
 
 /// <summary>Recipes, modules and qualities, read from the dump, and what goes in what.</summary>
@@ -128,6 +136,18 @@ public sealed class MachineSettings
 
     /// <summary>An item's request facts; null for a name that is no item.</summary>
     public ItemFacts? Item(string name) => _items.GetValueOrDefault(name);
+
+    /// <summary>
+    /// An item's place in the game's menus as one key that sorts as the menus do: its group's order, its subgroup's
+    /// order, its own order, its name (vehicles.md §9.3); null for an item the menus don't hold.
+    /// </summary>
+    public string? MenuKey(string item)
+    {
+        if (!_menuOrder.TryGetValue("item:" + item, out var k)) return null;
+        string group = _groups.TryGetValue(k.Group, out var g) ? g.Order : "";
+        string sub = _subgroups.TryGetValue(k.Subgroup, out var s) ? s.Order : "";
+        return string.Join('\u0001', group, sub, k.Order, item);
+    }
 
     // Each item's and fluid's place in the game's menus ("item:iron-plate"): group, subgroup, then order.
     private readonly Dictionary<string, (string Group, string Subgroup, string Order)> _menuOrder = new(StringComparer.Ordinal);
@@ -313,6 +333,7 @@ public sealed class MachineSettings
                 Fuel = fuel,
                 Weight = item.TryGetProperty("weight", out var wt) && wt.ValueKind == JsonValueKind.Number ? wt.GetDouble() : null,
                 AmmoCategory = item.TryGetProperty("ammo_category", out var ac) && ac.ValueKind == JsonValueKind.String ? ac.GetString() : null,
+                PlacesEquipment = item.TryGetProperty("place_as_equipment_result", out var pe) && pe.ValueKind == JsonValueKind.String ? pe.GetString() : null,
             };
         }
         foreach (var (key, proto) in products)
@@ -405,6 +426,8 @@ public sealed class MachineSettings
                     ModuleSpeed = Bonus("module_speed_multiplier", multiplier),
                     CargoWagonInventory = Bonus("cargo_wagon_inventory_size_multiplier", multiplier),
                     FluidWagonCapacity = Bonus("fluid_wagon_capacity_multiplier", multiplier),
+                    GridWidthBonus = (int)Bonus("equipment_grid_width_bonus", level),
+                    GridHeightBonus = (int)Bonus("equipment_grid_height_bonus", level),
                 });
             }
         settings.Qualities = qualities.OrderBy(q => q.Level).ThenBy(q => q.Name, StringComparer.Ordinal).ToList();

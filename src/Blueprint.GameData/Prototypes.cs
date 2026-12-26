@@ -716,6 +716,11 @@ public sealed class Prototypes
     /// <summary>A piece of equipment by name (any of the equipment types), as an equipment grid draws it; null for none.</summary>
     public EquipmentArt? Equipment(string name) => _equipment.GetValueOrDefault(name);
 
+    private HashSet<string>? _equipmentItems;
+
+    /// <summary>The items a grid gives back for its pieces: each equipment's <c>take_result</c>, else its own name.</summary>
+    public IReadOnlySet<string> EquipmentItems => _equipmentItems ??= _equipment.Values.Select(e => e.Item).ToHashSet(StringComparer.Ordinal);
+
     /// <summary>Every equipment prototype: the types with a <c>shape</c> and a <c>sprite</c> (night-vision-equipment, roboport-equipment, ...).</summary>
     private static void ReadEquipment(JsonElement raw, Dictionary<string, EquipmentArt> into)
     {
@@ -728,7 +733,23 @@ public sealed class Prototypes
                 int w = shape.TryGetProperty("width", out var sw) && sw.ValueKind == JsonValueKind.Number ? sw.GetInt32() : 1;
                 int h = shape.TryGetProperty("height", out var sh) && sh.ValueKind == JsonValueKind.Number ? sh.GetInt32() : 1;
                 var sprite = p.Value.TryGetProperty("sprite", out var s) ? SpriteReader.ReadLayer(s, 0) : null;
-                into[p.Name] = new EquipmentArt(w, h, sprite);
+                List<(int, int)>? points = null;
+                if (shape.TryGetProperty("type", out var st) && st.ValueKind == JsonValueKind.String && st.GetString() == "manual"
+                    && shape.TryGetProperty("points", out var pts) && pts.ValueKind == JsonValueKind.Array)
+                {
+                    points = [];
+                    foreach (var pt in pts.EnumerateArray())
+                        if (pt.ValueKind == JsonValueKind.Array && pt.GetArrayLength() >= 2) points.Add((pt[0].GetInt32(), pt[1].GetInt32()));
+                        else if (pt.ValueKind == JsonValueKind.Object && pt.TryGetProperty("x", out var px) && pt.TryGetProperty("y", out var py))
+                            points.Add((px.GetInt32(), py.GetInt32()));
+                }
+                into[p.Name] = new EquipmentArt(w, h, sprite)
+                {
+                    Categories = p.Value.TryGetProperty("categories", out var cs) && cs.ValueKind == JsonValueKind.Array
+                        ? cs.EnumerateArray().Where(c => c.ValueKind == JsonValueKind.String).Select(c => c.GetString()!).ToList() : [],
+                    Points = points,
+                    Item = p.Value.TryGetProperty("take_result", out var tr) && tr.ValueKind == JsonValueKind.String ? tr.GetString()! : p.Name,
+                };
             }
         }
     }

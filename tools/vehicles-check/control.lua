@@ -6,6 +6,9 @@
 --   ITEM <name> <x,y> <o>              a vehicle placed from its item at a cursor below and left of the origin
 --   CAN <name> <true|false>            can_build_from_cursor with the item over an iron chest
 --   ERR <what> <message>
+-- With data.mode = "grid" (V3, vehicles.md §9.5) it builds data.designer and data.misordered instead, each in three
+-- stages: revived vehicles exported at once (BUILT <case>-ghosts, their pieces still equipment ghosts), then every
+-- equipment ghost revived, data.fuel put in each tank and the item-request proxies destroyed (BUILT <case>).
 -- Only documented API (doc-html/runtime-api.json).
 
 local data = require("data")
@@ -94,10 +97,39 @@ local function items()
   end
 end
 
+-- V3: a blueprint built through the cursor; vehicles revived, exported, then their pieces revived and fuel put in.
+local function grid_case(case, text, at)
+  player.teleport({ at[1] - 4, at[2] - 4 }, surface)
+  player.cursor_stack.import_stack(text)
+  player.build_from_cursor({ position = at })
+  player.clear_cursor()
+  local area = { { at[1] - 20, at[2] - 20 }, { at[1] + 30, at[2] + 20 } }
+  local vehicles = {}
+  for _, g in pairs(surface.find_entities_filtered({ area = area, type = "entity-ghost" })) do
+    local _, entity = g.revive()
+    if entity and entity.grid then vehicles[#vehicles + 1] = entity end
+  end
+  export_area(case .. "-ghosts", area)
+  for _, v in pairs(vehicles) do
+    for _, eq in pairs(v.grid.equipment) do
+      if eq.type == "equipment-ghost" then try("grid.revive " .. case, function() v.grid.revive(eq) end) end
+    end
+    local fuel = v.get_inventory(defines.inventory.fuel)
+    if fuel then
+      for _, f in ipairs(data.fuel) do fuel[f.slot].set_stack({ name = f.name, count = f.count }) end
+    end
+  end
+  for _, p in pairs(surface.find_entities_filtered({ area = area, type = "item-request-proxy" })) do p.destroy() end
+  export_area(case, area)
+end
+
 script.on_event(defines.events.on_tick, function(e)
   if e.tick == 30 then
     player = game.players[1]
     try("prepare", prepare)
+  elseif e.tick == 60 and data.mode == "grid" then
+    try("designer", grid_case, "designer", data.designer, { 40, 40 })
+    try("misordered", grid_case, "misordered", data.misordered, { 40, 100 })
   elseif e.tick == 60 then
     try("built", built)
     try("lone", lone)

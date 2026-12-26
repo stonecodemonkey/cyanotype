@@ -1,6 +1,9 @@
 """The vehicles check (docs/vehicles.md section 7): the designer's blueprint against what the game built from it.
 
-    python compare.py DESIGNER.txt RESULTS.txt
+    python compare.py DESIGNER.txt RESULTS.txt [CASE]
+
+CASE (default designer) picks the BUILT line; for V3 (vehicles.md §9.5) also misordered, against the
+generator's .misordered.txt, and designer-ghosts or misordered-ghosts, compared on grid and grid_count only.
 
 Positions are compared relative to the iron chest (the game moves a blueprint on export); every other key must
 match, in the same order. Prints each difference, then the GHOST, ITEM and CAN lines for reading.
@@ -22,8 +25,16 @@ def entities(text):
 
 designer = entities(open(sys.argv[1]).read())
 lines = open(sys.argv[2]).read().splitlines()
-built = next(l for l in lines if l.startswith('BUILT designer '))[len('BUILT designer '):]
+case = sys.argv[3] if len(sys.argv) > 3 else 'designer'
+built = next(l for l in lines if l.startswith('BUILT ' + case + ' '))[len('BUILT ' + case + ' '):]
 game = entities(built)
+if case.endswith('-ghosts'):
+    # The vehicles' pieces only: their fuel still came from the request proxy, in the blueprint's order.
+    def pieces(e):
+        counts = [i for i in e.get('items', []) if 'grid_count' in i.get('items', {})]
+        return {'grid': e.get('grid'), 'counts': [(i['id'], i['items']['grid_count']) for i in counts]}
+    designer = [(k, pieces(e)) for k, e in designer]
+    game = [(k, pieces(e)) for k, e in game]
 diffs = 0
 gd = dict(game)
 for key, e in designer:

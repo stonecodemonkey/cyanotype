@@ -45,6 +45,7 @@ public partial class MainWindow
     {
         if (!_gridView || !SettingsOpen) return false;
         _gridView = false;
+        if (CursorEquipment is not null) SetCursorItem(null); // going back empties the cursor (§9.2 1)
         ShowSettings();
         return true;
     }
@@ -69,7 +70,7 @@ public partial class MainWindow
         if (car.FuelSlots > 0)
         {
             column.Children.Add(Rule());
-            FuelSlotsRow(column, entity, car.FuelSlots, car.FuelCategories, "the " + Pretty(entity.Name).ToLowerInvariant());
+            FuelSlotsRow(column, entity, car.FuelSlots, car.FuelCategories, "the " + Pretty(entity.Name).ToLowerInvariant(), SettleVehicleItems);
         }
         column.Children.Add(Rule());
         column.Children.Add(GunsRow(entity, car));
@@ -186,7 +187,7 @@ public partial class MainWindow
             var button = new Button
             {
                 Style = (Style)FindResource("PaletteTitleButton"), Content = "\uE80A", Width = 40, Height = 40, Margin = new Thickness(8, 40, 0, 0),
-                VerticalAlignment = VerticalAlignment.Top, ToolTip = $"Equipment grid ({grid.Width}×{grid.Height})",
+                VerticalAlignment = VerticalAlignment.Top, ToolTip = $"Equipment grid ({GridSizeOf(entity, grid).Width}×{GridSizeOf(entity, grid).Height})",
             };
             button.Click += (_, _) =>
             {
@@ -266,9 +267,48 @@ public partial class MainWindow
         return column;
     }
 
-    // ---- §8.5 The equipment grid ----
+    // ---- §8.5, §9 The equipment grid ----
 
-    /// <summary>The grid window: Ghost cursor selection, then Enable logistics while moving, the grid read-only, its size.</summary>
+    /// <summary>The vehicle's grid size at its quality (§9.1: each way grown by the quality's bonus).</summary>
+    private (int Width, int Height) GridSizeOf(BlueprintEntity entity, EquipmentGridSize grid) =>
+        grid.At(_prototypes?.Settings.Quality(entity.Quality ?? "normal"));
+
+    /// <summary>The equipment in the cursor (an item that places equipment, from Ghost cursor selection), else null.</summary>
+    private (string Equipment, EquipmentArt Art, string? Quality)? CursorEquipment =>
+        _cursorItem is { } c && _prototypes?.Settings.Item(c.Item)?.PlacesEquipment is { } name && _prototypes.Equipment(name) is { } art
+            ? (name, art, c.Quality is "normal" ? null : c.Quality) : null;
+
+    /// <summary>The cells each piece covers: known pieces by their shape, unknown ones by their one cell (§9.2 5).</summary>
+    private List<(GridPiece Piece, EquipmentArt? Art, List<(int X, int Y)> Cells)> PieceCells(BlueprintEntity entity) =>
+        EquipmentGrid.Pieces(entity.Json).Select(p =>
+        {
+            var art = _prototypes?.Equipment(p.Name);
+            var cells = art is null ? [(p.X, p.Y)] : art.Cells().Select(c => (p.X + c.X, p.Y + c.Y)).ToList();
+            return (p, art, cells);
+        }).ToList();
+
+    /// <summary>Whether a piece fits with its top-left at (x, y): inside the grid, of a category it takes, over no other piece.</summary>
+    private static bool Fits(EquipmentArt art, int x, int y, (int Width, int Height) size, EquipmentGridSize grid,
+        IEnumerable<(GridPiece Piece, EquipmentArt? Art, List<(int X, int Y)> Cells)> pieces) =>
+        grid.Fits(art, x, y, size, pieces.SelectMany(p => p.Cells).ToHashSet());
+
+    /// <summary>The top-left cell of a piece held centred under the mouse (§9.2 3): floor(mouse ÷ cell − size ÷ 2 + 0.5).</summary>
+    private static (int X, int Y) HeldAt(Point mouse, EquipmentArt art) =>
+        ((int)Math.Floor(mouse.X / GridCell - art.Width / 2.0 + 0.5), (int)Math.Floor(mouse.Y / GridCell - art.Height / 2.0 + 0.5));
+
+    /// <summary>Rewrites a vehicle's <c>items</c> after a grid or fuel edit (§9.3), by the game data.</summary>
+    private void SettleVehicleItems(BlueprintEntity e)
+    {
+        if (_prototypes is not { } protos) return;
+        EquipmentGrid.SettleItems(e, name => protos.Equipment(name)?.Item, protos.EquipmentItems.Contains,
+            protos.Settings.MenuKey, q => protos.Settings.Quality(q)?.Level);
+    }
+
+    /// <summary>
+    /// The grid window: Ghost cursor selection, then Enable logistics while moving and the grid at the vehicle's quality
+    /// (§9.2). Equipment from Ghost cursor selection follows the mouse, green where it fits and red where it doesn't; a
+    /// click places it. A click on a piece, left or right, with nothing in the cursor takes it out.
+    /// </summary>
     private void GridColumns(BlueprintEntity entity, EquipmentGridSize grid)
     {
         BuildingTitle.Text = $"{Pretty(entity.Name)} Equipment grid";
@@ -280,55 +320,129 @@ public partial class MainWindow
             e => e.Json["enable_logistics_while_moving"] = box.IsChecked == true);
         column.Children.Add(box);
 
-        var canvas = new System.Windows.Controls.Canvas { Width = grid.Width * GridCell, Height = grid.Height * GridCell, HorizontalAlignment = HorizontalAlignment.Left };
-        for (int y = 0; y < grid.Height; y++)
-            for (int x = 0; x < grid.Width; x++)
+        var size = GridSizeOf(entity, grid);
+        var pieces = PieceCells(entity);
+        int outside = pieces.Count(p => p.Cells.Any(c => c.X < 0 || c.Y < 0 || c.X >= size.Width || c.Y >= size.Height));
+        // The canvas grows to show pieces past the grid's edge (§9.2 6).
+        int right = Math.Max(size.Width, pieces.SelectMany(p => p.Cells).Select(c => c.X + 1).DefaultIfEmpty(0).Max());
+        int bottom = Math.Max(size.Height, pieces.SelectMany(p => p.Cells).Select(c => c.Y + 1).DefaultIfEmpty(0).Max());
+        var canvas = new System.Windows.Controls.Canvas
+        {
+            Width = right * GridCell, Height = bottom * GridCell, HorizontalAlignment = HorizontalAlignment.Left, Background = Brushes.Transparent,
+        };
+        for (int y = 0; y < size.Height; y++)
+            for (int x = 0; x < size.Width; x++)
             {
-                var cell = new Border { Style = (Style)FindResource("PickerEmptySlot"), Width = GridCell, Height = GridCell };
+                var cell = new Border { Style = (Style)FindResource("PickerEmptySlot"), Width = GridCell, Height = GridCell, IsHitTestVisible = false };
                 System.Windows.Controls.Canvas.SetLeft(cell, x * GridCell);
                 System.Windows.Controls.Canvas.SetTop(cell, y * GridCell);
                 canvas.Children.Add(cell);
             }
-        if (entity.Json["grid"] is JsonArray pieces)
-            foreach (var piece in pieces.OfType<JsonObject>())
+        var backing = new SolidColorBrush(Color.FromRgb(0x3A, 0x3A, 0x3A));
+        var red = new SolidColorBrush(Color.FromArgb(0xA0, 0xB0, 0x30, 0x30));
+        foreach (var (piece, art, cells) in pieces)
+        {
+            bool fits = cells.All(c => c.X >= 0 && c.Y >= 0 && c.X < size.Width && c.Y < size.Height);
+            // The backing covers only the cells the shape covers (a manual shape's points).
+            foreach (var (cx, cy) in cells)
             {
-                if (Str(piece["equipment"]?["name"]) is not { } name) continue;
-                string? quality = Str(piece["equipment"]?["quality"]);
-                int px = Int(piece["position"]?["x"]) ?? 0, py = Int(piece["position"]?["y"]) ?? 0;
-                var art = _prototypes?.Equipment(name);
-                int w = art?.Width ?? 1, h = art?.Height ?? 1;
-                var face = new Grid();
-                if (art?.Sprite is { } sprite)
-                {
-                    var image = new Image { Stretch = Stretch.Uniform };
-                    RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
-                    _settingsSprites.Add((image, sprite));
-                    face.Children.Add(image);
-                }
-                else face.Children.Add(QualityIcon(_prototypes?.SignalIcon("item", name), null));
-                if (quality is not null and not "normal")
-                {
-                    var mark = QualityIcon(null, quality, 24);
-                    if (mark is FrameworkElement m) { m.HorizontalAlignment = HorizontalAlignment.Left; m.VerticalAlignment = VerticalAlignment.Bottom; }
-                    face.Children.Add(mark);
-                }
-                var shape = new Border
-                {
-                    // The equipment fills its cells, its own picture on the grid (spidertron-grid-user.png).
-                    Width = w * GridCell, Height = h * GridCell, Child = face, Padding = new Thickness(1),
-                    Background = new SolidColorBrush(Color.FromRgb(0x3A, 0x3A, 0x3A)),
-                    ToolTip = Pretty(name) + (quality is not null and not "normal" ? $" ({quality})" : ""),
-                };
-                System.Windows.Controls.Canvas.SetLeft(shape, px * GridCell);
-                System.Windows.Controls.Canvas.SetTop(shape, py * GridCell);
-                canvas.Children.Add(shape);
+                var under = new Border { Width = GridCell, Height = GridCell, Background = fits ? backing : red, IsHitTestVisible = false };
+                System.Windows.Controls.Canvas.SetLeft(under, cx * GridCell);
+                System.Windows.Controls.Canvas.SetTop(under, cy * GridCell);
+                canvas.Children.Add(under);
             }
+            int w = art?.Width ?? 1, h = art?.Height ?? 1;
+            var face = new Grid { Width = w * GridCell, Height = h * GridCell, IsHitTestVisible = false };
+            if (art?.Sprite is { } sprite)
+            {
+                var image = new Image { Stretch = Stretch.Uniform, Margin = new Thickness(1) };
+                RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
+                _settingsSprites.Add((image, sprite));
+                face.Children.Add(image);
+            }
+            else if (art is not null) face.Children.Add(QualityIcon(_prototypes?.SignalIcon("item", art.Item), null));
+            else face.Children.Add(new TextBlock
+            {
+                Text = Pretty(piece.Name), FontSize = 8, TextWrapping = TextWrapping.Wrap, Foreground = (Brush)FindResource("TextBrush"),
+                VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center,
+            });
+            if (piece.Quality is not null)
+            {
+                var mark = QualityIcon(null, piece.Quality, 24);
+                if (mark is FrameworkElement m) { m.HorizontalAlignment = HorizontalAlignment.Left; m.VerticalAlignment = VerticalAlignment.Bottom; }
+                face.Children.Add(mark);
+            }
+            System.Windows.Controls.Canvas.SetLeft(face, piece.X * GridCell);
+            System.Windows.Controls.Canvas.SetTop(face, piece.Y * GridCell);
+            canvas.Children.Add(face);
+        }
+
+        // The held piece's outline, green where it fits, red where it doesn't (§9.2 3).
+        var hover = new System.Windows.Controls.Canvas { IsHitTestVisible = false };
+        canvas.Children.Add(hover);
+        void ShowHover(Point mouse)
+        {
+            hover.Children.Clear();
+            if (CursorEquipment is not { } held) return;
+            var (x, y) = HeldAt(mouse, held.Art);
+            var brush = new SolidColorBrush(Fits(held.Art, x, y, size, grid, pieces) ? Color.FromArgb(0x70, 0x40, 0xC0, 0x40) : Color.FromArgb(0x70, 0xD0, 0x30, 0x30));
+            foreach (var (cx, cy) in held.Art.Cells())
+            {
+                var r = new Border { Width = GridCell, Height = GridCell, Background = brush };
+                System.Windows.Controls.Canvas.SetLeft(r, (x + cx) * GridCell);
+                System.Windows.Controls.Canvas.SetTop(r, (y + cy) * GridCell);
+                hover.Children.Add(r);
+            }
+        }
+        // The piece under a cell: the last in grid's order covering it, so the top one of overlapping pieces (§9.2 6).
+        GridPiece? PieceAt(Point mouse)
+        {
+            int cx = (int)Math.Floor(mouse.X / GridCell), cy = (int)Math.Floor(mouse.Y / GridCell);
+            return pieces.LastOrDefault(p => p.Cells.Contains((cx, cy))).Piece;
+        }
+        void TakeOut(GridPiece piece) => Change($"Took {Pretty(piece.Name)} out of the grid", e =>
+        {
+            EquipmentGrid.Remove(e, piece.Index);
+            SettleVehicleItems(e);
+        });
+        canvas.MouseMove += (_, e) => ShowHover(e.GetPosition(canvas));
+        canvas.MouseLeave += (_, _) => hover.Children.Clear();
+        canvas.MouseLeftButtonDown += (_, e) =>
+        {
+            e.Handled = true;
+            if (grid.Locked) return;
+            var mouse = e.GetPosition(canvas);
+            if (CursorEquipment is { } held)
+            {
+                var (x, y) = HeldAt(mouse, held.Art);
+                if (!Fits(held.Art, x, y, size, grid, pieces))
+                {
+                    Message(held.Art.Categories.Any(grid.Categories.Contains) ? $"{Pretty(held.Equipment)} doesn't fit there."
+                        : $"{Pretty(held.Equipment)} doesn't go in this grid.");
+                    return;
+                }
+                Change($"Put {Pretty(held.Equipment)} in the grid", ed =>
+                {
+                    EquipmentGrid.Place(ed, held.Equipment, held.Quality, x, y);
+                    SettleVehicleItems(ed);
+                });
+                return;
+            }
+            if (PieceAt(mouse) is { } piece) TakeOut(piece);
+        };
+        canvas.MouseRightButtonUp += (_, e) =>
+        {
+            e.Handled = true;
+            if (grid.Locked || CursorEquipment is not null) return; // with equipment in the cursor a right click does nothing (§9.2 3)
+            if (PieceAt(e.GetPosition(canvas)) is { } piece) TakeOut(piece);
+        };
         column.Children.Add(canvas);
-        column.Children.Add(Text($"Equipment grid size: {grid.Width}×{grid.Height}", muted: true, top: 8));
-        column.Children.Add(Text("Placing equipment comes later; the grid is kept as the blueprint has it.", muted: true, top: 4));
+        column.Children.Add(Text($"Equipment grid size: {size.Width}×{size.Height}", muted: true, top: 8));
+        if (outside > 0) column.Children.Add(Text($"{outside} piece{(outside == 1 ? " doesn't" : "s don't")} fit this grid.", top: 4));
+        if (grid.Locked) column.Children.Add(Text("This grid is locked.", muted: true, top: 4));
         BuildingColumns.Children.Add(new Border
         {
-            Style = (Style)FindResource("GameColumn"), Width = Math.Max(ColumnWidth, grid.Width * GridCell + 24), Child = column, Margin = new Thickness(6, 0, 0, 0),
+            Style = (Style)FindResource("GameColumn"), Width = Math.Max(ColumnWidth, right * GridCell + 24), Child = column, Margin = new Thickness(6, 0, 0, 0),
         });
     }
 }

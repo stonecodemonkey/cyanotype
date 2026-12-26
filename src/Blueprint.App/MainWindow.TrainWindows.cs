@@ -115,7 +115,8 @@ public partial class MainWindow
     /// an empty slot picks a fuel of <paramref name="categories"/> (a full stack); on a filled one, shows its count to
     /// set; the right button clears it.
     /// </summary>
-    private void FuelSlotsRow(StackPanel column, BlueprintEntity entity, int count, IReadOnlyList<string> categories, string owner)
+    private void FuelSlotsRow(StackPanel column, BlueprintEntity entity, int count, IReadOnlyList<string> categories, string owner,
+        Action<BlueprintEntity>? settle = null)
     {
         var fuels = FuelsFor(categories);
         var slots = entity.Slots(FuelInventory);
@@ -150,14 +151,14 @@ public partial class MainWindow
                         {
                             int stack = _prototypes.Settings.Item(entry.Name)?.StackSize ?? 1;
                             _fuelSlot = at;
-                            Change($"Put {Pretty(entry.Name)} in {owner}", e => e.SetSlot(FuelInventory, at, entry.Name, quality, stack));
+                            Change($"Put {Pretty(entry.Name)} in {owner}", e => { e.SetSlot(FuelInventory, at, entry.Name, quality, stack); settle?.Invoke(e); });
                         }, selectFirst: true);
                 },
                 () =>
                 {
                     if (held is null) return;
                     if (_fuelSlot == at) _fuelSlot = null;
-                    Change("Took the fuel out", e => e.SetSlot(FuelInventory, at, null));
+                    Change("Took the fuel out", e => { e.SetSlot(FuelInventory, at, null); settle?.Invoke(e); });
                 },
                 held is { } f ? Pretty(f.Name) : "Fuel");
             if (_fuelSlot == at && held is not null) slot.BorderBrush = (Brush)FindResource("AccentBrush");
@@ -168,7 +169,7 @@ public partial class MainWindow
         {
             int stack = _prototypes?.Settings.Item(chosenFuel.Name)?.StackSize ?? 1;
             column.Children.Add(LabelledRow("Count", SliderBox(1, stack, 1, stack, entity.SlotCount(FuelInventory, chosen), true,
-                v => Change($"Set the fuel to {v}", e => e.SetSlot(FuelInventory, chosen, chosenFuel.Name, chosenFuel.Quality, v))), true));
+                v => Change($"Set the fuel to {v}", e => { e.SetSlot(FuelInventory, chosen, chosenFuel.Name, chosenFuel.Quality, v); settle?.Invoke(e); })), true));
         }
     }
 

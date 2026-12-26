@@ -85,4 +85,76 @@ public sealed class VehiclesGameCheck
         File.WriteAllText(file, $"return {{ designer = [==[{designer}]==], lone = [==[{BlueprintString.Encode(new JsonObject { ["blueprint"] = lone })}]==] }}\n");
         File.WriteAllText(Path.ChangeExtension(file, ".txt"), designer);
     }
+
+    /// <summary>
+    /// The V3 check (docs/vehicles.md §9.5): a tank and a legendary spidertron whose pieces and fuel were put in through
+    /// the grid's and fuel slots' writers, each edit settling <c>items</c> as the window does; and the same tank with its
+    /// <c>items</c> written out of order. Runs only when BPD_GRID_CHECK names the data.lua to write.
+    /// </summary>
+    [TestMethod]
+    public void MakeTheGridCheck()
+    {
+        string? file = Environment.GetEnvironmentVariable("BPD_GRID_CHECK");
+        if (file is null) Assert.Inconclusive("Only for tools/vehicles-check.");
+        if (Prototypes.DefaultDumpPath is not { } dump) { Assert.Inconclusive("No prototype dump."); return; }
+        var protos = Prototypes.Load(dump);
+        void Settle(BlueprintEntity e) => EquipmentGrid.SettleItems(e, n => protos.Equipment(n)?.Item, protos.EquipmentItems.Contains,
+            protos.Settings.MenuKey, q => protos.Settings.Quality(q)?.Level);
+        void Piece(BlueprintEntity v, string name, string? quality, int x, int y) => Edit(v, e => { EquipmentGrid.Place(e, name, quality, x, y); Settle(e); });
+        void Out(BlueprintEntity v, int index) => Edit(v, e => { EquipmentGrid.Remove(e, index); Settle(e); });
+        void Fuel(BlueprintEntity v, int slot, string item) =>
+            Edit(v, e => { e.SetSlot(1, slot, item, null, protos.Settings.Item(item)!.StackSize); Settle(e); });
+        JsonObject Chest() => new() { ["entity_number"] = 1, ["name"] = "iron-chest", ["position"] = new JsonObject { ["x"] = 0.5, ["y"] = 0.5 } };
+
+        // The tank: placing order, its reverse, position order and menu order all differ (§9.5).
+        var tank = Place(protos, "tank", 2, 8, 0.5);
+        Piece(tank, "energy-shield-equipment", null, 0, 0);
+        Piece(tank, "solar-panel-equipment", null, 5, 7);
+        Piece(tank, "battery-equipment", null, 2, 0);
+        Piece(tank, "solar-panel-equipment", "rare", 3, 0);
+        Piece(tank, "battery-equipment", null, 4, 0);
+        Piece(tank, "battery-equipment", null, 0, 2);
+        Out(tank, 4); // the battery at (4, 0)
+        Fuel(tank, 0, "coal");
+        Fuel(tank, 1, "wood");
+
+        // The spidertron, legendary: pieces of several qualities, two of them past the normal 10×6.
+        var spider = Place(protos, "spidertron", 3, 20, 0.5);
+        spider.Quality = "legendary";
+        Piece(spider, "exoskeleton-equipment", "legendary", 13, 7);
+        Piece(spider, "battery-equipment", "uncommon", 0, 0);
+        Piece(spider, "battery-equipment", null, 1, 0);
+        Piece(spider, "personal-roboport-equipment", "epic", 10, 0);
+        Piece(spider, "solar-panel-equipment", "rare", 0, 5);
+        Piece(spider, "battery-equipment", "uncommon", 2, 0);
+
+        var blueprint = new JsonObject
+        {
+            ["item"] = "blueprint", ["label"] = "vehicles V3 check",
+            ["entities"] = new JsonArray(Chest(), tank.Json.DeepClone(), spider.Json.DeepClone()),
+            ["version"] = Format.Blueprint.DefaultVersion,
+        };
+        // The same tank, its items written backwards: the game must write its own order.
+        var misordered = (JsonObject)tank.Json.DeepClone();
+        var reversed = new JsonArray(((JsonArray)misordered["items"]!).Reverse().Select(n => n!.DeepClone()).ToArray());
+        misordered["items"] = reversed;
+        var other = new JsonObject
+        {
+            ["item"] = "blueprint", ["label"] = "vehicles V3 check, misordered",
+            ["entities"] = new JsonArray(Chest(), misordered),
+            ["version"] = Format.Blueprint.DefaultVersion,
+        };
+        string designer = BlueprintString.Encode(new JsonObject { ["blueprint"] = blueprint });
+        string mis = BlueprintString.Encode(new JsonObject { ["blueprint"] = other });
+        File.WriteAllText(file, $"return {{ mode = \"grid\", designer = [==[{designer}]==], misordered = [==[{mis}]==], " +
+            $"fuel = {{ {{ slot = 1, name = \"coal\", count = {protos.Settings.Item("coal")!.StackSize} }}, {{ slot = 2, name = \"wood\", count = {protos.Settings.Item("wood")!.StackSize} }} }} }}\n");
+        File.WriteAllText(Path.ChangeExtension(file, ".txt"), designer);
+        File.WriteAllText(Path.ChangeExtension(file, ".misordered.txt"), BlueprintString.Encode(new JsonObject
+        {
+            ["blueprint"] = new JsonObject
+            {
+                ["item"] = "blueprint", ["entities"] = new JsonArray(Chest(), tank.Json.DeepClone()), ["version"] = Format.Blueprint.DefaultVersion,
+            },
+        }));
+    }
 }

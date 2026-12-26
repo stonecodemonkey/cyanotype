@@ -12,7 +12,7 @@
 /// --import FILE --library DIR saves every blueprint string in FILE (separated by spaces or new
 /// lines) into the library folder DIR, books as folders, reports what it made, and exits.
 /// --open X,Y (with --screenshot) opens the window of the building at world tile X,Y and saves the whole app
-/// view instead of the canvas; --panels opens its circuit and logistic panels too.
+/// view instead of the canvas; --panels opens its circuit and logistic panels too; --grid shows a vehicle's equipment grid.
 /// --mod-building NAME (with --screenshot) opens the Mods folder's window of a building and saves the whole app view.
 /// --hand NAME (with --screenshot) takes a building in hand; each --click X,Y clicks it at a world point, in order
 /// (the blueprint is then also saved as JSON next to the PNG); --mouse X,Y leaves the cursor there, its ghost drawn;
@@ -36,6 +36,8 @@ public sealed record StartupOptions
     public string? LibraryFolder { get; init; }
     public System.Windows.Point? Open { get; init; }
     public bool Panels { get; init; }
+    /// <summary>With <see cref="Open"/> on a vehicle: shows its equipment grid (vehicles.md §9).</summary>
+    public bool Grid { get; init; }
     /// <summary>Opens the Parametrise window before the screenshot (blueprint-parameters §5).</summary>
     public bool Parametrise { get; init; }
     /// <summary>Pastes a blueprint string file as Ctrl+V does before the screenshot (blueprint-parameters §6).</summary>
@@ -83,6 +85,7 @@ public sealed record StartupOptions
                 case "--import": o = o with { Import = Next() }; break;
                 case "--open": o = o with { Open = Point(Next()) }; break;
                 case "--panels": o = o with { Panels = true }; break;
+                case "--grid": o = o with { Grid = true }; break;
                 case "--parametrise": o = o with { Parametrise = true }; break;
                 case "--paste": o = o with { Paste = Next() }; break;
                 case "--pick": o = o with { Pick = Next() }; break;
