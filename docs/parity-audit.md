@@ -29,25 +29,26 @@ Asked by the user (2026-12-25), after M5: has the designer reached parity with t
 
 ### D. Looks
 
-11. **Dropped (the user, 2026-12-26: cosmetics).** Agricultural tower without its crane; asteroid collector without its arms; display panel blank (the game draws its icon and text); fusion reactor's links to neighbours; roboport `base_patch`; pump `glass_pictures`/`fluid_animation`; loaders' and linked belts' structure (hidden types).
-12. Alt mode leftovers (m4-plan): pump and fluid arrows, the blacklist mark, alt mode on a blueprint in hand, multi-layer icons, train stop names, loader, wagon and lane-splitter filters.
+11. **Next release (the user, 2026-12-26: cosmetics; [backlog.md](backlog.md)).** Agricultural tower without its crane; asteroid collector without its arms; display panel blank (the game draws its icon and text); fusion reactor's links to neighbours; roboport `base_patch`; pump `glass_pictures`/`fluid_animation`; loaders' and linked belts' structure (hidden types).
+12. **Next release (the user, 2026-12-26: cosmetics; [backlog.md](backlog.md)).** Alt mode leftovers (m4-plan): pump and fluid arrows, the blacklist mark, alt mode on a blueprint in hand, multi-layer icons, train stop names, loader, wagon and lane-splitter filters.
 
 ### E. Low impact
 
-13. Hidden and editor-only types (loaders, valves, lane splitter, infinity chest/pipe/wagon, linked chest/belt, heat and energy interfaces) open Fields, where only `tags` can be edited: every game field is read-only.
+13. **A future release (the user, 2026-12-26).** Hidden and editor-only types (loaders, valves, lane splitter, infinity chest/pipe/wagon, linked chest/belt, heat and energy interfaces) open Fields, where only `tags` can be edited: every game field is read-only.
 14. The hub's `control_behavior.request_from` not shown (not in any spec; whether the game's panel shows it is unchecked); a designer-placed asteroid collector gets no `result-inventory` (the game writes it; probably not required); new blueprints stamped version 2.0.0.0, not the install's; a planner string pasted on the canvas is refused; a book in hand can't cycle; the upgrade planner can't be applied to a stored blueprint or book.
+    - **The user's calls (2026-12-26):** the version stamp and a planner string pasted on the canvas, **yes**; a book in hand cycling, **no**; the upgrade planner on a stored blueprint or book, **to discuss**; the hub's `request_from` and the asteroid collector's `result-inventory`, **test in the game first**.
 15. Housekeeping: `docs/settings-checklist.md` still says "To do" on rows M4 built. **Done 2026-12-26**: every row checked by its field name in the code and marked done.
 
 ### Still to check
 
-The combinator operator symbols and the silo's arms at rest on an idle or ghost building; when the big drill uses `wet_mining_graphics_set`; whether plants are blueprintable; the lane splitter's look against the game's; whether the library tree draws rich text in labels.
+**Settled 2026-12-26 (the user):** plants (`tree-plant`, `yumako-tree`, `jellystem`, the agricultural tower's farmed plants) don't go in blueprints: the tower plants them, and the palette already leaves them out (seeds not offered); nothing to build. The rest are cosmetic and move to the next release ([backlog.md](backlog.md)): the combinator operator symbols and the silo's arms at rest on an idle or ghost building; when the big drill uses `wet_mining_graphics_set`; the lane splitter's look against the game's; whether the library tree draws rich text in labels.
 
 ## Proposed order (each with its own spec, per the project's rules)
 
 1. **Filters and quality** (gaps 1 and 2; spec [quality-filters.md](quality-filters.md); **done 2026-12-25**, checked in the game): comparator and any-quality in the item picker, normal written as the game writes it, planner filters kept whole. Small, and gap 1 writes wrong data today.
 2. **Blueprint setup window** (gaps 4 to 6, and gap 3, moved here from item 1: what a copy and a paste do with `parameters` belongs with the Parameters tab): name, icons (filled from contents as the game does), description, grid settings, the Parameters tab, with the parametrised paste and grid snapping on the canvas.
 3. **Vehicles** (gap 7), with the unloading bay's turning (gap 8).
-4. **Planner and blueprint-tool details** (gaps 9, 10; **done 2026-12-26**), then looks and alt mode (11, 12; looks dropped by the user, 2026-12-26), then the rest.
+4. **Planner and blueprint-tool details** (gaps 9, 10; **done 2026-12-26**), then looks and alt mode (11, 12: cosmetics, moved to the next release by the user, 2026-12-26), then the rest: the functional items of gaps 13 and 14.
 
 
 ## Appendix 1: entities (drawing, placing, turning, flipping, alt mode)
