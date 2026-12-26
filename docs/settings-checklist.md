@@ -2,6 +2,8 @@
 
 Every building the palette offers, with every setting the game lets a player change on it, where that setting lives in a blueprint, and whether the designer does it yet. This is the checklist for M4 and later: a type is done when every row under it is done.
 
+**Status, 2026-12-26: every row is done.** M4 built the windows and panels to [m4-design.md](m4-design.md) (steps 2 to 6), M5 the rolling stock and schedules, [vehicles.md](vehicles.md) the vehicles; which window each type opens is `WindowCoverage` in code. Each field named below is read and written by the designer (checked by name, 2026-12-26). This file stays as the research record; the specs are where the details live.
+
 Researched 2026-12-19 against Factorio 2.1.25 with Space Age, from four sources:
 
 1. **The game's API reference** (`doc-html/runtime-api.json` in the install, the `BlueprintEntity` concept): the fields a blueprint can hold for each entity type. That list is complete for the format; names below are the JSON field names.
@@ -25,8 +27,8 @@ Researched 2026-12-19 against Factorio 2.1.25 with Space Age, from four sources:
 |---|---|---|
 | Quality | `quality` | **Done** (settings window, alt mode badge) |
 | Direction, mirror | `direction`, `mirror` | **Done** (R, H, V) |
-| Wires | `wires` (on the blueprint, not the entity) | **Done** (copper drawn and wired; red and green carried along a drag). Placing red and green wires by hand: to do |
-| Item requests (insert plans) | `items`: per item and quality, a list of inventory and slot | **Done for modules.** Fuel for locomotives: to do (the game writes it when a blueprint is made with fuel) |
+| Wires | `wires` (on the blueprint, not the entity) | **Done** (copper drawn and wired; red and green carried along a drag; red and green by hand, `8b5fe1b`; copper by hand, M4 6b) |
+| Item requests (insert plans) | `items`: per item and quality, a list of inventory and slot | **Done** (modules; fuel for locomotives and vehicles in their windows, m5-plan §5 B6 and vehicles.md §8; the blueprint tool's Vehicle fuel filter) |
 | Script tags | `tags` | Kept untouched (round trip); nothing to edit |
 
 ## Shared pieces
@@ -49,178 +51,178 @@ Status words: **Done**; **Drawn** (shown in alt mode, not yet editable); **To do
 
 **Assembling machines** (assembling-machine-1, 2, 3, biochamber, captive-biter-spawner, centrifuge, chemical-plant, crusher, cryogenic-plant, electromagnetic-plant, foundry, oil-refinery)
 - Window: recipe `recipe` and recipe quality `recipe_quality`: **Done**. Modules (`items`, inventory 4): **Done**. The captive biter spawner has a fixed recipe the game writes itself (`biter-egg`).
-- Circuit, input: enable if; set recipe `set_recipe`. Output: read contents `read_contents` with include in crafting `include_in_crafting` (default on); read fuel `read_fuel` (only on burner machines: biochamber, captive spawner); read ingredients `read_ingredients`; recipe finished `read_recipe_finished` with `recipe_finished_signal`; working `read_working` with `working_signal` (both signals empty by default); networks. **To do.**
-- Logistic: logistic condition. **To do.**
+- Circuit, input: enable if; set recipe `set_recipe`. Output: read contents `read_contents` with include in crafting `include_in_crafting` (default on); read fuel `read_fuel` (only on burner machines: biochamber, captive spawner); read ingredients `read_ingredients`; recipe finished `read_recipe_finished` with `recipe_finished_signal`; working `read_working` with `working_signal` (both signals empty by default); networks. **Done.**
+- Logistic: logistic condition. **Done.**
 
 **Furnaces** (stone-furnace, steel-furnace, electric-furnace, recycler)
 - Window: no recipe to pick (the game picks by input). Modules: **Done**.
-- Circuit: as assembling machines, without set recipe; read fuel on the stone and steel furnace. **To do.** Logistic condition: **To do.**
+- Circuit: as assembling machines, without set recipe; read fuel on the stone and steel furnace. **Done.** Logistic condition: **Done.**
 
 **Rocket silo**
-- Window: recipe (fixed, `rocket-part`, written by the game). Modules: **Done**. "Automatic requests from space platforms" `use_transitional_requests`: **To do.** `launch_to_orbit_automatically` has no control in the 2.1 Space Age window; kept.
-- Circuit, output only: mode of operation `read_items_mode` (read contents (default), read orbital requests, or none); read launched `read_launched` with `launched_signal` (default R); networks. **To do.**
+- Window: recipe (fixed, `rocket-part`, written by the game). Modules: **Done**. "Automatic requests from space platforms" `use_transitional_requests`: **Done.** `launch_to_orbit_automatically` has no control in the 2.1 Space Age window; kept.
+- Circuit, output only: mode of operation `read_items_mode` (read contents (default), read orbital requests, or none); read launched `read_launched` with `launched_signal` (default R); networks. **Done.**
 
 **Labs** (lab, biolab)
 - Window: modules: **Done**.
-- Circuit, input: set research `set_research` with a list of conditions, each a condition and a technology name and level (`conditions`). No enable if. Output: read contents, read research cost `read_research_cost`, read technology level `read_technology_level` with `technology_level_signal` (default L). (`read_fuel` exists in the format but the panel doesn't show it.) **To do.**
+- Circuit, input: set research `set_research` with a list of conditions, each a condition and a technology name and level (`conditions`). No enable if. Output: read contents, read research cost `read_research_cost`, read technology level `read_technology_level` with `technology_level_signal` (default L). (`read_fuel` exists in the format but the panel doesn't show it.) **Done.**
 
 **Mining drills** (burner, electric, big mining drill, pumpjack)
-- Window: modules: **Done**. Resource filter `filter` (filters and whitelist/blacklist `mode`): **To do** (on drills that take one).
-- Circuit, input: enable if. Output: read resources `circuit_read_resources` (on by default; the game writes it once wired) with read mode `circuit_resource_read_mode` (this mining drill (default) or the entire resource patch); networks. **To do.** Logistic condition: **To do.**
+- Window: modules: **Done**. Resource filter `filter` (filters and whitelist/blacklist `mode`): **None in the game** (no drill in the 2.1 Space Age data has `filter_count`, checked 2026-12-26); a mod's drill that takes one keeps it and edits it in Fields (mod-support).
+- Circuit, input: enable if. Output: read resources `circuit_read_resources` (on by default; the game writes it once wired) with read mode `circuit_resource_read_mode` (this mining drill (default) or the entire resource patch); networks. **Done.** Logistic condition: **Done.**
 
 **Beacon**
 - Window: modules: **Done**. No circuit settings, no wire.
 
 **Agricultural tower**
 - Window: nothing to set.
-- Circuit, input: enable if; enable harvesting condition `enable_harvesting_condition` with `harvesting_condition`; enable planting condition `enable_planting_condition` with `planting_condition`. Output: read contents. **To do.** Logistic condition: **To do.**
+- Circuit, input: enable if; enable harvesting condition `enable_harvesting_condition` with `harvesting_condition`; enable planting condition `enable_planting_condition` with `planting_condition`. Output: read contents. **Done.** Logistic condition: **Done.**
 
 **Asteroid collector** (platforms only)
-- Window: chunk filters `chunk-filter` (a list of index and asteroid chunk name). `result-inventory` is written by the game. **To do.**
-- Circuit, input: enable if; set filters `circuit_set_filters`. Output: read contents `circuit_read_contents` with include hands `include_hands` (on by default, checked in the game; the API reference says off). **To do.** Logistic condition: **To do.**
+- Window: chunk filters `chunk-filter` (a list of index and asteroid chunk name). `result-inventory` is written by the game. **Done.**
+- Circuit, input: enable if; set filters `circuit_set_filters`. Output: read contents `circuit_read_contents` with include hands `include_hands` (on by default, checked in the game; the API reference says off). **Done.** Logistic condition: **Done.**
 
 ### Logistics
 
 **Transport belts** (transport, fast, express, turbo)
-- Circuit, input: enable if. Output: read belt contents `circuit_read_hand_contents` with mode `circuit_contents_read_mode` (pulse, hold, or hold for all belts; the game writes both, off and pulse, once wired). **To do.** Logistic condition: **To do.**
+- Circuit, input: enable if. Output: read belt contents `circuit_read_hand_contents` with mode `circuit_contents_read_mode` (pulse, hold, or hold for all belts; the game writes both, off and pulse, once wired). **Done.** Logistic condition: **Done.**
 
 **Underground belts**
 - `type` (input or output): **Done** (by placement). Nothing else.
 
 **Splitters** (splitter, fast, express, turbo)
-- Window: input priority `input_priority`, output priority `output_priority` (left, none, right), filter `filter` (an item with quality): **Drawn**, editing **To do.**
+- Window: input priority `input_priority`, output priority `output_priority` (left, none, right), filter `filter` (an item with quality): **Done.**
 - Window: each priority is a checkbox with a left/right switch beside it; the filter is one slot.
-- Circuit, input only: set input side `set_input_side` with a left and a right condition; set output side `set_output_side` with a left and a right condition; set filter `set_filter`. The panel shows the conditions filled in before anything is set (left: signal I `<` 0, right: I `>` 0; output O likewise), yet the game's export holds none of it: those are the panel's defaults, not written. **To do.**
+- Circuit, input only: set input side `set_input_side` with a left and a right condition; set output side `set_output_side` with a left and a right condition; set filter `set_filter`. The panel shows the conditions filled in before anything is set (left: signal I `<` 0, right: I `>` 0; output O likewise), yet the game's export holds none of it: those are the panel's defaults, not written. **Done.**
 
 **Inserters** (burner, inserter, long-handed, fast, bulk, stack)
-- Window: use filters `use_filters` with up to five filters `filters` and whitelist/blacklist `filter_mode` (on types that take filters); override hand size `override_stack_size`; spoil priority `spoil_priority` (spoiled first, fresh first). Filters: **Drawn**; all of it **To do.**
+- Window: use filters `use_filters` with up to five filters `filters` and whitelist/blacklist `filter_mode` (on types that take filters); override hand size `override_stack_size`; spoil priority `spoil_priority` (spoiled first, fresh first). **Done.**
 - `pickup_position`, `drop_position`: only written when changed in the game by a mod or script; kept by the round trip, nothing to edit.
 - Window: every inserter shows the filter row, the burner inserter too.
-- Circuit, input: enable if; set filters `circuit_set_filters`; set hand size `circuit_set_stack_size` with its control signal `stack_control_input_signal` (default S). Output: read hand contents `circuit_read_hand_contents` with `circuit_hand_read_mode` (pulse or hold); networks. **To do.** Logistic condition: **To do.**
+- Circuit, input: enable if; set filters `circuit_set_filters`; set hand size `circuit_set_stack_size` with its control signal `stack_control_input_signal` (default S). Output: read hand contents `circuit_read_hand_contents` with `circuit_hand_read_mode` (pulse or hold); networks. **Done.** Logistic condition: **Done.**
 
 **Chests** (wooden, iron, steel)
-- Window: inventory limit (`bar`, the red X); slot filters `filters`. **To do.** (The game's chest window has no filter buttons for ordinary chests; `filters` is set by scripts and mods and is kept.)
-- Circuit, output only: read contents `read_contents` (default on); read empty slots `read_empty_slots` with `empty_slots_signal` (default E). **To do.**
+- Window: inventory limit (`bar`, the red X); slot filters `filters`. **Done.** (The game's chest window has no filter buttons for ordinary chests; `filters` is set by scripts and mods and is kept.)
+- Circuit, output only: read contents `read_contents` (default on); read empty slots `read_empty_slots` with `empty_slots_signal` (default E). **Done.**
 
 **Logistic chests** (active provider, passive provider, storage, buffer, requester)
-- Window: inventory limit `bar`: **To do.**
-- Requester and buffer: logistic requests `request_filters`: sections, filters, trash unrequested `trash_not_requested`; requester only: request from buffer chests `request_from_buffers`. Trash slots follow. **To do.** (The user asked for this one first.)
-- Storage chest: one item filter, written as `request_filters` with one section holding one filter (name, quality, comparator `=`, count 0, and `import_from` set to the planet it was set on); confirmed by the unattended run, 2026-12-22. **To do.**
+- Window: inventory limit `bar`: **Done.**
+- Requester and buffer: logistic requests `request_filters`: sections, filters, trash unrequested `trash_not_requested`; requester only: request from buffer chests `request_from_buffers`. Trash slots follow. **Done.** (The user asked for this one first.)
+- Storage chest: one item filter, written as `request_filters` with one section holding one filter (name, quality, comparator `=`, count 0, and `import_from` set to the planet it was set on); confirmed by the unattended run, 2026-12-22. **Done.**
 - Active and passive provider: nothing beyond the bar.
-- Circuit, input: enable if `circuit_condition_enabled` with `circuit_condition` (on all five; the game writes it off once wired); set requests `set_requests` (requester and buffer). Output: read contents (default on); read empty slots with signal (default E); networks. **To do.**
+- Circuit, input: enable if `circuit_condition_enabled` with `circuit_condition` (on all five; the game writes it off once wired); set requests `set_requests` (requester and buffer). Output: read contents (default on); read empty slots with signal (default E); networks. **Done.**
 
 **Roboport**
-- Window: robot and repair-pack requests `request_filters` (sections, as chests'). **To do.**
-- Circuit, output only: mode of operation `read_items_mode` (none, read logistic network contents (default), read logistic network requests); read robot statistics `read_robot_stats` with five signals (available logistic X, total logistic Y, available construction Z, total construction T, roboport count R; the game writes all five once wired). **To do.**
+- Window: robot and repair-pack requests `request_filters` (sections, as chests'). **Done.**
+- Circuit, output only: mode of operation `read_items_mode` (none, read logistic network contents (default), read logistic network requests); read robot statistics `read_robot_stats` with five signals (available logistic X, total logistic Y, available construction Z, total construction T, roboport count R; the game writes all five once wired). **Done.**
 
 **Train stop**
-- Window: station name `station` (the game writes an empty name unless the blueprint includes station names); colour `color`; train limit `manual_trains_limit` (with its switch); priority `priority` (default 50). **To do.**
-- Circuit, input: enable if; send to train `send_to_train` (default on); set train limit `set_trains_limit` with `trains_limit_signal` (L in the panel); set priority `set_priority` with `priority_signal` (P). Output: read train contents `read_from_train`; read stopped train `read_stopped_train` with `train_stopped_signal` (T); read train count `read_trains_count` with `trains_count_signal` (C). The game writes only the T signal once wired; L, P and C are the panel's defaults. **To do.** Logistic condition: **To do.**
+- Window: station name `station` (the game writes an empty name unless the blueprint includes station names); colour `color`; train limit `manual_trains_limit` (with its switch); priority `priority` (default 50). **Done.**
+- Circuit, input: enable if; send to train `send_to_train` (default on); set train limit `set_trains_limit` with `trains_limit_signal` (L in the panel); set priority `set_priority` with `priority_signal` (P). Output: read train contents `read_from_train`; read stopped train `read_stopped_train` with `train_stopped_signal` (T); read train count `read_trains_count` with `trains_count_signal` (C). The game writes only the T signal once wired; L, P and C are the panel's defaults. **Done.** Logistic condition: **Done.**
 
 **Rail signals** (rail-signal, rail-chain-signal)
 - `rail_layer` (ground or elevated): set by placement, with rails (M5).
-- Circuit, input: close signal `circuit_close_signal` with its condition. Output: read signal `circuit_read_signal` (the game writes it on once wired) with red, yellow and green output signals, and blue for chain signals. **To do.**
+- Circuit, input: close signal `circuit_close_signal` with its condition. Output: read signal `circuit_read_signal` (the game writes it on once wired) with red, yellow and green output signals, and blue for chain signals. **Done.**
 
 **Rails** (straight-rail, rail-ramp, rail-support; curved and half-diagonal rails come from the rail planner): **None.** The planner is M5.
 
 **Cargo landing pad**
-- Window: trash unrequested, request sections `request_filters`, trash slots; inventory limit `bar`. `request_from_buffers` has no control here; the game writes it on. **To do.**
-- Circuit, input: set requests. Output: read contents (default on); read empty slots with signal (default E). **To do.**
+- Window: trash unrequested, request sections `request_filters`, trash slots; inventory limit `bar`. `request_from_buffers` has no control here; the game writes it on. **Done.**
+- Circuit, input: set requests. Output: read contents (default on); read empty slots with signal (default E). **Done.**
 
 **Cargo bays** (cargo-bay, landing-pad-unloading-bay): **None.**
 
 **Space platform hub** (not in the palette; in every platform blueprint)
-- Window: requests `request_filters` (the game writes two sections, the second inactive); request missing construction materials `request_missing_construction_materials` (default on); provide to other platforms `providing_to_other_platforms`; inventory limit `bar`. **To do.**
+- Window: requests `request_filters` (the game writes two sections, the second inactive); request missing construction materials `request_missing_construction_materials` (default on); provide to other platforms `providing_to_other_platforms`; inventory limit `bar`. **Done.**
 - The hub's window also shows the platform's schedule (stations, interrupts, automatic or paused). **Correction (2026-12-20):** a blueprint does store it, in its top-level `schedules`, tied to the hub's entity number (13 of the user's 29 platform blueprints carry one). Shown still in M4, edited in M5; see [m4-design-space.md](m4-design-space.md).
-- Circuit, input: set requests; send to platform `send_to_platform` (default on). Output: read contents (default on); read empty slots with signal (E); read moving from and to `read_moving_from`, `read_moving_to`; read speed `read_speed` with `speed_signal` (V); read damage taken `read_damage_taken` with `damage_taken_signal` (D). **To do.**
+- Circuit, input: set requests; send to platform `send_to_platform` (default on). Output: read contents (default on); read empty slots with signal (E); read moving from and to `read_moving_from`, `read_moving_to`; read speed `read_speed` with `speed_signal` (V); read damage taken `read_damage_taken` with `damage_taken_signal` (D). **Done.**
 
 ### Rolling stock (placed on rails, M5)
 
 **Locomotive**
-- Window: schedule `schedule` (stations, each with wait conditions joined by and/or; interrupts with their conditions and targets; the train group `group`); colour `color` with copy colour from train stop `copy_color_from_train_stop`; fuel requests (`items`, fuel inventory, 3 slots). **To do.**
+- Window: schedule `schedule` (stations, each with wait conditions joined by and/or; interrupts with their conditions and targets; the train group `group`); colour `color` with copy colour from train stop `copy_color_from_train_stop`; fuel requests (`items`, fuel inventory, 3 slots). **Done.**
 - The game also writes `orientation`, `stock_connections` (which wagons it couples to) and `enable_logistics_while_moving`. Equipment `grid` on modded locomotives: kept, not edited.
 
 **Cargo wagon**
-- Window: slot filters and inventory limit (`inventory`: `filters`, `bar`); colour. **To do.**
+- Window: slot filters and inventory limit (`inventory`: `filters`, `bar`); colour. **Done.**
 
 **Fluid wagon**
-- No window. Colour only. **To do.**
+- No window. Colour only. **Done.**
 
 **Artillery wagon**
-- Window: auto targeting `artillery_auto_targeting` (default on); colour. **To do.**
+- Window: auto targeting `artillery_auto_targeting` (default on); colour. **Done.**
 
 ### Power
 
 **Electric poles** (small, medium, big, substation): **None** (wires: see above).
 
 **Power switch**
-- Window: state `switch_state` (off/on switch; the game writes off). Circuit, input only: enable if. Logistic condition. **To do.**
+- Window: state `switch_state` (off/on switch; the game writes off). Circuit, input only: enable if. Logistic condition. **Done.**
 
 **Accumulator**
-- Circuit, output only: read charge level `read_charge` (default on) with `output_signal` (default A); networks. **To do.**
+- Circuit, output only: read charge level `read_charge` (default on) with `output_signal` (default A); networks. **Done.**
 
 **Steam engine, steam turbine, solar panel, fusion generator, fusion reactor, lightning rod and collector, thruster**: **None.** (Fusion reactor and thruster take no wire.)
 
 **Boilers** (boiler, heat exchanger)
-- Circuit: boiler, input enable if, output read fuel `read_fuel`; heat exchanger, an Input part with only enable if, and no Output part (pass 7). **To do.** Logistic condition: **To do.**
+- Circuit: boiler, input enable if, output read fuel `read_fuel`; heat exchanger, an Input part with only enable if, and no Output part (pass 7). **Done.** Logistic condition: **Done.**
 
 **Reactors** (nuclear reactor, heating tower)
-- Circuit, output only: read fuel; read temperature `read_temperature` with `temperature_signal` (default T). **To do.**
+- Circuit, output only: read fuel; read temperature `read_temperature` with `temperature_signal` (default T). **Done.**
 
 **Heat pipe**
-- Circuit, output only: read temperature with signal (default T). **To do.**
+- Circuit, output only: read temperature with signal (default T). **Done.**
 
 ### Fluids
 
 **Pipe, pipe to ground, storage tank**
-- Circuit, output only: mode of operation `circuit_mode_of_operation` (none, read contents (default), read pipeline contents); read fluid temperature with signal (default T). **To do.**
+- Circuit, output only: mode of operation `circuit_mode_of_operation` (none, read contents (default), read pipeline contents); read fluid temperature with signal (default T). **Done.**
 
 **Pump**
-- Window: fluid filter `fluid_filter` ("Select filter", one slot). Circuit, input only: enable if; set filter `set_filter`. Logistic condition. **To do.**
+- Window: fluid filter `fluid_filter` ("Select filter", one slot). Circuit, input only: enable if; set filter `set_filter`. Logistic condition. **Done.**
 
 **Offshore pump**
-- Circuit, input only: enable if. Logistic condition. **To do.**
+- Circuit, input only: enable if. Logistic condition. **Done.**
 
 ### Circuit network
 
 **Constant combinator** (the user's mod's ratio-wagon-reader is one, but opens on Fields only; it neither gives nor takes pasted settings, `allow_copy_paste: false`; mod-support.md)
-- Output off/on switch `is_on` (default on); sections `sections` (as logistic sections, with signals of any type; "Add section"); description `player_description` ("Add description"). **To do.**
+- Output off/on switch `is_on` (default on); sections `sections` (as logistic sections, with signals of any type; "Add section"); description `player_description` ("Add description"). **Done.**
 
 **Arithmetic combinator** (ratio-combinator is one, but opens on Fields only; mod-support.md)
-- Window: input (first signal or constant, its red/green checkboxes; operation; second signal or constant, its red/green checkboxes), output signal, the live input and output signals, description. First input (signal or constant, with its networks), operation (`*` by default; `+ - * / % ^ << >> AND OR XOR`), second input (signal or constant, with its networks), output signal; description. **To do.**
+- Window: input (first signal or constant, its red/green checkboxes; operation; second signal or constant, its red/green checkboxes), output signal, the live input and output signals, description. First input (signal or constant, with its networks), operation (`*` by default; `+ - * / % ^ << >> AND OR XOR`), second input (signal or constant, with its networks), output signal; description. **Done.**
 
 **Decider combinator**
-- Conditions (a list, each joined to the previous by and/or; each a first signal, comparator, second signal or constant, each with its networks); outputs (signal, then a choice of 1 (a constant) or input count, with red/green checkboxes); else outputs `else_outputs` ("Add else"); description. The game writes one empty condition and one empty output. **To do.**
+- Conditions (a list, each joined to the previous by and/or; each a first signal, comparator, second signal or constant, each with its networks); outputs (signal, then a choice of 1 (a constant) or input count, with red/green checkboxes); else outputs `else_outputs` ("Add else"); description. The game writes one empty condition and one empty output. **Done.**
 
 **Selector combinator**
-- Mode `operation`: select input (`select_max`, index constant or signal with comparator `index_comparator`), count inputs (`count_signal`), random input (`random_update_interval`), stack size, rocket capacity, quality filter (`quality_filter`), quality transfer (source signal or fixed quality, `select_quality_from_signal`, destination signal), select quality (`select_highest_quality`), time (game tick, day tick and day length signals, new in 2.1); description. The window: a "Mode of operation" drop-down, a line explaining the mode, then that mode's rows (for select input: index comparator and constant or signal, and a sort descending/ascending switch for `select_max`). **To do.**
+- Mode `operation`: select input (`select_max`, index constant or signal with comparator `index_comparator`), count inputs (`count_signal`), random input (`random_update_interval`), stack size, rocket capacity, quality filter (`quality_filter`), quality transfer (source signal or fixed quality, `select_quality_from_signal`, destination signal), select quality (`select_highest_quality`), time (game tick, day tick and day length signals, new in 2.1); description. The window: a "Mode of operation" drop-down, a line explaining the mode, then that mode's rows (for select input: index comparator and constant or signal, and a sort descending/ascending switch for `select_max`). **Done.**
 
 **Programmable speaker**
-- All in the main window, in three blocks: circuit connection settings (condition; signal value is pitch; stop playing sounds; volume signal and signal value is volume), sound settings, alert. Playback mode shows as Local, Surface, Universe (`global`). Volume `playback_volume`, playback mode, polyphony `allow_polyphony`, volume from signal `volume_controlled_by_signal` with `volume_signal_id`; alert: show alert, show on map (default on), icon, message. Circuit: condition; instrument `instrument_id` and note `note_id`; signal value is pitch; stop playing sounds. **To do.**
+- All in the main window, in three blocks: circuit connection settings (condition; signal value is pitch; stop playing sounds; volume signal and signal value is volume), sound settings, alert. Playback mode shows as Local, Surface, Universe (`global`). Volume `playback_volume`, playback mode, polyphony `allow_polyphony`, volume from signal `volume_controlled_by_signal` with `volume_signal_id`; alert: show alert, show on map (default on), icon, message. Circuit: condition; instrument `instrument_id` and note `note_id`; signal value is pitch; stop playing sounds. **Done.**
 
 **Display panel**
-- Window: always show in alt mode `always_show`; show tag in chart `show_in_chart`. Unwired: one icon `icon` and text `text`. Wired: "Connected to" at the top and a list of messages ("Add new message"), each an icon, a label and a condition (`control_behavior.parameters`). The only window that changes when a wire is attached. **To do.**
+- Window: always show in alt mode `always_show`; show tag in chart `show_in_chart`. Unwired: one icon `icon` and text `text`. Wired: "Connected to" at the top and a list of messages ("Add new message"), each an icon, a label and a condition (`control_behavior.parameters`). The only window that changes when a wire is attached. **Done.**
 
 **Lamp** (small lamp; the Ratio billboards are lamps, but open on Fields only; mod-support.md)
-- Window: colour `color` (a swatch and an eyedropper in the title row); always on `always_on`. Circuit, input only: enable if; use colors `use_colors` with mode `color_mode`: color mapping, color components (red, green and blue signals) or packed RGB (one RGB signal); the game writes the four signals once wired. Logistic condition. **To do.**
+- Window: colour `color` (a swatch and an eyedropper in the title row); always on `always_on`. Circuit, input only: enable if; use colors `use_colors` with mode `color_mode`: color mapping, color components (red, green and blue signals) or packed RGB (one RGB signal); the game writes the four signals once wired. Logistic condition. **Done.**
 
 ### Defence
 
 **Turrets** (gun, rocket, railgun, laser, tesla, flamethrower)
-- Window: priority targets `priority-list` (list of entity names) with ignore unlisted `ignore-unprioritised`. **To do.**
-- Circuit, input: enable if; set priority list `set_priority_list`; set ignore unlisted targets `set_ignore_unlisted_targets` with its condition `ignore_unlisted_targets_condition`. Output: read ammunition `read_ammo` (gun, rocket, railgun and flamethrower turrets; laser and tesla turrets have no output part). **To do.** Logistic condition. **To do.**
+- Window: priority targets `priority-list` (list of entity names) with ignore unlisted `ignore-unprioritised`. **Done.**
+- Circuit, input: enable if; set priority list `set_priority_list`; set ignore unlisted targets `set_ignore_unlisted_targets` with its condition `ignore_unlisted_targets_condition`. Output: read ammunition `read_ammo` (gun, rocket, railgun and flamethrower turrets; laser and tesla turrets have no output part). **Done.** Logistic condition. **Done.**
 
 **Artillery turret**
-- Window: auto targeting (default on). Circuit, input: enable if. Output: read ammunition (on by default, checked in the game; not written). Logistic condition. **To do.**
+- Window: auto targeting (default on). Circuit, input: enable if. Output: read ammunition (on by default, checked in the game; not written). Logistic condition. **Done.**
 
 **Land mine**
-- Circuit, input only: enable if. Logistic condition. **To do.**
+- Circuit, input only: enable if. Logistic condition. **Done.**
 
 **Wall** (stone-wall; circuit settings only beside a gate, where it takes a wire)
-- Circuit: open gate `circuit_open_gate` with its condition; read sensor `circuit_read_sensor` with `output_signal`. **To do.** (The game's own scripts give a wall beside a gate no wire connector, so this row comes from the API and the user's library, which has a wired wall with both.)
+- Circuit: open gate `circuit_open_gate` with its condition; read sensor `circuit_read_sensor` with `output_signal`. **Done.** (The game's own scripts give a wall beside a gate no wire connector, so this row comes from the API and the user's library, which has a wired wall with both.)
 
 **Gate, radar**
-- Gate: **None.** Radar: circuit only, mode of operation `mode` (surface or universe) and a channel `universe_channel` for universe. **To do.**
+- Gate: **None.** Radar: circuit only, mode of operation `mode` (surface or universe) and a channel `universe_channel` for universe. **Done.**
 
 ### Everything else
 
@@ -250,9 +252,11 @@ The exception is what the game writes as soon as a wire is attached (listed per 
 
 ## Still open
 
-- **The wall beside a gate** (see Wall above).
+Nothing: the wall beside a gate was built in M4 step 4a (`MainWindow.OtherTypes.cs`).
 
 ## Proposed order
+
+All done (M4 steps 2 to 6, M5); kept as it was planned.
 
 1. **Shared controls:** signal picker, condition editor, network selection, enable/disable, logistic condition. Every later step uses them.
 2. **Logistic requests:** logistic sections (requester, buffer, storage, landing pad, hub, roboport, constant combinator's sections), inventory bar, trash unrequested, request from buffers.
