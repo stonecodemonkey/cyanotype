@@ -34,7 +34,7 @@ public static class Library
     /// Saves a decoded blueprint string into <paramref name="folder"/>: a blueprint or planner
     /// becomes a file, a book a folder (its books subfolders). Returns the path made.
     /// </summary>
-    public static string Import(JsonObject holder, string folder)
+    public static string Import(JsonObject holder, string folder, string? unnamed = null)
     {
         Directory.CreateDirectory(folder);
         string kind = KindOf(holder) ?? throw new FormatException("That string holds no blueprint, book or planner.");
@@ -43,7 +43,7 @@ public static class Library
 
         if (kind != "blueprint_book")
         {
-            string fallback = kind == "blueprint" ? "Unnamed blueprint" : "Unnamed planner";
+            string fallback = unnamed ?? (kind == "blueprint" ? "Unnamed blueprint" : "Unnamed planner");
             string path = UniquePath(folder, SafeName(label, fallback), BlueprintExtension);
             WriteAllTextSafely(path, BlueprintString.Encode(holder));
             return path;

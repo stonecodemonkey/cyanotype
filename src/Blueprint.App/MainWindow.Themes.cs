@@ -28,7 +28,7 @@ public partial class MainWindow
     private void ThemeDark_Click(object sender, RoutedEventArgs e) => SwitchTheme(ThemeName.Dark);
 
     /// <summary>The palette replaced, the canvas's grid and every title bar set again, the choice saved (§7).</summary>
-    private void SwitchTheme(ThemeName theme)
+    private void SwitchTheme(ThemeName theme, bool save = true)
     {
         if (ThemePanelOpen || theme == Themes.Current) return;
         if (!Themes.Set(theme, out var error))
@@ -38,8 +38,11 @@ public partial class MainWindow
         }
         ApplyThemeToCanvas();
         foreach (Window window in Application.Current.Windows) TitleBar.Apply(window);
-        _settings.Theme = theme.ToString();
-        _settings.Save();
+        if (save)
+        {
+            _settings.Theme = theme.ToString();
+            _settings.Save();
+        }
         Message($"{theme} theme.");
     }
 

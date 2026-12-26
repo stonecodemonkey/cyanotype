@@ -43,8 +43,8 @@ public sealed class HeldBlueprint
     /// <summary>The train records of the vehicles in hand (<c>stock_connections</c>), by their numbers.</summary>
     public IReadOnlyList<JsonObject> Stock => _stock;
 
-    /// <summary>The map version written with it (the blueprint it came from).</summary>
-    public long Version { get; }
+    /// <summary>The map version written with it: the blueprint it came from, or the install's for the blueprint tool's new blueprint.</summary>
+    public long Version { get; set; }
 
     public bool IsEmpty => _entities.Count == 0 && _tiles.Count == 0;
 

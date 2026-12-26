@@ -266,7 +266,7 @@ public sealed class LibraryNode : INotifyPropertyChanged
         _ => FileToolTip,
     };
 
-    private string FileToolTip => IsFolderSlot ? "Click to put the blueprint in this folder"
+    private string FileToolTip => IsFolderSlot ? "Click to put what is in hand in this folder"
         : IsEmptySlot ? $"Slot {Slot + 1}: drag or paste a blueprint here" : Kind switch
     {
         ItemKind.Unreadable => "Not a blueprint string: " + Path,

@@ -205,15 +205,15 @@ public static class LibraryOperations
     }
 
     /// <summary>Saves a decoded string into a folder (into the first free slot when it is a book). Returns the path made.</summary>
-    public static string Save(JsonObject holder, string folder)
+    public static string Save(JsonObject holder, string folder, string? unnamed = null)
     {
-        string made = Library.Import(holder, folder);
+        string made = Library.Import(holder, folder, unnamed);
         AddToBook(folder, Path.GetFileName(made));
         return made;
     }
 
     /// <summary>A new, empty book in <paramref name="parent"/>.</summary>
-    public static string NewBook(string parent, string label)
+    public static string NewBook(string parent, string label, long? version = null)
     {
         string dir = Library.UniquePath(parent, Library.SafeName(label, "New book"), "");
         Directory.CreateDirectory(dir);
@@ -224,6 +224,7 @@ public static class LibraryOperations
             ["blueprints"] = new JsonArray(),
             ["active_index"] = 0,
         };
+        if (version is { } v) book["version"] = v; // a new book is stamped as it is made (docs/small-functions.md §3a)
         WriteBookFile(dir, new JsonObject { ["book"] = book, ["slots"] = new JsonObject() });
         AddToBook(parent, Path.GetFileName(dir));
         return dir;

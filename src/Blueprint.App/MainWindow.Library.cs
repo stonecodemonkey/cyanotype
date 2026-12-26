@@ -187,8 +187,8 @@ public partial class MainWindow
             nodes.RemoveAt(at);
             nodes.Insert(0, planners);
         }
-        // planners only in the Planners folder: no slot for a blueprint there
-        if (nodes.FirstOrDefault(n => n.IsDirectory && SamePath(n.Path, Path.Combine(root, PlannersFolderName))) is { } plannerFolder)
+        // planners only in the Planners folder: no slot for a blueprint there; one for a pasted planner (small-functions §2)
+        if (!UnsavedPlanner && nodes.FirstOrDefault(n => n.IsDirectory && SamePath(n.Path, Path.Combine(root, PlannersFolderName))) is { } plannerFolder)
             foreach (var slot in plannerFolder.Children.Where(c => c.IsFolderSlot).ToList()) plannerFolder.Children.Remove(slot);
         if (ModsFolder() is { } mods) nodes.Insert(0, mods); // mod-support §4: first, above Planners and the folders
 
@@ -383,7 +383,7 @@ public partial class MainWindow
             return;
         }
         if (NameDialog.Ask(this, "New blueprint", "Name of the blueprint:", "New blueprint") is not { } name) return;
-        await SaveIntoLibraryAsync(Format.Blueprint.CreateFile(name).Root, folder);
+        await SaveIntoLibraryAsync(Format.Blueprint.CreateFile(name, _newVersion).Root, folder);
     }
 
     /// <summary>A new blueprint holding what the game's starter pack makes: the hub at the centre on its foundation.</summary>
@@ -396,7 +396,7 @@ public partial class MainWindow
             return;
         }
         if (NameDialog.Ask(this, "New space platform", "Name of the platform:", "New platform") is not { } name) return;
-        var file = Format.Blueprint.CreateFile(name);
+        var file = Format.Blueprint.CreateFile(name, _newVersion);
         var blueprint = file.Blueprints[0].Blueprint;
         // As the game's starter pack writes its hub (m4-design-space §6 B3): two sections, the second inactive;
         // requests from buffers; missing construction materials requested; not providing to other platforms.
@@ -556,7 +556,7 @@ public partial class MainWindow
     {
         if (TargetFolder is not { } folder) return;
         if (NameDialog.Ask(this, "New book", "Name of the book:", "New book") is not { } name) return;
-        await RefreshLibraryAsync(LibraryOperations.NewBook(folder, name));
+        await RefreshLibraryAsync(LibraryOperations.NewBook(folder, name, _newVersion));
     }
 
     private async void NewFolder_Click(object sender, RoutedEventArgs e)

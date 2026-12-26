@@ -424,7 +424,8 @@ public partial class MainWindow
             case WindowKind.Chest when info.Type == "logistic-container":
                 Part(panel, "Input", "input_networks", entity, wires, on,
                     EnableIf(entity, "circuit_condition_enabled", on),
-                    IsRequester(info) ? Flag(entity, info, "Set requests", "set_requests", on) : null);
+                    IsRequester(info) ? Flag(entity, info, "Set requests", "set_requests", on) : null,
+                    IsRequester(info) ? RequestLoopWarning(entity, "chest") : null);
                 ChestOutput(panel, entity, info, wires, on);
                 break;
             case WindowKind.Chest:

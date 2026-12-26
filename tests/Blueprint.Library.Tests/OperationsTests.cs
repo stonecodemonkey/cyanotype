@@ -44,6 +44,27 @@ public sealed class OperationsTests
     }
 
     [TestMethod]
+    public void ANewBookIsStampedWithTheVersionGivenAndExportsIt()
+    {
+        string book = LibraryOperations.NewBook(_root, "Book", 562954250223620L);
+        var read = Library.Read(book);
+        Assert.AreEqual(562954250223620L, (long)read["blueprint_book"]!["version"]!);
+        string plain = LibraryOperations.NewBook(_root, "Plain");
+        Assert.IsNull(Library.Read(plain)["blueprint_book"]!["version"], "no version given, none written: the contents' newest, as before");
+    }
+
+    [TestMethod]
+    public void APlannerWithNoLabelIsSavedUnderTheNameGiven()
+    {
+        JsonObject Planner() => new() { ["upgrade_planner"] = new JsonObject { ["settings"] = null, ["item"] = "upgrade-planner", ["version"] = 562954250223620L } };
+        string first = LibraryOperations.Save(Planner(), _root, "Unnamed upgrade planner");
+        string second = LibraryOperations.Save(Planner(), _root, "Unnamed upgrade planner");
+        Assert.AreEqual("Unnamed upgrade planner.txt", Path.GetFileName(first));
+        Assert.AreEqual("Unnamed upgrade planner (2).txt", Path.GetFileName(second));
+        Assert.AreEqual("Unnamed planner.txt", Path.GetFileName(LibraryOperations.Save(Planner(), _root)), "the library import's name, unchanged");
+    }
+
+    [TestMethod]
     public void SavingIntoABookTakesTheFirstFreeSlot()
     {
         string book = LibraryOperations.NewBook(_root, "Book");

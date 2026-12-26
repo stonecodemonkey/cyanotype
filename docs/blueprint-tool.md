@@ -233,7 +233,7 @@ When each is shown: §4.2 item 6.
   - The message says: "Saved "Smelter row" in Factory."
   - Saving is not a step of the open blueprint's undo. It writes a new library file, which Delete in the library removes, as with New blueprint.
 - **Lost without saving:** Q, Esc, taking another tool or building from the bar or the palette, taking a planner from the library, a Ctrl+V of another string, or closing the app. Each drops it with no question, as Q does in the game. The message after Q or Esc says so: "The unsaved blueprint was thrown away."
-- **What is written:** `HeldBlueprint.Encode` learns to write the label and the description. Every key goes in the game's order, `BlueprintSetup.BlueprintOrder`. The version is the open blueprint's. §8 step 5 checks the result against the game's own blueprint.
+- **What is written:** `HeldBlueprint.Encode` learns to write the label and the description. Every key goes in the game's order, `BlueprintSetup.BlueprintOrder`. The version is the install's, as for everything the designer makes new (amended 2026-12-26, docs/small-functions.md §3a). §8 step 5 checks the result against the game's own blueprint.
 
 ### 5.1 Drilling into books (the user, 2026-12-26)
 

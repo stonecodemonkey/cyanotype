@@ -46,6 +46,9 @@ public partial class MainWindow
         public string? Path { get; set; }
         public EditHistory History { get; }
         public bool TilesTab { get; set; }
+
+        /// <summary>A pasted planner not in the library yet (docs/small-functions.md §2): no file, and not the bar's either.</summary>
+        public bool Unsaved { get; set; }
         public JsonObject Content => (JsonObject)Holder[Key]!;
         public string Label => Content["label"] is JsonValue v && v.TryGetValue(out string? s) && s.Length > 0 ? s : IsUpgrade ? "Upgrade planner" : "Deconstruction planner";
     }
@@ -70,11 +73,11 @@ public partial class MainWindow
     }
 
     /// <summary>A fresh planner, as the game writes one: no settings, its keys in the game's order.</summary>
-    private static JsonObject FreshPlanner(string? label, bool upgrade = false)
+    private JsonObject FreshPlanner(string? label, bool upgrade = false)
     {
         var content = new JsonObject { ["settings"] = null, ["item"] = upgrade ? "upgrade-planner" : "deconstruction-planner" };
         if (label is not null) content["label"] = label;
-        content["version"] = Format.Blueprint.DefaultVersion;
+        content["version"] = _newVersion;
         return new JsonObject { [upgrade ? UpgradeKey : DeconstructionKey] = content };
     }
 
@@ -181,6 +184,11 @@ public partial class MainWindow
     {
         if (id is not ("give-deconstruction-planner" or "give-upgrade-planner")) return;
         var tool = id == "give-upgrade-planner" ? Tool.Upgrade : Tool.Deconstruct;
+        if (_tool == tool && _heldPlanner is { Unsaved: true })
+        {
+            Message("Save the planner in the library first (click an empty slot), then right-click it there for its window.");
+            return;
+        }
         if (_tool != tool || _heldPlanner is null)
         {
             if (tool == Tool.Upgrade) ToggleUpgrade();
@@ -188,6 +196,86 @@ public partial class MainWindow
             if (_heldPlanner is null || _tool != tool) return;
         }
         OpenPlannerView(_heldPlanner);
+    }
+
+    // ---- A pasted planner (docs/small-functions.md §2) ----
+
+    /// <summary>An unsaved planner in hand: shown in the library's slots until it is saved or thrown away.</summary>
+    private bool UnsavedPlanner => _heldPlanner is { Unsaved: true } && _tool is Tool.Deconstruct or Tool.Upgrade;
+
+    /// <summary>
+    /// A planner string's planner, as a holder of its own: itself, or a book's active item down through nested books.
+    /// Null when the string's item is a blueprint, or a book whose active item is one.
+    /// </summary>
+    private static JsonObject? PastedPlanner(JsonObject root)
+    {
+        static JsonObject? Of(JsonObject holder) =>
+            holder[DeconstructionKey] is JsonObject d ? new JsonObject { [DeconstructionKey] = d.DeepClone() }
+            : holder[UpgradeKey] is JsonObject u ? new JsonObject { [UpgradeKey] = u.DeepClone() }
+            : null;
+        if (Of(root) is { } plain) return plain;
+        for (var book = root["blueprint_book"] as JsonObject; book is not null;)
+        {
+            int active = book["active_index"] is JsonValue v && v.TryGetValue(out int a) ? a : 0;
+            var slot = (book["blueprints"] as JsonArray)?.OfType<JsonObject>()
+                .FirstOrDefault(c => c["index"] is JsonValue i && i.TryGetValue(out int n) && n == active);
+            if (slot is null) return null;
+            if (Of(slot) is { } chosen) return chosen;
+            book = slot["blueprint_book"] as JsonObject;
+        }
+        return null;
+    }
+
+    /// <summary>Ctrl+V of a planner string: the planner in hand, unsaved, even with no blueprint open.</summary>
+    private void TakeUnsavedPlanner(JsonObject holder)
+    {
+        if (SettingsOpen) CloseSettings();
+        Take(null); // an unsaved blueprint or planner already in hand is thrown away, and says so
+        var view = NewView(holder, null);
+        view.Unsaved = true;
+        _heldPlanner = view;
+        SetTool(view.Tool);
+        string open = _history is null ? " Open a blueprint to use it on." : "";
+        Message($"\"{view.Label}\" in hand, not saved yet: drag a box to use it; click an empty slot in the library to keep it " +
+                $"(a right click opens a book or folder). Q or Esc throws it away.{open}");
+    }
+
+    /// <summary>The hand is about to lose its planner: an unsaved one is gone, and says so.</summary>
+    private void NoteUnsavedPlannerDropped()
+    {
+        if (_heldPlanner is not { Unsaved: true } view) return;
+        view.Unsaved = false;
+        Message("The unsaved planner was thrown away.");
+    }
+
+    /// <summary>Saves the unsaved planner in hand into a folder or a book's slot; the hand is emptied.</summary>
+    private async Task PutHeldPlannerAsync(string folder, string? book, int? slot)
+    {
+        if (_heldPlanner is not { Unsaved: true } view || _libraryFolder is null) return;
+        var holder = (JsonObject)view.Holder.DeepClone();
+        string fallback = view.IsUpgrade ? "Unnamed upgrade planner" : "Unnamed deconstruction planner";
+        string made;
+        try
+        {
+            made = await Task.Run(() =>
+            {
+                string saved = LibraryOperations.Save(holder, folder, fallback);
+                return book is not null && slot is { } index ? LibraryOperations.MoveToSlot(saved, book, index) : saved;
+            });
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Message($"Couldn't save it: {e.Message}");
+            return;
+        }
+        view.Unsaved = false;
+        SetTool(Tool.None);
+        await RefreshLibraryAsync();
+        foreach (var node in AllNodes)
+            if (SamePath(node.Path, made))
+                for (var parent = node.Parent; parent is not null; parent = parent.Parent) parent.IsExpanded = true;
+        string where = Path.GetDirectoryName(made) is { } dir && !SamePath(dir, _libraryFolder) ? Path.GetFileName(dir) : "the library";
+        Message($"Saved \"{Path.GetFileNameWithoutExtension(made)}\" in {where}: a left click takes it in hand, a right click opens its settings.");
     }
 
     // ---- In the library ----

@@ -42,6 +42,8 @@ public sealed record StartupOptions
     public string? Planner { get; init; }
     /// <summary>"cyanotype" or "dark" for this run only, never saved (docs/theme.md §8): screenshots of each theme, and a way back.</summary>
     public string? Theme { get; init; }
+    /// <summary>"cyanotype" or "dark": switched to after start, as View ▸ Theme does, before a screenshot; never saved.</summary>
+    public string? SwitchTheme { get; init; }
     /// <summary>With <see cref="Planner"/>: opens a pair's picker, "from:INDEX" or "to:INDEX"; ":N" after it also opens
     /// the picker of the settings box's Nth slot (0 the Entity filter; slots from 0).</summary>
     public string? PlannerPick { get; init; }
@@ -102,6 +104,7 @@ public sealed record StartupOptions
                 case "--grid": o = o with { Grid = true }; break;
                 case "--planner": o = o with { Planner = Next() }; break;
                 case "--theme": o = o with { Theme = Next() }; break;
+                case "--switch-theme": o = o with { SwitchTheme = Next() }; break;
                 case "--tool-box": o = o with { ToolBox = Next() }; break;
                 case "--tool-filters": o = o with { ToolFilters = Next() }; break;
                 case "--tool-create": o = o with { ToolCreate = true }; break;

@@ -80,6 +80,8 @@ The results go into this spec, §3.
 3. **The pasted planner:** `PasteIntoHand` takes a planner string; the held planner view without a file (`Unsaved`); the library's unsaved-hand rules widened from "an unsaved blueprint" to "an unsaved blueprint or planner"; saving it with `LibraryOperations.Save`.
 4. **What §3 asks for**, if anything.
 
+**Built (2026-12-26), awaiting the user's test:** `GameVersion` in Format and `GameCheck.NewBlueprintVersion` (with `LastGameVersion` in settings.json) stamp New blueprint, New space platform, New book, new planners and the blueprint tool's Create; Ctrl+V of a planner string or a book whose active item is a planner gives an unsaved planner (`PlannerView.Unsaved`, `TakeUnsavedPlanner`, `PutHeldPlannerAsync`), saved by a click on any empty slot, the Planners folder's included; the hub's Planet / Platforms / All radios and the Set requests warning on the hub and the requester and buffer chests. 843 tests pass.
+
 **The check:** a blueprint and a planner made new in the designer show 2.1.28.4 in their strings (`blueprint.py`); a planner string exported from the game, pasted, used on a box and saved, matches the game's own string key for key and works the same (the planner check's boxes, `tools/planner-modules-check`).
 
 ## 5. Not here

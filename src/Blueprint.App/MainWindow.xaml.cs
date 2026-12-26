@@ -19,11 +19,26 @@ public partial class MainWindow : Window
     private readonly FrameMeter _meter = new();
     private readonly DispatcherTimer _statusTimer;
     private FactorioInstall? _install;
+
+    /// <summary>What the designer makes new is stamped with: the install's version (docs/small-functions.md §1).</summary>
+    private long _newVersion = Format.Blueprint.DefaultVersion;
     private Prototypes? _prototypes;
     private BlueprintFile? _file;
     private Format.Blueprint? _blueprint;
     private bool _benchmarking;
     private readonly StartupResult? _startup;
+
+    /// <summary>The install's version for new things, remembered so a log without a map build doesn't drop it to build 0.</summary>
+    private void ReadNewVersion(FactorioInstall install)
+    {
+        if (GameCheck.NewBlueprintVersion(install.InstallPath, install.UserDataPath, _settings.LastGameVersion) is not { } version) return;
+        _newVersion = version.Packed;
+        if (_settings.LastGameVersion != version.ToString())
+        {
+            _settings.LastGameVersion = version.ToString();
+            _settings.Save();
+        }
+    }
 
     /// <param name="startup">What the startup check found (the game and its data, read); null for tool runs, which find it themselves.</param>
     public MainWindow(StartupResult? startup = null)
@@ -66,6 +81,7 @@ public partial class MainWindow : Window
         {
             Canvas.Icons = new IconCache(_install);
             Canvas.Sprites = new SpriteCache(_install);
+            ReadNewVersion(_install);
         }
 
         string? dump = _startup is null ? FindDump() : null;
@@ -109,7 +125,11 @@ public partial class MainWindow : Window
         if (_options.Generate is { } count || _options.Bench) Generate(_options.Generate ?? 20000);
         if (_options.Bench) await RunBenchmarkAsync();
         if (_options.TimeEdits is { } times) await TimeEditsAsync(times);
-        else if (_options.Screenshot is { } shot) await SaveScreenshotAsync(shot);
+        else if (_options.Screenshot is { } shot)
+        {
+            if (Enum.TryParse<ThemeName>(_options.SwitchTheme, ignoreCase: true, out var theme)) SwitchTheme(theme, save: false);
+            await SaveScreenshotAsync(shot);
+        }
     }
 
     /// <summary>Saves every blueprint string in a text file into the library folder, reports what it made, and closes.</summary>

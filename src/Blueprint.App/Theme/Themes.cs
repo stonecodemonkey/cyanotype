@@ -7,7 +7,7 @@ namespace Blueprint.App;
 public enum ThemeName { Cyanotype, Dark }
 
 /// <summary>
-/// Which theme is on, and the switch between them. Theme.xaml loads Palette.xaml (Dark) in XAML, so the app always
+/// Which theme is on, and the switch between them. App.xaml loads Palette.xaml (Dark) in XAML, so the app always
 /// opens even if Cyanotype is broken; <see cref="Start"/> then puts Cyanotype in its place inside a try (§8 step 1, §9).
 /// </summary>
 internal static class Themes

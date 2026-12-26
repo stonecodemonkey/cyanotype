@@ -3,7 +3,22 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:Blueprint.App"
              >
+    <!--
+    The designer's look: MonolithTheme, the user's own flat, VS Code-like WPF theme, copied in
+    from C:\My\Code\My Language\MyCode\Scripting\Core\MonolithTheme (commit 4193c67,
+    2026-08-09) so this repo builds on its own. Palette.xaml and Controls.xaml are that theme's
+    files unchanged; Designer.xaml adds what the designer needs. Palette first: the others use
+    its brush keys, and Themes.Set swaps it for Cyanotype.xaml (docs/theme.md).
+    The three sit here directly, not in a dictionary loaded by Source: a palette swapped one level
+    down repaints only what is built afterwards, not the window already on screen.
+    -->
     <Application.Resources>
-        <ResourceDictionary Source="Theme/Theme.xaml" />
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Theme/Palette.xaml"/>
+                <ResourceDictionary Source="Theme/Controls.xaml"/>
+                <ResourceDictionary Source="Theme/Designer.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
     </Application.Resources>
 </Application>

@@ -42,6 +42,7 @@ Four columns, left to right, as `space-platform-hub.png`:
 2. **Requests column:**
    - **Auto request missing construction materials.** (`request_missing_construction_materials`, ticked by default);
    - **Requests for construction**: one row of slots, still (what the platform lacks; not in a blueprint);
+   - **Controlled by circuit network**: one row of slots, still and empty, shown only while Set requests is ticked, as on the landing pad (`hub-set-requests.png`; the user, 2026-12-26);
    - the sections (§3) and "Add section";
    - **Orbital drop slots**, one row, still.
 3. **Route plan column**, shown still (§4).

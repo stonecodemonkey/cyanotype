@@ -17,6 +17,9 @@ public sealed class Settings
 
     public string? DumpMods { get; set; }
 
+    /// <summary>The game version new blueprints were last stamped with ("2.1.28.4"), for when the game's log has no map build (docs/small-functions.md §3a).</summary>
+    public string? LastGameVersion { get; set; }
+
     /// <summary>The bar's deconstruction planner, as a string: kept between uses as a quickbar slot keeps its planner.</summary>
     public string? BarDeconstructionPlanner { get; set; }
 

@@ -102,7 +102,8 @@ public partial class MainWindow
     {
         bool named = blueprint.Label is { Length: > 0 };
         BlueprintNameText.Text = named ? blueprint.Label : "Unnamed blueprint";
-        BlueprintNameText.Foreground = (Brush)FindResource(named ? "TextBrush" : "MutedForegroundBrush");
+        // A reference, not a copy: the header stays on screen through a theme switch (docs/theme.md §7).
+        BlueprintNameText.SetResourceReference(TextBlock.ForegroundProperty, named ? "TextBrush" : "MutedForegroundBrush");
     }
 
     /// <summary>One key-level edit of the open blueprint, as one step of undo; one that changes nothing is not made.</summary>

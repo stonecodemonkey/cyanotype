@@ -65,7 +65,11 @@ public partial class MainWindow
     private void SetTool(Tool tool)
     {
         _tool = tool;
-        if (tool is not (Tool.Deconstruct or Tool.Upgrade)) _heldPlanner = null;
+        if (tool is not (Tool.Deconstruct or Tool.Upgrade))
+        {
+            NoteUnsavedPlannerDropped();
+            _heldPlanner = null;
+        }
         if (tool != Tool.None && _cursorItem is not null) SetCursorItem(null); // a tool replaces a module in hand
         if (tool != Tool.None) DropCopied();
         _selectBox = null;
@@ -96,6 +100,8 @@ public partial class MainWindow
     private void SelectionDone(Rect box)
     {
         _selectBox = null;
+        if (_history is null && _tool is Tool.Deconstruct or Tool.Upgrade)
+            Message("Open a blueprint first: the planner works on the one shown.");
         if (_history is null || !BoxTool) return;
         if (_tool == Tool.Deconstruct)
         {
@@ -162,11 +168,6 @@ public partial class MainWindow
     /// <summary>Ctrl+V over the canvas: the clipboard's blueprint in hand (a book's active blueprint); <paramref name="given"/> in its place for --paste.</summary>
     private void PasteIntoHand(string? given = null)
     {
-        if (_history is null)
-        {
-            Message("Open a blueprint first, or make one (right-click the library, New blueprint), to paste into.");
-            return;
-        }
         string text;
         try
         {
@@ -187,9 +188,19 @@ public partial class MainWindow
             Message("The clipboard holds no blueprint string. Copy one in the game (Export string) or with Ctrl+C here.");
             return;
         }
+        if (PastedPlanner(file.Root) is { } planner)
+        {
+            TakeUnsavedPlanner(planner); // docs/small-functions.md §2
+            return;
+        }
+        if (_history is null)
+        {
+            Message("Open a blueprint first, or make one (right-click the library, New blueprint), to paste into.");
+            return;
+        }
         if (ActiveBlueprint(file) is not { } blueprint)
         {
-            Message("That string has no blueprint in it (a planner, or an empty book).");
+            Message("That string has no blueprint in it (an empty book).");
             return;
         }
         var held = HeldBlueprint.Of(blueprint);

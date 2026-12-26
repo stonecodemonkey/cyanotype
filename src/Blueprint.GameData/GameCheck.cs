@@ -36,6 +36,39 @@ public static class GameCheck
         }
     }
 
+    /// <summary>
+    /// The version what the designer makes new is stamped with (docs/small-functions.md §1, §3a): the install's
+    /// release from data/base/info.json, and the map build from the game's log ("Map version 2.1.28-4" in
+    /// factorio-current.log, then factorio-previous.log), else <paramref name="remembered"/> (the last one seen, as
+    /// "2.1.28.4") when it is the same release, else build 0. Null with no readable install.
+    /// </summary>
+    public static Format.GameVersion? NewBlueprintVersion(string installPath, string userDataPath, string? remembered)
+    {
+        if (Format.GameVersion.ParseRelease(Version(installPath)) is not { } release) return null;
+        foreach (var name in new[] { "factorio-current.log", "factorio-previous.log" })
+            if (ReadShared(Path.Combine(userDataPath, name)) is { } log && Format.GameVersion.BuildFromLog(log, release) is { } build)
+                return release.WithBuild(build);
+        var parts = remembered?.Split('.');
+        if (parts is { Length: 4 } && Format.GameVersion.ParseRelease(string.Join('.', parts[..3])) == release && ushort.TryParse(parts[3], out var kept))
+            return release.WithBuild(kept);
+        return release;
+    }
+
+    /// <summary>A file's text, read while the game may still have it open; null when it can't be read.</summary>
+    private static string? ReadShared(string path)
+    {
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream);
+            return reader.ReadToEnd();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Whether Steam installed it: its library holds Factorio's app manifest. Where the game came from, not proof of purchase.</summary>
     public static bool FromSteam(string installPath)
     {

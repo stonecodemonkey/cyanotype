@@ -57,7 +57,12 @@ public partial class MainWindow
         drops.Children.Add(StillSlots(PickerGrid.Columns, PickerGrid.Columns, "\uE898"));
         DockPanel.SetDock(drops, Dock.Bottom);
         column.Children.Add(drops);
-        column.Children.Add(Scrolling(SectionsBlock(entity, robotsOnly: false, StillBlock("Requests for construction"), orbital: true)));
+        // Under Requests for construction, "Controlled by circuit network" while Set requests is ticked, as on the
+        // landing pad (hub-set-requests.png; m4-design-space §2, 2026-12-26).
+        var lead = new StackPanel();
+        lead.Children.Add(StillBlock("Requests for construction"));
+        if (ControlBehavior.GetBool(entity, "set_requests")) lead.Children.Add(StillBlock("Controlled by circuit network"));
+        column.Children.Add(Scrolling(SectionsBlock(entity, robotsOnly: false, lead, orbital: true)));
         BuildingColumns.Children.Add(TallBorder(column));
 
         BuildingColumns.Children.Add(TallBorder(Scrolling(RoutePlan(entity))));
@@ -164,22 +169,46 @@ public partial class MainWindow
     /// <summary>The landing pad's panel (§1), with the warning about Set requests with Read contents.</summary>
     private void LandingPadCircuit(StackPanel panel, BlueprintEntity entity, EntityInfo info, (bool Red, bool Green) wires, bool on)
     {
-        bool loop = ControlBehavior.GetBool(entity, "set_requests") && ControlBehavior.GetBool(entity, "read_contents", true);
         Part(panel, "Input", "input_networks", entity, wires, on,
             Flag(entity, info, "Set requests", "set_requests", on),
-            loop ? new TextBlock
-            {
-                Text = "Read contents is on too: the pad will request what it holds.", TextWrapping = TextWrapping.Wrap,
-                Foreground = (Brush)FindResource("WarningBrush"), Margin = new Thickness(0, 6, 0, 0),
-            } : null);
+            RequestLoopWarning(entity, "pad"));
         ChestOutput(panel, entity, info, wires, on);
+    }
+
+    /// <summary>
+    /// The warning the game doesn't give (m4-design-space §1, the user): with Set requests and Read contents both
+    /// ticked, the building requests what it already holds. Null when there's nothing to warn about.
+    /// </summary>
+    private UIElement? RequestLoopWarning(BlueprintEntity entity, string what) =>
+        ControlBehavior.GetBool(entity, "set_requests") && ControlBehavior.GetBool(entity, "read_contents", true)
+            ? new TextBlock
+            {
+                Text = $"Read contents is on too: the {what} will request what it holds.", TextWrapping = TextWrapping.Wrap,
+                Foreground = (Brush)FindResource("WarningBrush"), Margin = new Thickness(0, 6, 0, 0),
+            }
+            : null;
+
+    private static readonly string[] RequestFromValues = ["planet", "platforms", "all"];
+
+    /// <summary>
+    /// The hub's Planet / Platforms / All under Set requests (m4-design-space §2, hub-set-requests.png): where the
+    /// circuit network's requests come from. Greyed while Set requests is unticked, but showing the value, as the game
+    /// writes it either way; All is the default and is left out.
+    /// </summary>
+    private UIElement RequestFromRadios(BlueprintEntity entity, bool open)
+    {
+        string value = (ControlBehavior.Of(entity)?["request_from"] as System.Text.Json.Nodes.JsonValue)?.TryGetValue(out string? s) == true ? s! : "all";
+        return RadioGroup(["Planet", "Platforms", "All"], Array.IndexOf(RequestFromValues, value), open,
+            i => ChangeBehavior($"Set requests from {RequestFromValues[i]}", e =>
+                ControlBehavior.SetNode(e, "request_from", i == 2 ? null : System.Text.Json.Nodes.JsonValue.Create(RequestFromValues[i]))), across: true);
     }
 
     /// <summary>The hub's panel (§2).</summary>
     private void HubCircuit(StackPanel panel, BlueprintEntity entity, EntityInfo info, (bool Red, bool Green) wires, bool on)
     {
         Part(panel, "Input", "input_networks", entity, wires, on,
-            Flag(entity, info, "Set requests", "set_requests", on),
+            Flag(entity, info, "Set requests", "set_requests", on, governed: open => RequestFromRadios(entity, open)),
+            RequestLoopWarning(entity, "hub"),
             Flag(entity, info, "Send to platform", "send_to_platform", on, fallback: true));
         Part(panel, "Output", "output_networks", entity, wires, on,
             Flag(entity, info, "Read contents", "read_contents", on, fallback: true),

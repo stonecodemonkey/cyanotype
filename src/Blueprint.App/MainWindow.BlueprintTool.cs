@@ -45,12 +45,12 @@ public partial class MainWindow
     }
 
     private NewBlueprintDraft? _newDraft;
-    private bool _unsavedShown; // the tree was last loaded with the empty slots an unsaved blueprint shows
+    private int _unsavedShown; // what the tree was last loaded for: 0 nothing unsaved, 1 a blueprint, 2 a planner (its Planners slot)
 
     private bool DraftOpen => SetupOpen && _setup?.Kind == SetupKind.NewBlueprint && _newDraft is not null;
 
-    /// <summary>A new blueprint in hand that isn't in the library yet (§5).</summary>
-    private bool UnsavedInHand => _print is { Unsaved: true };
+    /// <summary>A new blueprint, or a pasted planner, in hand that isn't in the library yet (§5; docs/small-functions.md §2).</summary>
+    private bool UnsavedInHand => _print is { Unsaved: true } || UnsavedPlanner;
 
     // ---- The tool ----
 
@@ -509,6 +509,7 @@ public partial class MainWindow
         held.Description = string.IsNullOrEmpty(draft.Description) ? null : draft.Description;
         held.Icons = draft.Icons.Count > 0 ? draft.Icons : DefaultIconsOf(included);
         if (draft.Grid is { } grid) held.SetGrid(grid, draft.CellX, draft.CellY);
+        held.Version = _newVersion; // a new blueprint (docs/small-functions.md §3a)
         held.Unsaved = true;
         if (DraftOpen) CloseSetup(commit: false);
         ClearDraft();
@@ -521,16 +522,17 @@ public partial class MainWindow
     /// <summary>Called wherever the hand changes: the tree shows empty slots while an unsaved blueprint is held (§5).</summary>
     private void SyncUnsavedHand()
     {
-        if (UnsavedInHand == _unsavedShown) return;
-        _unsavedShown = UnsavedInHand;
-        if (!_settings.ShowEmptySlots) Run(RefreshLibraryAsync());
+        int kind = _print is { Unsaved: true } ? 1 : UnsavedPlanner ? 2 : 0;
+        if (kind == _unsavedShown) return;
+        _unsavedShown = kind;
+        Run(RefreshLibraryAsync());
     }
 
     /// <summary>The hand is about to be emptied or replaced: an unsaved blueprint there is lost, and says so.</summary>
     private void NoteUnsavedDropped()
     {
-        if (!UnsavedInHand) return;
-        _print!.Unsaved = false;
+        if (_print is not { Unsaved: true }) return;
+        _print.Unsaved = false;
         Message("The unsaved blueprint was thrown away.");
     }
 
@@ -539,6 +541,11 @@ public partial class MainWindow
     /// <summary>Saves the unsaved blueprint in hand into a folder, or into a book's slot; the hand is emptied, the canvas stays.</summary>
     private async Task PutHeldBlueprintAsync(string folder, string? book = null, int? slot = null)
     {
+        if (UnsavedPlanner)
+        {
+            await PutHeldPlannerAsync(folder, book, slot);
+            return;
+        }
         if (_print is not { Unsaved: true } held || _libraryFolder is null) return;
         var holder = (JsonObject)BlueprintString.Decode(held.Encode(railGrid: held.Grid is not null && GridStepOf(held) == 2 ? 2 : 1));
         string made;
