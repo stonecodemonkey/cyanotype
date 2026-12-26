@@ -67,6 +67,8 @@ Each literal colour in the App's code and in `Designer.xaml` is one of these, an
 
 A test (`ThemeTests`, in the Library tests, which don't reference the App: it finds the repo by walking up from the test's folder to `BlueprintDesigner.sln`'s folder, then reads `src/Blueprint.App/Theme/Palette.xaml` and `Cyanotype.xaml` as XML) checks that both palettes define the same keys, so a key added to one and not the other fails the build.
 
+**The sweep's result (2026-12-26):** of the colours written as numbers in the App's code, two were the app's own error colour (`IndianRed` in the Parametrise window and the parametrised-build prompt) and now take `ErrorBrush`. The rest are the game's and stay: the planners' and blueprint tool's borders, wires, rail marks, quality and lamp colours, the shortcut bar, the range slider, the red limit buttons and taken slots, the equipment grid's backing, the Preview's hint words, the red zero slot, train and vehicle colours, white counts over icons, the startup check's green (beside the theme's red and amber; fine on both grounds). `Brushes.Transparent` is no colour. MonolithTheme's `Palette.xaml` can't gain keys (it stays unchanged), so a colour the app needs in both themes alike goes in `Designer.xaml`.
+
 ## 5. The canvas
 
 - **The ground stays `#1E1F22` in both themes**, as the game's sprites, shadows and alt-mode marks were matched against a dark neutral ground.

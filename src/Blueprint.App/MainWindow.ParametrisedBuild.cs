@@ -156,7 +156,7 @@ public partial class MainWindow
                     box.ClearValue(TextBox.BorderBrushProperty);
                     if (_buildHeld is { } held) ShowMessages(ResolveBuild(held));
                 }
-                else box.BorderBrush = Brushes.IndianRed;
+                else box.BorderBrush = (Brush)FindResource("ErrorBrush"); // the theme's error colour (docs/theme.md §4)
             };
             row.Children.Add(box);
             return row;

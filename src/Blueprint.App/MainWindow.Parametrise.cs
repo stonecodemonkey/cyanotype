@@ -193,7 +193,7 @@ public partial class MainWindow
             g.Children.Add(arrows);
 
             outer.Children.Add(g);
-            var error = new TextBlock { Foreground = Brushes.IndianRed, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed, Margin = new Thickness(0, 2, 0, 0) };
+            var error = new TextBlock { Foreground = (Brush)FindResource("ErrorBrush"), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed, Margin = new Thickness(0, 2, 0, 0) };
             _draftErrors[row] = error;
             outer.Children.Add(error);
         }
