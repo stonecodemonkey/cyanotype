@@ -21,6 +21,13 @@ public partial class MainWindow
     {
         var boxes = new List<(Rect, CursorBox, double)>();
         var marks = new List<(double, double, SpriteLayer)>();
+        if (DraftOpen)
+        {
+            // "Set up new blueprint": the main canvas keeps only the box; the boxes are in the Preview pane (blueprint-tool §4.1).
+            Canvas.CursorBoxes = boxes;
+            Canvas.Marks = marks;
+            return;
+        }
         if (_history is not null && _prototypes is not null && Canvas.Scene is { } scene && _mouseWorld is { } world)
         {
             var art = _prototypes.CursorBoxes;

@@ -48,6 +48,18 @@ public sealed class HeldBlueprint
 
     public bool IsEmpty => _entities.Count == 0 && _tiles.Count == 0;
 
+    /// <summary>The name a new blueprint was given in "Set up new blueprint" (docs/blueprint-tool.md §4.2); null for none.</summary>
+    public string? Label { get; set; }
+
+    /// <summary>Its description, written first, where the game writes it; null for none.</summary>
+    public string? Description { get; set; }
+
+    /// <summary>Its icons as set in the window; null to let <see cref="Encode"/>'s caller give the default icons.</summary>
+    public IReadOnlyList<BlueprintIcon>? Icons { get; set; }
+
+    /// <summary>Whether it is a new blueprint made by the blueprint tool and not yet saved in the library (§5).</summary>
+    public bool Unsaved { get; set; }
+
     /// <summary>
     /// The parameter rows that go with it (blueprint-parameters §7): a copy's, the rows its placeholders and numbers
     /// need; a resolved build's, the rows of what was left unchosen. Null for none.
@@ -97,10 +109,13 @@ public sealed class HeldBlueprint
     public (int X, int Y, int Width, int Height) Cell { get; private set; }
 
     /// <summary>Gives it a grid: the cell starts at 0,0, where the blueprint's positions count from.</summary>
-    public void SetGrid(GridSettings? grid)
+    public void SetGrid(GridSettings? grid) => SetGrid(grid, 0, 0);
+
+    /// <summary>Gives it a grid whose cell's corner is at (x, y) in its own coordinates (the blueprint tool's draft, §4.2).</summary>
+    public void SetGrid(GridSettings? grid, int x, int y)
     {
         Grid = grid;
-        Cell = grid is null ? default : (0, 0, grid.Width, grid.Height);
+        Cell = grid is null ? default : (x, y, grid.Width, grid.Height);
     }
 
     /// <summary>Moves the absolute grid by whole tiles (Ctrl+arrows, §4.3), kept within one cell.</summary>
@@ -239,10 +254,11 @@ public sealed class HeldBlueprint
             entities.Add(copy.Json);
         }
         var blueprint = new JsonObject();
+        if (BlueprintSetup.TextNode(Description, BlueprintSetup.DescriptionLimit) is { } description) blueprint["description"] = description;
         if (Grid is not null)
             foreach (var (key, value) in BlueprintSetup.GridValues(Grid))
                 if (value is not null) blueprint[key] = value;
-        if (icons is not null && BlueprintSetup.IconsNode(icons) is { } list) blueprint["icons"] = list;
+        if ((Icons ?? icons) is { } shown && BlueprintSetup.IconsNode(shown) is { } list) blueprint["icons"] = list;
         if (entities.Count > 0) blueprint["entities"] = entities;
         var schedules = new JsonArray();
         foreach (var s in _schedules)
@@ -265,6 +281,7 @@ public sealed class HeldBlueprint
             }).ToArray());
         if (Parameters is { Count: > 0 } rows) blueprint["parameters"] = rows.DeepClone(); // after tiles, as the game writes it
         blueprint["item"] = "blueprint";
+        if (BlueprintSetup.TextNode(Label, BlueprintSetup.LabelLimit) is { } label) blueprint["label"] = label;
         blueprint["version"] = Version;
         return BlueprintString.Encode(new JsonObject { ["blueprint"] = blueprint });
     }

@@ -261,6 +261,8 @@
 
             <!-- "Blueprint item", "Blueprint book", and the planners' edit dialog (docs/blueprint-setup.md §2): over the canvas,
                  which stays live; it opens centred and drags by its title bar. -->
+            <!-- Under "Set up new blueprint" (blueprint-tool §4.1): the main canvas takes no clicks or wheel in the window's margin. -->
+            <Border x:Name="SetupBlocker" Grid.Row="1" Grid.Column="2" Visibility="Collapsed" Background="#01000000" />
             <Border x:Name="SetupPanel" Grid.Row="1" Grid.Column="2" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"
                     Style="{StaticResource GameWindow}">
                 <Border.RenderTransform>

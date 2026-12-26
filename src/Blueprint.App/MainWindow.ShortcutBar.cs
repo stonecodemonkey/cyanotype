@@ -15,7 +15,7 @@ public partial class MainWindow
     /// <summary>The game's shortcuts the designer has, in the bar's order (the rest are left out, toolbar-design §2).</summary>
     private static readonly HashSet<string> BarShortcuts =
     [
-        "toggle-alt-mode", "undo", "redo", "copy", "cut", "paste",
+        "toggle-alt-mode", "undo", "redo", "copy", "cut", "paste", "give-blueprint",
         "give-deconstruction-planner", "give-upgrade-planner",
         "give-copper-wire", "give-green-wire", "give-red-wire",
     ];
@@ -24,7 +24,7 @@ public partial class MainWindow
     private static readonly Dictionary<string, string> BarKeys = new()
     {
         ["toggle-alt-mode"] = "Alt", ["undo"] = "Ctrl+Z", ["redo"] = "Ctrl+Y", ["copy"] = "Ctrl+C", ["cut"] = "Ctrl+X",
-        ["paste"] = "Ctrl+V", ["give-deconstruction-planner"] = "Alt+D", ["give-upgrade-planner"] = "Alt+U",
+        ["paste"] = "Ctrl+V", ["give-blueprint"] = "Alt+B", ["give-deconstruction-planner"] = "Alt+D", ["give-upgrade-planner"] = "Alt+U",
         ["give-copper-wire"] = "Alt+C", ["give-green-wire"] = "Alt+G", ["give-red-wire"] = "Alt+R",
     };
 
@@ -101,6 +101,7 @@ public partial class MainWindow
             case "copy": if (_tool == Tool.Copy) SetTool(Tool.None); else StartTool(cut: false); break;
             case "cut": if (_tool == Tool.Cut) SetTool(Tool.None); else StartTool(cut: true); break;
             case "paste": PasteIntoHand(); break;
+            case "give-blueprint": ToggleBlueprintTool(); break;
             case "give-deconstruction-planner": ToggleDeconstruct(); break;
             case "give-upgrade-planner": ToggleUpgrade(); break;
             case "give-copper-wire": ToggleWire(Tool.CopperWire); break;
@@ -132,6 +133,7 @@ public partial class MainWindow
         Set("copy", _tool == Tool.Copy, !open, closed);
         Set("cut", _tool == Tool.Cut, !open, closed);
         Set("paste", false, !open, closed);
+        Set("give-blueprint", _tool == Tool.Blueprint || DraftOpen, !open, closed);
         Set("give-copper-wire", _tool == Tool.CopperWire, !open, closed);
         Set("give-green-wire", _tool == Tool.GreenWire, !open, closed);
         Set("give-red-wire", _tool == Tool.RedWire, !open, closed);
@@ -145,6 +147,7 @@ public partial class MainWindow
     {
         Tool.Copy => "copy-paste-tool",
         Tool.Cut => "cut-paste-tool",
+        Tool.Blueprint => "blueprint",
         Tool.CopperWire => "copper-wire",
         Tool.RedWire => "red-wire",
         Tool.GreenWire => "green-wire",

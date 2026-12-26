@@ -28,6 +28,7 @@ public partial class MainWindow
     private void TakeTile(TilePlacement? tile)
     {
         _hand = null;
+        if (tile is not null) NoteUnsavedDropped();
         _print = null;
         if (tile is not null && _cursorItem is not null) SetCursorItem(null);
         _handTile = tile;

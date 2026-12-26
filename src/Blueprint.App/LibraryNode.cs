@@ -37,6 +37,16 @@ public sealed class LibraryNode : INotifyPropertyChanged
         Signals = [];
     }
 
+    /// <summary>A plain folder's slot, at its end while an unsaved blueprint is in hand (blueprint-tool §5.1).</summary>
+    private LibraryNode(string folder, LibraryNode? parent)
+    {
+        Path = System.IO.Path.Combine(folder, "<empty slot>");
+        Kind = ItemKind.Folder;
+        Parent = parent;
+        Book = folder;
+        Signals = [];
+    }
+
     /// <summary>A row of the Mods folder: nothing on disk. Its path starts with '&lt;', which no file name can.</summary>
     private LibraryNode(ModRow row, string path, string label, LibraryNode? parent, IReadOnlyList<(string? Type, string Name, string? Quality)> signals)
     {
@@ -141,6 +151,9 @@ public sealed class LibraryNode : INotifyPropertyChanged
     public string? Book { get; }
 
     public bool IsEmptySlot => Book is not null;
+
+    /// <summary>A plain folder's slot (no slot number): what is put there goes into the folder.</summary>
+    public bool IsFolderSlot => IsEmptySlot && Slot is null;
 
     /// <summary>Whether it is its book's active blueprint (what the book shows, and what the game hands you).</summary>
     public bool IsActive { get; private set; }
@@ -253,7 +266,8 @@ public sealed class LibraryNode : INotifyPropertyChanged
         _ => FileToolTip,
     };
 
-    private string FileToolTip => IsEmptySlot ? $"Slot {Slot + 1}: drag or paste a blueprint here" : Kind switch
+    private string FileToolTip => IsFolderSlot ? "Click to put the blueprint in this folder"
+        : IsEmptySlot ? $"Slot {Slot + 1}: drag or paste a blueprint here" : Kind switch
     {
         ItemKind.Unreadable => "Not a blueprint string: " + Path,
         _ => IsActive ? Path + "\nActive blueprint of its book" : Path,
@@ -289,9 +303,10 @@ public sealed class LibraryNode : INotifyPropertyChanged
     /// <summary>
     /// The tree under a folder: its children in the library's order (books by slot), and theirs.
     /// With <paramref name="emptySlots"/>, a book also shows its empty slots: the gaps, and one
-    /// after the last. Safe off the UI thread.
+    /// after the last; with <paramref name="folderSlots"/>, a plain folder (the root too) one slot at its end
+    /// (blueprint-tool §5.1). Safe off the UI thread.
     /// </summary>
-    public static List<LibraryNode> Load(string folder, bool emptySlots, LibraryNode? parent = null)
+    public static List<LibraryNode> Load(string folder, bool emptySlots, bool folderSlots = false, LibraryNode? parent = null)
     {
         var result = new List<LibraryNode>();
         IReadOnlyList<(int? Slot, string Path)> children;
@@ -325,10 +340,11 @@ public sealed class LibraryNode : INotifyPropertyChanged
                 IsActive = string.Equals(path, active, StringComparison.OrdinalIgnoreCase),
             };
             if (node.IsDirectory)
-                foreach (var child in Load(path, emptySlots, node)) node.Children.Add(child);
+                foreach (var child in Load(path, emptySlots, folderSlots, node)) node.Children.Add(child);
             result.Add(node);
         }
         if (emptySlots && book) result.Add(new LibraryNode(folder, next, parent));
+        else if (folderSlots && !book) result.Add(new LibraryNode(folder, parent));
         return result;
     }
 

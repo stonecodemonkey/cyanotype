@@ -173,8 +173,9 @@ public partial class MainWindow
         // the selection from the model: a row the search hides keeps it (docs/library-search.md §5.2)
         string? selected = select ?? _selectedPath ?? SelectedRow?.Path;
         if (select is not null && Searching) _keptShown.Add(select); // made or moved while searching: shown until the text changes
-        bool emptySlots = _settings.ShowEmptySlots;
-        var load = Task.Run(() => LibraryNode.Load(root, emptySlots));
+        bool emptySlots = _settings.ShowEmptySlots || UnsavedInHand; // blueprint-tool §5: where the new blueprint can go
+        bool folderSlots = UnsavedInHand; // blueprint-tool §5.1: plain folders and the root get a slot too
+        var load = Task.Run(() => LibraryNode.Load(root, emptySlots, folderSlots));
         var learn = RefreshLearnedAsync(root); // mod-support §5.1: the whole library, read again only where it changed
         var nodes = await load;
         await learn;
@@ -186,6 +187,9 @@ public partial class MainWindow
             nodes.RemoveAt(at);
             nodes.Insert(0, planners);
         }
+        // planners only in the Planners folder: no slot for a blueprint there
+        if (nodes.FirstOrDefault(n => n.IsDirectory && SamePath(n.Path, Path.Combine(root, PlannersFolderName))) is { } plannerFolder)
+            foreach (var slot in plannerFolder.Children.Where(c => c.IsFolderSlot).ToList()) plannerFolder.Children.Remove(slot);
         if (ModsFolder() is { } mods) nodes.Insert(0, mods); // mod-support §4: first, above Planners and the folders
 
         _restoring = !show;
@@ -285,6 +289,11 @@ public partial class MainWindow
     {
         int token = ++_showToken;
         _shownNode = node.Path;
+        if (node.IsFolderSlot)
+        {
+            Message($"Click to put the blueprint in {(SamePath(node.Book!, _libraryFolder!) ? "the library" : Path.GetFileName(node.Book))}.");
+            return;
+        }
         if (node.IsEmptySlot)
         {
             Message($"Slot {node.Slot + 1} of {Path.GetFileName(node.Book)} is empty: drag a blueprint here, or paste one (Ctrl+V)");
@@ -439,6 +448,10 @@ public partial class MainWindow
         if (Keyboard.Modifiers != ModifierKeys.None) return;
         switch (e.Key)
         {
+            case Key.Enter when UnsavedInHand && SelectedRow is { IsEmptySlot: true }:
+                PutIntoSlot(SelectedRow);
+                e.Handled = true;
+                break;
             case Key.Enter when SelectedRow is { Mod: ModRow.Mod or ModRow.Building or ModRow.Missing } building:
                 OpenModRow(building);
                 e.Handled = true;
@@ -580,6 +593,7 @@ public partial class MainWindow
     /// <summary>A right click selects what it is on, so the menu acts on that.</summary>
     private void LibraryTree_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
     {
+        if (DrillRow(e.OriginalSource) is not null) return; // opened on the button's release, the selection kept (blueprint-tool §5.1)
         if (ItemAt(e.OriginalSource) is { } item)
         {
             item.IsSelected = true;
@@ -598,6 +612,7 @@ public partial class MainWindow
     {
         _dragStart = e.GetPosition(LibraryTree);
         var row = ItemAt(e.OriginalSource)?.DataContext as LibraryNode;
+        _downSlot = row is { IsEmptySlot: true } && !OnExpander(e.OriginalSource) ? row : null;
         // A click on a mod opens and closes it, as on a folder (its window: Enter, or About this mod on its right-click menu).
         if (row is { Mod: ModRow.Mod or ModRow.Folder or ModRow.Other or ModRow.NotInstalled } group && !OnExpander(e.OriginalSource))
         {
@@ -757,6 +772,7 @@ public partial class MainWindow
             case Key.R: ToggleWire(Tool.RedWire); return true;
             case Key.D: ToggleDeconstruct(); return true;
             case Key.U: ToggleUpgrade(); return true;
+            case Key.B: ToggleBlueprintTool(); return true;
             default: return false;
         }
     }

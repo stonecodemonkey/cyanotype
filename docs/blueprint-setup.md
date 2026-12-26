@@ -393,7 +393,7 @@ The prompt is shown in `parametrised-build-named.png`.
 - Label colour (no game control).
 - The blueprint tool's include toggles and reassigning contents (audit gap 10, item 4 of the order).
 - Rich text drawn as icons inside the description box (the tooltip draws them).
-- The setup window's "Filters: Modules" checkbox, shown for a blueprint with modules (`components-modules.png`): with audit gap 10, the blueprint tool's include toggles.
+- The setup window's "Filters: Modules" checkbox, shown for a blueprint with modules (`components-modules.png`): the blueprint tool's include toggles are built in [blueprint-tool.md](blueprint-tool.md) for new blueprints; this checkbox on a blueprint that exists stays out (blueprint-tool §9).
 
 ## 9. Still to confirm
 

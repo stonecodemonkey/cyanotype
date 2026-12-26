@@ -244,6 +244,12 @@ public partial class MainWindow
         // The row under the pointer, by hit test: the tree may hold the mouse capture, so the event's source is the tree.
         var hit = LibraryTree.InputHitTest(e.GetPosition(LibraryTree));
         var row = ItemAt(hit)?.DataContext as LibraryNode;
+        // An unsaved new blueprint in hand goes into the empty slot clicked (blueprint-tool §5).
+        if (row is { IsEmptySlot: true } && ReferenceEquals(row, _downSlot) && PutIntoSlot(row))
+        {
+            _downSlot = null;
+            return;
+        }
         if (row is null || !ReferenceEquals(row, _dragNode) || OnExpander(hit) || !IsPlannerFile(row)) return;
         Run(TakePlannerFileAsync(row.Path!));
     }
@@ -254,6 +260,13 @@ public partial class MainWindow
     /// <summary>A right click on a planner opens its window instead of the library's menu (F2 and Del still rename and delete it).</summary>
     private void LibraryTree_PreviewMouseRightButtonUp(object sender, MouseButtonEventArgs e)
     {
+        // An unsaved blueprint in hand: a right click opens or closes a book or folder, as the game's opens a book (blueprint-tool §5.1).
+        if (DrillRow(LibraryTree.InputHitTest(e.GetPosition(LibraryTree))) is { } drill)
+        {
+            drill.IsExpanded = !drill.IsExpanded;
+            e.Handled = true;
+            return;
+        }
         if (ItemAt(LibraryTree.InputHitTest(e.GetPosition(LibraryTree))) is not { DataContext: LibraryNode row } item || !IsPlannerFile(row)) return;
         e.Handled = true;
         item.IsSelected = true;

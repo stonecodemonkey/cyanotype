@@ -36,6 +36,7 @@ public partial class MainWindow
         Canvas.MiningButton += held =>
         {
             if (held && SettingsOpen) return; // clicks on the canvas do nothing while a building's window is open
+            if (held && DraftOpen) return; // "Set up new blueprint": the main canvas is locked (blueprint-tool §4.1)
             if (held) StartMining();
             else StopMining();
         };

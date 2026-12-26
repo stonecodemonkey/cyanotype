@@ -18,7 +18,7 @@ namespace Blueprint.App;
 /// </summary>
 public partial class MainWindow
 {
-    private enum SetupKind { Blueprint, Book, Planner }
+    private enum SetupKind { Blueprint, Book, Planner, NewBlueprint }
 
     /// <summary>What the panel edits. A planner's fields are a draft until Confirm.</summary>
     private sealed class SetupTarget(SetupKind kind)
@@ -195,6 +195,15 @@ public partial class MainWindow
         CommitSetupText();
         _setup = target;
         SetupOffset.X = SetupOffset.Y = 0;
+        // "Set up new blueprint" fills the canvas's area less 40 pixels, over a blocker, and doesn't drag (blueprint-tool §4.1).
+        bool wide = target.Kind == SetupKind.NewBlueprint;
+        SetupPanel.HorizontalAlignment = wide ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
+        SetupPanel.VerticalAlignment = wide ? VerticalAlignment.Stretch : VerticalAlignment.Center;
+        SetupPanel.Margin = new Thickness(wide ? 40 : 0);
+        SetupBlocker.Visibility = wide ? Visibility.Visible : Visibility.Collapsed;
+        // above the shortcut bar and the canvas's other overlays, as the game's window is above its hotbar
+        Panel.SetZIndex(SetupBlocker, wide ? 10 : 0);
+        Panel.SetZIndex(SetupPanel, wide ? 10 : 0);
         SetupPanel.Visibility = Visibility.Visible;
         ShowSetup();
         Keyboard.Focus(this);
@@ -207,6 +216,7 @@ public partial class MainWindow
         if (PickerOpen) CloseAllPickers();
         _setup = null;
         SetupPanel.Visibility = Visibility.Collapsed;
+        SetupBlocker.Visibility = Visibility.Collapsed;
         SetupHost.Content = null;
         _setupName = _setupDescription = null;
         _setupIconRow = null;
@@ -216,9 +226,18 @@ public partial class MainWindow
         _absoluteRadio = _relativeRadio = null;
         _gridWidth = _gridHeight = _gridX = _gridY = _absoluteX = _absoluteY = null;
         _setupIcons.Clear();
+        ClearDraft();
     }
 
-    private void SetupClose_Click(object sender, RoutedEventArgs e) => CloseSetup(commit: _setup?.Kind != SetupKind.Planner); // × discards a planner's draft
+    private void SetupClose_Click(object sender, RoutedEventArgs e)
+    {
+        if (_setup?.Kind == SetupKind.NewBlueprint)
+        {
+            CloseDraft(keepTool: true); // × makes nothing; the blueprint tool comes back to the hand (blueprint-tool §4.1)
+            return;
+        }
+        CloseSetup(commit: _setup?.Kind != SetupKind.Planner); // × discards a planner's draft
+    }
 
     /// <summary>Typing not yet committed is committed now: before anything else starts a step or moves the history (§2).</summary>
     private void CommitSetupText()
@@ -243,6 +262,8 @@ public partial class MainWindow
                 return (BlueprintSetup.Label(book.Fields), BlueprintSetup.Description(book.Fields), BlueprintSetup.Icons(book.Fields));
             case SetupKind.Planner:
                 return (_setup.DraftLabel, _setup.DraftDescription, _setup.DraftIcons);
+            case SetupKind.NewBlueprint when _newDraft is { } draft:
+                return (draft.Label, draft.Description, draft.Icons);
             default:
                 return (null, null, []);
         }
@@ -258,6 +279,7 @@ public partial class MainWindow
         {
             SetupKind.Blueprint => "Blueprint item",
             SetupKind.Book => "Blueprint book",
+            SetupKind.NewBlueprint => "Set up new blueprint",
             _ => target.Planner!.IsUpgrade ? "Upgrade tool edit" : "Deconstruction tool edit",
         };
         var column = new StackPanel { Width = 400 };
@@ -265,7 +287,22 @@ public partial class MainWindow
         column.Children.Add(Caption("Name", 0));
         var name = new TextBox { Text = label ?? "", MaxLength = BlueprintSetup.LabelLimit, Margin = new Thickness(0, 2, 0, 0) };
         _setupName = TypedField(name, WriteLabel);
-        column.Children.Add(name);
+        if (target.Kind == SetupKind.NewBlueprint)
+        {
+            // No name yet: the game's header shows "<Unnamed blueprint>" (blueprint-tool §4.2).
+            var hint = new TextBlock
+            {
+                Text = "<Unnamed blueprint>", IsHitTestVisible = false, Margin = new Thickness(6, 4, 0, 0),
+                Foreground = (Brush)FindResource("MutedForegroundBrush"),
+                Visibility = name.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed,
+            };
+            name.TextChanged += (_, _) => hint.Visibility = name.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            var both = new Grid();
+            both.Children.Add(name);
+            both.Children.Add(hint);
+            column.Children.Add(both);
+        }
+        else column.Children.Add(name);
 
         column.Children.Add(Caption("Icons", 8));
         var icons = new DockPanel { Margin = new Thickness(0, 2, 0, 0) };
@@ -276,7 +313,7 @@ public partial class MainWindow
         };
         DockPanel.SetDock(_setupBigIcon, Dock.Left);
         icons.Children.Add(_setupBigIcon);
-        if (target.Kind == SetupKind.Blueprint)
+        if (target.Kind is SetupKind.Blueprint or SetupKind.NewBlueprint)
         {
             var defaults = new Button
             {
@@ -286,7 +323,12 @@ public partial class MainWindow
             defaults.Click += (_, _) =>
             {
                 CommitSetupText();
-                if (_history is not null) SetIcons(DefaultIconsOf(_history.Blueprint), "Default icons");
+                if (_setup?.Kind == SetupKind.NewBlueprint && _newDraft is { } draft)
+                {
+                    draft.IconsByHand = false;
+                    DraftChanged();
+                }
+                else if (_history is not null) SetIcons(DefaultIconsOf(_history.Blueprint), "Default icons");
             };
             DockPanel.SetDock(defaults, Dock.Right);
             icons.Children.Add(defaults);
@@ -331,6 +373,25 @@ public partial class MainWindow
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             });
         }
+        if (target.Kind == SetupKind.NewBlueprint && _newDraft is { } newDraft)
+        {
+            GridSection(column);
+            column.Children.Add(Caption("Components", 8));
+            _setupComponents = new WrapPanel { Margin = new Thickness(0, 2, 0, 0) };
+            column.Children.Add(new ScrollViewer
+            {
+                Content = _setupComponents, MaxHeight = 180, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            });
+            DraftFilters(column, newDraft);
+            var create = new Button
+            {
+                Content = "Create blueprint", Style = (Style)FindResource("ConfirmButton"), HorizontalAlignment = HorizontalAlignment.Right,
+                Margin = new Thickness(0, 10, 0, 0),
+            };
+            create.Click += (_, _) => CreateBlueprint_Click();
+            column.Children.Add(create);
+        }
         if (target.Kind == SetupKind.Book)
             column.Children.Add(Caption("Changes are saved at once", 10, muted: true));
         if (target.Kind == SetupKind.Planner)
@@ -343,7 +404,21 @@ public partial class MainWindow
             confirm.Click += (_, _) => ConfirmPlannerSetup();
             column.Children.Add(confirm);
         }
-        SetupHost.Content = new Border { Style = (Style)FindResource("GameColumn"), Child = column };
+        var fields = new Border { Style = (Style)FindResource("GameColumn"), Child = column };
+        if (target.Kind == SetupKind.NewBlueprint)
+        {
+            // The game's layout: the fields on the left, scrolling; the Preview pane on the right (blueprint-tool §4.1).
+            var both = new Grid();
+            both.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            both.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var scroll = new ScrollViewer { Content = fields, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+            both.Children.Add(scroll);
+            var preview = new Border { Style = (Style)FindResource("GameColumn"), Child = DraftPreview(), Margin = new Thickness(8, 0, 0, 0) };
+            Grid.SetColumn(preview, 1);
+            both.Children.Add(preview);
+            SetupHost.Content = both;
+        }
+        else SetupHost.Content = fields;
         RefreshSetup();
     }
 
@@ -399,8 +474,11 @@ public partial class MainWindow
         }
         var (label, description, icons) = SetupValues();
         _setupLoading = true;
-        var grid = target.Kind == SetupKind.Blueprint && _history is not null ? BlueprintSetup.Grid(_history.Blueprint.Json) : null;
-        var position = grid is not null && _history is not null ? GridPosition(_history.Blueprint) : (0, 0);
+        var grid = target.Kind == SetupKind.Blueprint && _history is not null ? BlueprintSetup.Grid(_history.Blueprint.Json)
+            : target.Kind == SetupKind.NewBlueprint ? _newDraft?.Grid : null;
+        var position = grid is null ? (0, 0)
+            : target.Kind == SetupKind.NewBlueprint && _newDraft is { } d ? DraftGridPosition(d)
+            : _history is not null ? GridPosition(_history.Blueprint) : (0, 0);
         if (_snapBox is not null)
         {
             _snapBox.IsChecked = grid is not null;
@@ -456,7 +534,8 @@ public partial class MainWindow
                 big.Opacity = faint ? 0.45 : 1;
                 big.ToolTip = faint && shown.Count > 0 ? "The book has no icons of its own: it shows its active blueprint's" : null;
             }
-            if (_setupComponents is { } components && _history is not null) ShowComponents(components, _history.Blueprint);
+            if (_setupComponents is { } components && target.Kind == SetupKind.NewBlueprint && _newDraft is { } draftShown) ShowDraftComponents(components, draftShown);
+            else if (_setupComponents is { } components2 && _history is not null) ShowComponents(components2, _history.Blueprint);
         }
         finally
         {
@@ -649,6 +728,11 @@ public partial class MainWindow
     /// </summary>
     private void SetSnap(bool on)
     {
+        if (_setup?.Kind == SetupKind.NewBlueprint)
+        {
+            DraftSetSnap(on);
+            return;
+        }
         if (_history is null) return;
         var blueprint = _history.Blueprint;
         if (!on)
@@ -680,6 +764,11 @@ public partial class MainWindow
 
     private void WriteGridSize(string text, bool width)
     {
+        if (_setup?.Kind == SetupKind.NewBlueprint)
+        {
+            DraftGridSize(text, width);
+            return;
+        }
         if (_history is null || BlueprintSetup.Grid(_history.Blueprint.Json) is not { } grid) return;
         if (Whole(text) is not { } n || n < 1 || n > 1000)
             Message($"{text.Trim()} is an invalid snap to grid value.");
@@ -695,6 +784,11 @@ public partial class MainWindow
 
     private void WriteGridPosition(string text, bool x)
     {
+        if (_setup?.Kind == SetupKind.NewBlueprint)
+        {
+            DraftGridPositionTyped(text, x);
+            return;
+        }
         if (_history is null || BlueprintSetup.Grid(_history.Blueprint.Json) is null) return;
         if (Whole(text) is not { } n)
         {
@@ -731,6 +825,11 @@ public partial class MainWindow
 
     private void SetAbsolute(bool absolute)
     {
+        if (_setup?.Kind == SetupKind.NewBlueprint)
+        {
+            DraftSetAbsolute(absolute);
+            return;
+        }
         if (_history is null || BlueprintSetup.Grid(_history.Blueprint.Json) is not { } grid || grid.Absolute == absolute) return;
         if (!absolute)
         {
@@ -744,6 +843,11 @@ public partial class MainWindow
 
     private void WriteAbsolute(string text, bool x)
     {
+        if (_setup?.Kind == SetupKind.NewBlueprint)
+        {
+            DraftAbsoluteTyped(text, x);
+            return;
+        }
         if (_history is null || BlueprintSetup.Grid(_history.Blueprint.Json) is not { Absolute: true } grid) return;
         if (Whole(text) is not { } n)
         {
@@ -774,6 +878,7 @@ public partial class MainWindow
             case SetupKind.Blueprint: SetBlueprintLabel(text); break;
             case SetupKind.Book when _setup.BookPath is { } path: SetBookField(path, "label", BlueprintSetup.TextNode(text, BlueprintSetup.LabelLimit)); break;
             case SetupKind.Planner: _setup.DraftLabel = text.Length == 0 ? null : text; break;
+            case SetupKind.NewBlueprint when _newDraft is { } draft: draft.Label = text.Length == 0 ? null : text; break;
         }
     }
 
@@ -785,6 +890,7 @@ public partial class MainWindow
             case SetupKind.Blueprint: SetBlueprintKeys(text.Length == 0 ? "Took the description away" : "Changed the description", ("description", value)); break;
             case SetupKind.Book when _setup.BookPath is { } path: SetBookField(path, "description", value); break;
             case SetupKind.Planner: _setup.DraftDescription = text.Length == 0 ? null : text; break;
+            case SetupKind.NewBlueprint when _newDraft is { } draft: draft.Description = text.Length == 0 ? null : text; break;
         }
     }
 
@@ -820,6 +926,19 @@ public partial class MainWindow
                 break;
             case SetupKind.Planner:
                 _setup.DraftIcons = [.. icons];
+                RefreshSetup();
+                break;
+            case SetupKind.NewBlueprint when _newDraft is { } draft:
+                // At least one icon, as for a blueprint: clearing the last brings the defaults back (blueprint-setup §3.2).
+                if (icons.Count == 0)
+                {
+                    draft.IconsByHand = false;
+                    Message("Blueprint has to have at least one icon. Its default icons are back.");
+                    DraftChanged();
+                    break;
+                }
+                draft.Icons = [.. icons];
+                draft.IconsByHand = true;
                 RefreshSetup();
                 break;
         }
@@ -1005,6 +1124,7 @@ public partial class MainWindow
 
     private void SetupTitle_MouseDown(object sender, MouseButtonEventArgs e)
     {
+        if (_setup?.Kind == SetupKind.NewBlueprint) return; // it fills the canvas's area and doesn't drag (blueprint-tool §4.1)
         if (e.OriginalSource is DependencyObject d && FindParent<ButtonBase>(d) is not null) return;
         _setupDrag = e.GetPosition(Canvas);
         SetupTitleBar.CaptureMouse();

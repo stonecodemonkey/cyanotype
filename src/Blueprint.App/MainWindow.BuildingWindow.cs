@@ -40,6 +40,7 @@ public partial class MainWindow
         if (SettingsOpen) return; // clicks on the canvas do nothing while a window is open (§2, Closing)
         CommitSetupText(); // typing in the setup panel is committed before the click acts (blueprint-setup §2)
         if (ShiftClickGrid(world)) return; // Shift+click sets Grid position while the panel is open (§4.1)
+        if (DraftOpen) return; // "Set up new blueprint": the main canvas is locked; its clicks are the Preview pane's (blueprint-tool §4.1)
         if (WireInHand)
         {
             WireClick(world);

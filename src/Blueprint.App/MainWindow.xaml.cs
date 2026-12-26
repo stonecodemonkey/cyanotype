@@ -242,6 +242,31 @@ public partial class MainWindow : Window
             await Task.Delay(500);
             shot = (FrameworkElement)Content;
         }
+        else if (_options.ToolBox?.Split(',') is [var x1, var y1, var x2, var y2] && _history is not null)
+        {
+            double D(string s) => double.Parse(s, System.Globalization.CultureInfo.InvariantCulture);
+            ToggleBlueprintTool();
+            BlueprintBox(new Rect(new Point(D(x1), D(y1)), new Point(D(x2), D(y2))));
+            if (_newDraft is { } draft && _options.ToolFilters is { } named)
+            {
+                foreach (string word in named.Split(',', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    bool on = !word.StartsWith('-');
+                    if (Enum.TryParse<BlueprintFilter>(word.TrimStart('-'), true, out var filter)) draft.Filters = draft.Filters.With(filter, on);
+                }
+                DraftChanged();
+            }
+            if (_options.ToolCreate)
+            {
+                CreateBlueprint_Click();
+                if (_print is not null) File.WriteAllText(Path.ChangeExtension(_options.Screenshot!, ".txt"), _print.Encode(railGrid: GridStepOf(_print)));
+                _mouseWorld = _options.Mouse ?? _mouseWorld;
+                UpdateGhost();
+            }
+            await Task.Delay(1500);
+            ResolvePaletteIcons();
+            shot = (FrameworkElement)Content;
+        }
         else if (_options.Planner is { } plannerFile)
         {
             if (await LoadPlannerAsync(Path.GetFullPath(plannerFile)) is { } view)

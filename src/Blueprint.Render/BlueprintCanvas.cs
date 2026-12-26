@@ -88,6 +88,19 @@ public sealed class BlueprintCanvas : FrameworkElement
     }
     private bool _picture;
 
+    /// <summary>Whether the tile grid is drawn (when zoomed in far enough); off for a plain dark ground, as the blueprint
+    /// tool's Preview pane has (blueprint-tool §4.1).</summary>
+    public bool ShowGrid
+    {
+        get => _showGrid;
+        set
+        {
+            _showGrid = value;
+            InvalidateVisual();
+        }
+    }
+    private bool _showGrid = true;
+
     /// <summary>The checkered ground of the game's building windows: squares of one tile, in two greys.</summary>
     private Brush Checkers
     {
@@ -243,6 +256,61 @@ public sealed class BlueprintCanvas : FrameworkElement
         var pen = new Pen(GridCellBrush, 2 / s) { DashStyle = new DashStyle([4, 3], 0) };
         pen.Freeze();
         dc.DrawRectangle(null, pen, cell);
+    }
+
+    /// <summary>
+    /// The blueprint tool's box while "Set up new blueprint" is open (docs/blueprint-tool.md §4.1): it stays drawn in the
+    /// tool's blue. Null for none.
+    /// </summary>
+    public Rect? KeptBox
+    {
+        get => _keptBox;
+        set
+        {
+            if (_keptBox == value) return;
+            _keptBox = value;
+            InvalidateVisual();
+        }
+    }
+
+    private Rect? _keptBox;
+
+    /// <summary>The kept box's border: the blueprint tool's select.border_color.</summary>
+    public Color KeptBoxBorder { get; set; } = Color.FromRgb(57, 156, 251);
+
+    /// <summary>
+    /// What "Set up new blueprint" leaves out (§4.1), tinted cyan as the game's preview tints a building removed from it:
+    /// selection boxes in world tiles, each turned by its angle.
+    /// </summary>
+    public IReadOnlyList<(Rect Box, double Angle)> LeftOut
+    {
+        get => _leftOut;
+        set
+        {
+            if (_leftOut.Count == 0 && value.Count == 0) return;
+            _leftOut = value;
+            InvalidateVisual();
+        }
+    }
+
+    private IReadOnlyList<(Rect Box, double Angle)> _leftOut = [];
+
+    private static readonly Brush LeftOutBrush = Frozen(new SolidColorBrush(Color.FromArgb(0x80, 0x20, 0xB8, 0xD0)));
+
+    private void DrawLeftOut(DrawingContext dc)
+    {
+        foreach (var (box, angle) in _leftOut)
+        {
+            if (angle != 0) dc.PushTransform(new RotateTransform(angle, box.X + box.Width / 2, box.Y + box.Height / 2));
+            dc.DrawRectangle(LeftOutBrush, null, box);
+            if (angle != 0) dc.Pop();
+        }
+        if (_keptBox is { } kept)
+        {
+            var pen = new Pen(new SolidColorBrush(KeptBoxBorder), 1.5 / Scale);
+            pen.Freeze();
+            dc.DrawRectangle(null, pen, kept);
+        }
     }
 
     /// <summary>
@@ -472,7 +540,7 @@ public sealed class BlueprintCanvas : FrameworkElement
 
         double s = Scale;
         Rect view = ViewInWorld;
-        if (s >= GridMinScale && !Picture) DrawGrid(dc, view);
+        if (s >= GridMinScale && !Picture && _showGrid) DrawGrid(dc, view);
 
         var world = new MatrixTransform(s, 0, 0, s, -Origin.X * s, -Origin.Y * s);
         world.Freeze();
@@ -682,6 +750,7 @@ public sealed class BlueprintCanvas : FrameworkElement
     private void DrawTools(DrawingContext dc)
     {
         DrawGridCell(dc);
+        DrawLeftOut(dc);
         DrawCursorBoxes(dc);
         foreach (var (x, y, sprite) in _marks)
             if (_sprites?.Get(sprite) is { } image) DrawLayer(dc, image, x, y, sprite);

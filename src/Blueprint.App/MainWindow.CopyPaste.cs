@@ -18,10 +18,10 @@ namespace Blueprint.App;
 /// </summary>
 public partial class MainWindow
 {
-    private enum Tool { None, Copy, Cut, RedWire, GreenWire, CopperWire, Deconstruct, Upgrade }
+    private enum Tool { None, Copy, Cut, RedWire, GreenWire, CopperWire, Deconstruct, Upgrade, Blueprint }
 
     /// <summary>The tools that drag a box.</summary>
-    private bool BoxTool => _tool is Tool.Copy or Tool.Cut or Tool.Deconstruct or Tool.Upgrade;
+    private bool BoxTool => _tool is Tool.Copy or Tool.Cut or Tool.Deconstruct or Tool.Upgrade or Tool.Blueprint;
 
     private Tool _tool;
     private Rect? _selectBox;            // the tool's box while it is dragged
@@ -40,6 +40,8 @@ public partial class MainWindow
             // (its alt_select, cancel upgrade), as the game's.
             if (_tool == Tool.Upgrade)
                 Canvas.SelectionBorder = Canvas.SelectionReversed ? DowngradeBorder : Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? CancelUpgradeBorder : UpgradeBorder;
+            // The blueprint tool's: blue, light blue with Shift (its alt_select, which skips the window).
+            if (_tool == Tool.Blueprint) Canvas.SelectionBorder = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? BlueprintBypassBorder : BlueprintBorder;
             UpdateCursorBoxes();
         };
         Canvas.SelectionMade += SelectionDone;
@@ -71,7 +73,7 @@ public partial class MainWindow
         Canvas.SelectionTool = BoxTool;
         Canvas.ReverseSelection = tool == Tool.Upgrade; // only the upgrade planner has a reverse_select
         // The deconstruction planner's select.border_color (255, 24, 24); the copy and cut tools' white.
-        Canvas.SelectionBorder = tool switch { Tool.Deconstruct => Color.FromRgb(255, 24, 24), Tool.Upgrade => UpgradeBorder, _ => Colors.White };
+        Canvas.SelectionBorder = tool switch { Tool.Deconstruct => Color.FromRgb(255, 24, 24), Tool.Upgrade => UpgradeBorder, Tool.Blueprint => BlueprintBorder, _ => Colors.White };
         UpdateBar();
         ShowToolCursor();
         UpdateGhost();
@@ -110,6 +112,11 @@ public partial class MainWindow
                 return;
             }
             UpgradeBox(box, down: Canvas.SelectionReversed);
+            return;
+        }
+        if (_tool == Tool.Blueprint)
+        {
+            BlueprintBox(box);
             return;
         }
         bool cut = _tool == Tool.Cut;
@@ -220,6 +227,7 @@ public partial class MainWindow
 
     private void TakePrint(HeldBlueprint held)
     {
+        if (!ReferenceEquals(held, _print)) NoteUnsavedDropped();
         _hand = null;
         _handTile = null;
         if (_cursorItem is not null) SetCursorItem(null);

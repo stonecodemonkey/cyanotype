@@ -51,6 +51,7 @@ All three screenshots are in `C:\My\factorio\game-reference\toolbar`, never in t
 | Copy | Puts the copy tool in hand: drag a box, and what's in it goes in the hand as a blueprint | Ctrl+C | key only (M2 step 6) |
 | Cut | The same as copy; what's in the box is also removed, as one step of undo | Ctrl+X | key only |
 | Paste | Puts the string on the Windows clipboard in the hand: the last copy or cut, or a string copied in the game; a book gives its active blueprint | Ctrl+V | key only (`PasteIntoHand`) |
+| Blueprint | The blueprint tool in hand: drag a box, and "Set up new blueprint" makes a new blueprint of what's in it, with the game's filters; Shift+drag skips the window ([blueprint-tool.md](blueprint-tool.md), added 2026-12-26) | Alt+B | none |
 | Deconstruction planner | An empty planner in hand: drag a box, and what's in it is removed, as one step of undo (§3) | Alt+D | none; holding the right button removes one building at a time (M2 step 5) |
 | Upgrade planner | An empty planner in hand: drag a box, and what's in it is replaced by the planner's rules (§3) | Alt+U | none |
 | Copper wire | Wire in hand, to join poles and a power switch's two sides | Alt+C | the Copper wire button (M4 step 6b) |
@@ -61,7 +62,7 @@ The buttons are drawn the game's way, which is not the order of this table:
 - **Column by column**, in the game's `order`, top then bottom: alt mode over undo; redo over copy; cut over paste; the deconstruction planner over the upgrade planner; copper wire over green wire; red wire alone at the top of the last column. That gives a top row of six and a bottom row of five, as the game fills a bar with those buttons.
 - **The game's buttons the designer has no use for are left out:**
   - import string: Ctrl+V over the canvas already puts a string from the Windows clipboard in the hand, from the designer or the game (the user, 2026-12-23: no button needed);
-  - blueprint and book, which the library makes;
+  - book, which the library makes (the blueprint button came back with the blueprint tool, 2026-12-26: twelve buttons, two rows of six, still column by column in the game's `order`);
   - the roboport and exoskeleton switches and the remotes, which belong to a player;
   - tall-entity visibility, until elevated rails (M5);
   - mods' buttons.

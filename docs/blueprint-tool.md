@@ -1,6 +1,6 @@
 # The blueprint tool
 
-Draft 4 (2026-12-26), after three review rounds (round 3 found one blocking point, fixed here) and the user's answers on where a new blueprint goes. **Approved by the user, 2026-12-26.** The game session (§7) ran the same day; its answers are in §10 and written into the spec below. Item 4 of the parity audit's order, gap 10 ([parity-audit.md](parity-audit.md); Appendix 3 rows 23 and 24): the blueprint tool, which makes a new blueprint from a box drawn over the open one, with the game's include filters. The new blueprint comes into the hand, as the game's comes into the cursor, and the user saves it by putting it somewhere in the library. Components are done already (blueprint-setup §3.5).
+Draft 4 (2026-12-26), after three review rounds (round 3 found one blocking point, fixed here) and the user's answers on where a new blueprint goes. **Approved by the user, 2026-12-26.** Amended while testing: §5.1, drilling into books (the user's design); draft 5, the window's own Preview pane (§4.1, two review rounds, **approved by the user 2026-12-26**). The game session (§7) ran the same day; its answers are in §10 and written into the spec below. Item 4 of the parity audit's order, gap 10 ([parity-audit.md](parity-audit.md); Appendix 3 rows 23 and 24): the blueprint tool, which makes a new blueprint from a box drawn over the open one, with the game's include filters. The new blueprint comes into the hand, as the game's comes into the cursor, and the user saves it by putting it somewhere in the library. Components are done already (blueprint-setup §3.5).
 
 Section 1 gives the sources and sections 2 to 6 are the spec. The points that were to confirm were settled by the game session (§7, results in §10).
 
@@ -129,15 +129,27 @@ Asked in §7, answered in §10:
 
 ### 4.1 Where it lives
 
-- **The window** is the setup panel's frame, floating over the canvas (blueprint-setup §2), titled "Set up new blueprint".
-  - It opens centred and drags by its title bar.
+**The window makes a new blueprint; nothing in it changes the blueprint the box was drawn on.** Leaving out, the filters and the grid act on the new blueprint only.
+
+**Amended 2026-12-26 (draft 5), the user's choice while testing:** the window has its own Preview pane, as the game's has (`filters-full.png`). In draft 4 the canvas behind the window was the preview, but the window opened over the box and hid it.
+
+- **The window** is the setup panel's frame (blueprint-setup §2), titled "Set up new blueprint", laid out as the game's:
+  - **Left column:** the fields of §4.2, at the setup panel's width, scrolling when they don't fit.
+  - **Right, the Preview pane:** a "Preview" header with the game's hint at its right, "**Right-click** to remove, **Left-click** to restore." (the two clicks in the game's light blue), and under it a view of the box.
+  - **Its size:** it fills the canvas's area less a margin of 40 pixels on each side, as the game's fills the screen. For this kind `SetupPanel` is stretched with that margin, `SetupOffset` stays 0 and the title doesn't drag (`SetupTitle_MouseDown` ignores it); it follows the canvas's area when the main window is resized. Other setup kinds keep their centred, draggable panel.
   - Esc or × closes it and makes nothing, and the tool stays in hand for another box.
 - **It edits a draft, not the open blueprint.** This is a new `SetupKind.NewBlueprint`, with draft fields as the planner kind has. The name, icons, description, grid, filters and what is left out all live in the draft, and nothing goes through the open blueprint's `EditHistory`.
-- **The canvas is the preview.**
-  - The box stays drawn while the window is open.
-  - What will go in carries the copy tool's cursor boxes. What is left out by hand carries none and is drawn tinted cyan, as the game's preview tints it (`leave-out.png`). What a filter leaves out isn't drawn in the game's preview at all (`filters-full.png`: no train, car or spidertron); on the canvas, where it can't vanish, it is drawn tinted cyan too.
-  - With Snap to grid on, the draft's grid cell is drawn in the game's green dashed frame, with the red flag at its centre (blueprint-setup §4.2), in place of the open blueprint's own grid while the window is open.
-- **The canvas is locked while the window is open,** apart from the preview's clicks (§4.3) and Shift+click (§4.2). Placing, deleting, undo and redo wait until it closes.
+- **The Preview pane** is a canvas of its own (a second `BlueprintCanvas`, as the import window has), drawing the box's contents in the open blueprint's coordinates:
+  - **What is drawn** is what the box took as the filters leave it, with the modules left out by hand already gone but the buildings and tiles left out by hand still in: the filtered clone of §4.4 made with only the module leave-outs (the clone `ShowDraftComponents` makes for its zeros). So a filter's change shows at once: with Modules off the machines lose their module icons; with Trains or Vehicles off, those aren't drawn, as in the game's (`filters-full.png`: no train, car or spidertron). A module left out by hand goes from its machine (`leave-out.png`: the cyan assembler shows 2 module icons where `filters-full.png` shows 4). Tiles are drawn when the Tiles filter takes them (§4.4); a tile type left out by hand stays drawn, tinted cyan, like a building.
+  - **Module icons:** the pane is drawn with alt mode on (`AltMode`), whatever the main canvas's, since the designer draws machines' module icons only in alt mode and the game's preview shows them.
+  - **The scene** is `Scene.Build` of the clone with the open blueprint's surface (`_surface?.Platform`). The pane's ground is plain dark, as the game's: no tile grid, no checkers (not `Picture` mode, which also stops hit testing). `BlueprintCanvas` gains `ShowGrid` (true by default), false for the pane. With Tiles off on a platform, no foundation is drawn.
+  - **What is left out by hand** stays drawn, tinted cyan (`Canvas.LeftOut`), as the game's preview tints it (`leave-out.png`). The designer fills the building's box with translucent cyan where the game tints the sprite; that is close enough.
+  - **The building under the mouse** carries the copy tool's cursor box (the main canvas's `AddDraftBoxes` art), a left-out building included, so it is clear what a click takes. The buildings that will go in carry no box of their own in the pane; the hover box is enough, as in the game.
+  - **From a click to the open blueprint:** the clone is a copy, and leave-outs are kept as the open blueprint's own entities (a reference set). So `BlueprintFilters.Apply` returns, beside the clone, a map from each cloned entity to its source (`Sources`). A click is `scene.ItemAt(world)` → the clone's entity → its source in `Sources`, and the source goes into or out of `Left.Entities`. Entity numbers aren't relied on.
+  - **It opens fitted** to the box (not the scene's bounds, which can be empty) with a margin, never closer than twice the canvas's `PixelsPerTile`, as the import window's `Fit`. The wheel zooms about the mouse; a drag with the left or middle button pans, as `BlueprintCanvas` does by itself. A left click that doesn't move restores; a right press leaves out (the pane's `MiningButton(true)`). A building isn't moved or placed here. The pane is made with `Focusable = false`, so neither its opening nor a click takes keyboard focus from the fields, and W/A/S/D never pan it. **Shift+click** in the pane only moves the grid cell (§4.2 item 4); it doesn't restore or leave out, and doesn't pan.
+  - **With Snap to grid on**, the draft's grid cell is drawn here in the game's green dashed frame with the red flag at its centre (blueprint-setup §4.2), and Shift+click here moves it (§4.2 item 4).
+  - The draft is redrawn into the pane on every change: a filter, a leave-out, the grid.
+- **The main canvas** keeps only the box drawn, behind the window, with the open blueprint's own grid cell; the left-out tint, the cursor boxes and the draft's grid cell are in the pane. It is locked while the window is open: a blocker over it takes the clicks and the wheel in its 40-pixel margin: a new one like `ParamBlocker`, declared before `SetupPanel` in the same grid cell so the window stays above it; keys other than Esc and those typed into the fields do nothing (W/A/S/D, Ctrl+Z, Ctrl+Y included). Placing, deleting, undo and redo wait until the window closes.
 
 ### 4.2 The fields, top to bottom
 
@@ -148,14 +160,14 @@ Top to bottom, as in `components-modules.png`:
 3. **Description:** as in the setup panel.
 4. **Snap to grid:** off at first. Ticking it suggests the size of what will go in and selects Absolute, as the game does and as the setup panel does (blueprint-setup §4.1).
    - **The draft has its own cell**, `HeldBlueprint.Cell`. Its corner starts at the top left of what will go in, in the open blueprint's coordinates. Grid position, the cell's corner counted from the outline, therefore starts at 0,0, as the game shows on ticking.
-   - **Shift+click on the canvas**, or typing in Grid position's X and Y, moves the draft's cell. It doesn't move buildings, which belong to the open blueprint. `Encode` counts positions from that cell (`Cell`), as it does for a copy with a grid.
+   - **Shift+click in the Preview pane**, or typing in Grid position's X and Y, moves the draft's cell. It doesn't move buildings, which belong to the open blueprint. `Encode` counts positions from that cell (`Cell`), as it does for a copy with a grid.
    - **The absolute offset** (`position-relative-to-grid`) starts at the cell's corner, in the open blueprint's coordinates, modulo the size. A new absolute grid then lines up with where its source sits, as the game's does with the world (blueprint-setup §4.1).
    - **On the 2-tile grid** (rails in what will go in), the rules are blueprint-setup §4.1's: an odd size is rounded up to even, the corner moves by even tiles (so Grid position may start at 1), and an odd Shift+click or typed change is refused.
 5. **Components:** built from everything the box took, less what the filters leave out (`Components.For`). A building or tile type left out by hand stays listed with the count 0 on a red slot, as in `leave-out.png`, so it can be clicked back. The Alt+Ctrl clicks of §4.3 work on its icons.
 6. **Filters:** the checkboxes the game shows for this selection, in the game's window order (`filters-full.png`): Modules, Entities, Tiles, Train stop names, Trains, Vehicle fuel, Vehicles.
    - **Shown when:** Entities and Tiles always (both shots); Modules when a building in the box has modules; Train stop names when a train stop is in it; Trains when rolling stock is; Vehicle fuel when a locomotive or vehicle with fuel is; Vehicles when a car, tank or spidertron is.
    - **Ticked at first, every time:** Modules, Entities, Train stop names and Vehicle fuel; Tiles, Trains and Vehicles not. The game doesn't remember a change (§6).
-   - A tick takes effect at once on the canvas marks, Components and the default icons.
+   - A tick takes effect at once in the Preview pane, Components and the default icons.
    - The section is hidden when none applies.
 7. **"Create blueprint"**: the game's green confirm button, at the bottom right.
    - With nothing left to go in, it refuses with the game's message, "The blueprint is empty."
@@ -163,7 +175,7 @@ Top to bottom, as in `components-modules.png`:
 
 ### 4.3 Leaving out by hand
 
-The game's preview hints, on the canvas, inside the box:
+The game's preview hints, in the Preview pane:
 
 - **One building:** a right click on it leaves it out, and a left click puts it back. While the window is open, the right button doesn't delete; the game's preview takes the mine control too.
 - **A whole type**, on a Components icon:
@@ -207,13 +219,14 @@ When each is shown: §4.2 item 6.
   - It places as any blueprint in hand does: click to place, R turns, H and V flip, by its grid if it has one. Placing doesn't take it out of the hand.
   - Opening another blueprint keeps it in hand, as a copy is kept.
   - It isn't put on the clipboard: the game's lives only in the cursor. The copy tool's still is.
-  - The message says: ""Smelter row" in hand, not saved yet: click an empty slot in the library, or right-click a folder or book and choose Put the blueprint here, to keep it. Q or Esc throws it away."
-- **The library while it is in hand:**
-  - **Every book shows its empty slots**, the gaps and one after the last, as if "Show empty slots" were on. This stands in for the game's right click that opens a book and shows its slots. The tree loads with `ShowEmptySlots || an unsaved blueprint in hand`, and reloads when one comes into the hand and when it leaves.
+  - The message says: ""Smelter row" in hand, not saved yet: click an empty slot in the library to keep it (a right click opens a book or folder). Q or Esc throws it away."
+- **The library while it is in hand** (more in §5.1):
+  - **Every book shows its empty slots**, the gaps and one after the last, as if "Show empty slots" were on. The tree loads with `ShowEmptySlots || an unsaved blueprint in hand`, and reloads when one comes into the hand and when it leaves.
+  - **Every plain folder, and the library's root, shows one empty slot at its end**, so saving anywhere is a click on an empty slot. The Planners folder gets none; the Mods rows none.
   - **A left click on an empty slot** (on mouse-up, as planner rows are taken) or **Enter on a selected one** saves the blueprint into that slot. Selecting a slot by the arrow keys or a right click doesn't save, and doesn't change the blueprint shown.
-  - **A right click on a plain folder or a book** shows **Put the blueprint here** first on its menu. It saves into the folder, or into the book's first free slot. The library's root gets it on the menu of the tree's empty space. It isn't offered on the Planners folder or the Mods rows.
+  - **A right click on a book or a plain folder opens or closes it**, as the game's right click opens a book with a blueprint in the cursor (§5.1).
   - **A click on a blueprint row** opens that blueprint as usual, and the new one stays in hand. It isn't saved over anything.
-  - **While the library is filtered by a search**, slots aren't listed, so the message says to clear the search to save into a slot; "Put the blueprint here" still works on the folder and book rows shown.
+  - **While the library is filtered by a search**, slots aren't listed, so the message says to clear the search to save into a slot.
 - **After saving:**
   - The hand is emptied, as the game's cursor is when the blueprint is dropped into a slot.
   - The tree's selection stays on the open blueprint; the saved row is brought into view. `SaveIntoLibraryAsync` gets the place chosen and a "don't open" choice; it no longer looks at the tree's selection for this.
@@ -221,6 +234,16 @@ When each is shown: §4.2 item 6.
   - Saving is not a step of the open blueprint's undo. It writes a new library file, which Delete in the library removes, as with New blueprint.
 - **Lost without saving:** Q, Esc, taking another tool or building from the bar or the palette, taking a planner from the library, a Ctrl+V of another string, or closing the app. Each drops it with no question, as Q does in the game. The message after Q or Esc says so: "The unsaved blueprint was thrown away."
 - **What is written:** `HeldBlueprint.Encode` learns to write the label and the description. Every key goes in the game's order, `BlueprintSetup.BlueprintOrder`. The version is the open blueprint's. §8 step 5 checks the result against the game's own blueprint.
+
+### 5.1 Drilling into books (the user, 2026-12-26)
+
+The tree knows when an unsaved blueprint is in hand, and a right click means something else then:
+
+- **In hand, a right click on a book or a plain folder** (a nested one too) opens it if closed, closes it if open, on the button's release. No menu, and the selection and the canvas don't move. A collapsed tree is drilled into a level at a time, as the game's books are opened one inside another.
+- **In hand, a right click anywhere else** (a blueprint row, a slot, the empty space, the Mods rows) does what it does with an empty hand: the library's menu, or, on a planner, its window.
+- **The Planners folder** is a plain folder here: in hand, a right click opens and closes it. It has no slot.
+- **With an empty hand**, or a copy or a library blueprint in hand, a right click gives the menu as before.
+- **Saving is a left click on an empty slot**, a book's or a folder's (or Enter on one). A folder's slot saves into that folder; the root's into the library's top. There is no "Put the blueprint here" menu item.
 
 ## 6. The filters are not remembered
 
@@ -266,7 +289,7 @@ A prepared session (`tools/blueprint-tool-session`), with one question per scena
   - `Tool.Blueprint`, the bar's button (`BarShortcuts`, `BarKeys` with "Alt+B", the key handler), and the live Shift border in `SelectionChanged`;
   - `SetupKind.NewBlueprint` with its draft (`MainWindow.BlueprintSetup.cs`: Components, icons and the grid section write to the draft for this kind);
   - `MainWindow.BlueprintTool.cs`: the box, the Shift+drag bypass, the preview's clicks, and Create into the hand;
-  - the library while an unsaved blueprint is in hand (`MainWindow.Library.cs`, `LibraryNode.Load`): empty slots shown, the mouse-up and Enter on a slot, "Put the blueprint here" (folders, books, the root), and `SaveIntoLibraryAsync` with a place and "don't open";
+  - the library while an unsaved blueprint is in hand (`MainWindow.Library.cs`, `LibraryNode.Load`): empty slots shown (books, and one per plain folder and the root), the mouse-up and Enter on a slot, a right click opening a book or folder (§5.1), and `SaveIntoLibraryAsync` with a place and "don't open";
 - **Docs:**
   - toolbar-design §2: the button back, the new layout, and the cursor icon;
   - blueprint-setup §8: the Filters line points here (§9);

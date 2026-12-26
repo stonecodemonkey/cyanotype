@@ -102,6 +102,7 @@ public partial class MainWindow
         if (_history?.Blueprint == blueprint) return; // drawn again (game data arrived), same edits
         CommitSetupText(); // the setup panel's typing belongs to the blueprint it was typed for
         if (_setup?.Kind == SetupKind.Blueprint) CloseSetup(commit: false);
+        if (_newDraft is not null) CloseDraft(); // its box was over the blueprint being left
         if (ParamOpen) CloseParametrise(); // its rows belong to the blueprint it opened on
         _history?.EndGroup();
         FlushSave();
@@ -195,6 +196,7 @@ public partial class MainWindow
         if (_cursorItem is not null) SetCursorItem(null); // one thing in hand: a building replaces a module
         DropCopied();
         _handTile = null;
+        NoteUnsavedDropped();
         _print = null;
         _hand = entity;
         _railFrom = null;
@@ -348,6 +350,7 @@ public partial class MainWindow
     private void UpdateGhost()
     {
         KeepBuildWithHand();
+        SyncUnsavedHand();
         UpdateHandGhost();
         UpdateRailLayerText();
         UpdateCursorBoxes();
@@ -636,6 +639,12 @@ public partial class MainWindow
         }
         if (SettingsOpen && e.Key == Key.Escape && Keyboard.FocusedElement == BuildingSearchBox && CloseBuildingSearch()) return true;
         if (Keyboard.FocusedElement is TextBox) return false;
+        // "Set up new blueprint": Esc closes it and gives the tool back; the canvas takes no other key meanwhile (blueprint-tool §4.1).
+        if (DraftOpen)
+        {
+            if (e.Key == Key.Escape) CloseDraft(keepTool: true);
+            return true;
+        }
         if (MoveHandGrid(e)) return true;
         // Esc with an empty hand closes the setup panel (over a planner's window too), as the game's windows close.
         if (SetupOpen && e.Key == Key.Escape && modifiers == ModifierKeys.None && !(HandFull || _tool != Tool.None || _cursorItem is not null || _copied is not null))
@@ -756,6 +765,7 @@ public partial class MainWindow
 
     private bool Undo()
     {
+        if (DraftOpen) return true; // undo waits until "Set up new blueprint" closes (blueprint-tool §4.1)
         CommitSetupText(); // a toolbar click raises no LostFocus (blueprint-setup §2)
         if (SettingsOpen && _plannerView is { } planner) // a planner's window: its own undo
         {
@@ -768,6 +778,7 @@ public partial class MainWindow
 
     private bool Redo()
     {
+        if (DraftOpen) return true;
         CommitSetupText();
         if (SettingsOpen && _plannerView is { } planner)
         {

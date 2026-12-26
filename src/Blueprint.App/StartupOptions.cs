@@ -43,6 +43,13 @@ public sealed record StartupOptions
     /// <summary>With <see cref="Planner"/>: opens a pair's picker, "from:INDEX" or "to:INDEX"; ":N" after it also opens
     /// the picker of the settings box's Nth slot (0 the Entity filter; slots from 0).</summary>
     public string? PlannerPick { get; init; }
+    /// <summary>A blueprint tool box "X1,Y1,X2,Y2" before the screenshot: "Set up new blueprint" (docs/blueprint-tool.md);
+    /// with <see cref="ToolFilters"/>, the filters ticked or cleared first, then <see cref="ToolCreate"/> takes it in hand.</summary>
+    public string? ToolBox { get; init; }
+    /// <summary>With <see cref="ToolBox"/>: "trains,vehicles,-modules" ticks or (with -) clears filters by name.</summary>
+    public string? ToolFilters { get; init; }
+    /// <summary>With <see cref="ToolBox"/>: presses Create blueprint and writes the string beside the shot.</summary>
+    public bool ToolCreate { get; init; }
     /// <summary>Opens the Parametrise window before the screenshot (blueprint-parameters §5).</summary>
     public bool Parametrise { get; init; }
     /// <summary>Pastes a blueprint string file as Ctrl+V does before the screenshot (blueprint-parameters §6).</summary>
@@ -92,6 +99,9 @@ public sealed record StartupOptions
                 case "--panels": o = o with { Panels = true }; break;
                 case "--grid": o = o with { Grid = true }; break;
                 case "--planner": o = o with { Planner = Next() }; break;
+                case "--tool-box": o = o with { ToolBox = Next() }; break;
+                case "--tool-filters": o = o with { ToolFilters = Next() }; break;
+                case "--tool-create": o = o with { ToolCreate = true }; break;
                 case "--planner-pick": o = o with { PlannerPick = Next() }; break;
                 case "--parametrise": o = o with { Parametrise = true }; break;
                 case "--paste": o = o with { Paste = Next() }; break;
