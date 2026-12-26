@@ -9,3 +9,9 @@ data-raw-dump.json
 *.cfg
 cache/
 game-data/
+
+# Python caches
+__pycache__/
+
+# Release workspace: screenshots (they show game art) and drafts, never committed
+release/
