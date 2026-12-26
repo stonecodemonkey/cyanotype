@@ -301,7 +301,7 @@ Order of work:
 2. `BlueprintFilters` and `Encode`, with tests from the exports.
 3. The tool, the window, and the blueprint in hand.
 4. Saving into the library.
-5. **The check:** a blueprint made with each filter off, in the designer and in the game, over the same buildings, compared key for key (`compare.py`, as the planner check does).
+5. **The check:** a blueprint made with each filter off, in the designer and in the game, over the same buildings, compared key for key (`compare.py`, as the planner check does). **Done 2026-12-26, 0 differences** (`tools/blueprint-tool-check`, the designer's side `BlueprintToolGameCheck`): the game built the session's full area, exported it whole as the source, and ran `create_blueprint` with every flag given (defaults, Modules off, Fuel off, Train stop names off, Tiles on, Trains on, Entities off, Entities off with Tiles); the designer made each from the source as Create does. The API has no Vehicles flag, so those runs take Vehicles on; Vehicles off, the Shift+drag defaults and the leave-outs by hand were compared with the window's own exports from the session (§10). All 11 matched entity for entity, with tiles, wires, schedules, stock connections, icons and key order; positions from the top left, as the game moves a blueprint on export. A pairing of different runs gives differences, so the comparison does see them.
 
 ## 9. Not here
 
