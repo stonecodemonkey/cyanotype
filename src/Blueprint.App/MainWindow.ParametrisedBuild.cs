@@ -81,7 +81,7 @@ public partial class MainWindow
 
     private void CloseBuild()
     {
-        if (PickerOpen) ClosePicker();
+        if (PickerOpen) CloseAllPickers();
         _buildHeld = null;
         _buildIcons.Clear();
         BuildPanel.Visibility = Visibility.Collapsed;

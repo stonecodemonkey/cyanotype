@@ -111,7 +111,7 @@ public partial class MainWindow
         _heldPlanner = view;
         SetTool(view.Tool);
         Message(view.IsUpgrade
-            ? $"{view.Label} in hand: drag a box to upgrade, Shift+drag to downgrade; Escape or Q puts it away. A right click on the planner opens its settings."
+            ? $"{view.Label} in hand: drag a box to upgrade, a right drag to downgrade; Escape or Q puts it away. A right click on the planner opens its settings."
             : $"{view.Label} in hand: drag a box over what to remove; Escape or Q puts it away. A right click on the planner opens its settings.");
     }
 

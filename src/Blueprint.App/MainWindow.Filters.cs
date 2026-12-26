@@ -115,20 +115,24 @@ public partial class MainWindow
     /// item selects it (at Any quality it switches to "=" and presses normal); a double-click or the check takes. There
     /// is no deselect. Pressing a quality at Any quality sets "="; choosing a comparator with no quality pressed presses
     /// normal. The check needs an item, or, where <paramref name="qualityOnly"/>, a quality. An unchanged filter
-    /// closes and writes nothing. <paramref name="take"/> gets the filter and the chosen entry's type.
+    /// closes and writes nothing. <paramref name="take"/> gets the filter and the chosen entry's type. A
+    /// <paramref name="settings"/> box goes under the grid and holds the check; a change in it lets the check take an
+    /// unchanged filter. <paramref name="start"/> opens at a filter other than the slot's (a picker put back).
     /// </summary>
-    private void OpenItemFilterPicker(IReadOnlyList<PickerGroup> groups, string type, ItemFilter? current, bool qualityOnly, Action<ItemFilter, string> take)
+    private void OpenItemFilterPicker(IReadOnlyList<PickerGroup> groups, string type, ItemFilter? current, bool qualityOnly, Action<ItemFilter, string> take,
+        PickerSettings? settings = null, ItemFilter? start = null, string? startType = null)
     {
         _pickerIcons.Clear();
         var grid = new PickerGrid((icon, size) => PaletteIcon(icon, size, _pickerIcons), ResolvePaletteIcons, PickerGridRows,
             _prototypes?.Settings.Qualities ?? [], check: true);
         // An item the grid doesn't offer (a parameter-N, a mod's item) stays the selection, unseen in the grid.
-        string? selected = current?.Name;
-        string selectedType = type;
-        bool any = current is not { Quality: not null };
-        string comparator = current?.Comparator ?? "=";
-        grid.Current = selected is null ? null : (type, selected);
-        grid.Quality = current?.Quality ?? "normal";
+        var opening = start ?? current;
+        string? selected = opening?.Name;
+        string selectedType = startType ?? type;
+        bool any = opening is not { Quality: not null };
+        string comparator = opening?.Comparator ?? "=";
+        grid.Current = selected is null ? null : (selectedType, selected);
+        grid.Quality = opening?.Quality ?? "normal";
         grid.NoQuality = any;
 
         var box = ComparatorBox();
@@ -145,7 +149,7 @@ public partial class MainWindow
         {
             if (!CanTake()) return;
             var result = ItemFilter.Of(selected, any ? null : grid.Quality, comparator);
-            if (!ItemFilters.Unchanged(current, result)) take(result, selectedType);
+            if (!ItemFilters.Unchanged(current, result) || settings?.Changed() == true) take(result, selectedType);
             ClosePicker();
         }
         void Select(PickerEntry entry)
@@ -153,6 +157,7 @@ public partial class MainWindow
             selected = entry.Name;
             selectedType = entry.Type;
             grid.Current = (entry.Type, entry.Name);
+            settings?.Selected?.Invoke(entry.Name);
             if (any)
             {
                 // filter-picker-after-item.png: an item picked at Any quality switches to "=" normal.
@@ -199,7 +204,16 @@ public partial class MainWindow
         };
         grid.SetQualityLead(box);
         _picker = grid;
-        PickerHost.Content = grid;
+        if (settings is null) PickerHost.Content = grid;
+        else
+        {
+            var body = new DockPanel();
+            var settingsBox = SettingsBox(settings, grid);
+            DockPanel.SetDock(settingsBox, Dock.Bottom);
+            body.Children.Add(settingsBox);
+            body.Children.Add(grid);
+            PickerHost.Content = body;
+        }
         PickerTitle.Text = "Set the filter";
         PickerOffset.X = PickerOffset.Y = 0;
         PickerSearchButton.IsChecked = false;
@@ -207,6 +221,7 @@ public partial class MainWindow
         PickerSearch.Text = "";
         PickerPanel.Visibility = Visibility.Visible;
         grid.SetGroups(groups);
+        settings?.Selected?.Invoke(selected);
         Sync();
         Keyboard.Focus(this);
     }

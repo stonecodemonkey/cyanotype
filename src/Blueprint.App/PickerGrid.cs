@@ -123,6 +123,14 @@ public sealed class PickerGrid : DockPanel
     /// <summary>Entries shown tinted dark red and not clickable: Set request's items already requested in the section (§4.7).</summary>
     public Func<PickerEntry, bool>? Tinted { get; set; }
 
+    /// <summary>Takes the green check out of the quality row, for a settings box below to hold it (the upgrade planner's
+    /// pickers, docs/upgrade-modules.md §4). It still greys by <see cref="CheckEnabled"/>.</summary>
+    public Button DetachCheck()
+    {
+        if (_check.Parent is Panel panel) panel.Children.Remove(_check);
+        return _check;
+    }
+
     /// <summary>Puts a control at the left of the quality row (Set request's quality comparator).</summary>
     public void SetQualityLead(UIElement lead)
     {

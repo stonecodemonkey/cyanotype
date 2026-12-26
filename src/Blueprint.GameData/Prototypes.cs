@@ -233,6 +233,17 @@ public sealed class Prototypes
 
     public IReadOnlyList<EntityInfo> Placeable { get; }
 
+    /// <summary>A building's module slots (<c>module_slots</c>): crafting machines, drills, labs and beacons; else 0.</summary>
+    public static int ModuleSlots(EntityInfo info) => info.Machine is not null || info.Type is "beacon" or "lab" or "mining-drill" ? info.Alt?.Slots ?? 0 : 0;
+
+    /// <summary>The buildings with module slots: what the upgrade planner's Entity filter offers (docs/upgrade-modules.md §4.4).</summary>
+    public IEnumerable<EntityInfo> WithModuleSlots => Placeable.Where(e => ModuleSlots(e) > 0);
+
+    /// <summary>The most module slots any building has: the top of the upgrade planner's Count limit (§4.3).</summary>
+    public int MostModuleSlots => _mostModuleSlots ??= Placeable.Select(ModuleSlots).DefaultIfEmpty(0).Max();
+
+    private int? _mostModuleSlots;
+
     /// <summary>The items that place buildings, by item group and subgroup, as the game's crafting menu orders them.</summary>
     public IReadOnlyList<PaletteGroup> Palette { get; private set; } = [];
 

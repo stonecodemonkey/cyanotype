@@ -355,8 +355,15 @@ public sealed class BlueprintCanvas : FrameworkElement
         }
     }
 
+    /// <summary>A right drag draws the box too (the tool's <c>reverse_select</c>: the upgrade planner downgrades), in
+    /// place of mining.</summary>
+    public bool ReverseSelection { get; set; }
+
+    /// <summary>Whether the box being dragged, or just made, came from a right drag.</summary>
+    public bool SelectionReversed => _reversed;
+
     private Color _selectionBorder = Colors.White;
-    private bool _selectionTool, _selecting;
+    private bool _selectionTool, _selecting, _reversed;
     private Point _selectFrom;
 
     /// <summary>The box being dragged with the copy or cut tool, in world tiles; null when none.</summary>
@@ -1097,9 +1104,10 @@ public sealed class BlueprintCanvas : FrameworkElement
         Focus();
         if (_rightHeld) return; // mining: the game neither builds nor pans meanwhile
         // The copy or cut tool: the left button drags its box.
-        if (e.ChangedButton == MouseButton.Left && _selectionTool && CaptureMouse())
+        if ((e.ChangedButton == MouseButton.Left || e.ChangedButton == MouseButton.Right && ReverseSelection) && _selectionTool && CaptureMouse())
         {
             _selecting = true;
+            _reversed = e.ChangedButton == MouseButton.Right;
             _selectFrom = ToWorld(e.GetPosition(this));
             SelectionBox = new Rect(_selectFrom, _selectFrom);
             SelectionChanged?.Invoke(SelectionBox.Value);
@@ -1181,7 +1189,7 @@ public sealed class BlueprintCanvas : FrameworkElement
             e.Handled = true;
             return;
         }
-        if (_selecting && e.ChangedButton == MouseButton.Left)
+        if (_selecting && e.ChangedButton == (_reversed ? MouseButton.Right : MouseButton.Left))
         {
             _selecting = false;
             var box = new Rect(_selectFrom, ToWorld(e.GetPosition(this)));

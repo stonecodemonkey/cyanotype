@@ -45,7 +45,7 @@ public partial class MainWindow
     /// <summary>× and Esc close it without applying (§5.1, the designer's choice).</summary>
     private void CloseParametrise()
     {
-        if (PickerOpen) ClosePicker();
+        if (PickerOpen) CloseAllPickers();
         _draft = null;
         _draftRowsPanel = null;
         _draftScroll = null;

@@ -58,4 +58,20 @@ public sealed class UpgradeRulesTests
         Assert.AreEqual("assembling-machine-2", Rules().NextUpgrade("assembling-machine-1"));
         Assert.IsNull(Rules().NextUpgrade("locomotive"));
     }
+
+    /// <summary>The module settings' lists (docs/upgrade-modules.md §4.3, §4.4): Count limit runs 1 to the most module
+    /// slots, the cryogenic plant's 8; the Entity filter offers every building with module slots, the beacon included.</summary>
+    [TestMethod]
+    public void ModuleSettingsLists()
+    {
+        Rules();
+        var p = _prototypes!;
+        Assert.AreEqual(8, p.MostModuleSlots);
+        var names = p.WithModuleSlots.Select(e => e.Name).ToHashSet();
+        foreach (var n in new[] { "assembling-machine-2", "assembling-machine-3", "beacon", "lab", "electric-mining-drill", "electric-furnace", "chemical-plant", "oil-refinery", "centrifuge", "rocket-silo" })
+            Assert.IsTrue(names.Contains(n), n);
+        if (p.Find("cryogenic-plant") is { } cryo) Assert.AreEqual(8, Prototypes.ModuleSlots(cryo));
+        foreach (var n in new[] { "assembling-machine-1", "stone-furnace", "burner-mining-drill", "transport-belt" })
+            Assert.IsFalse(names.Contains(n), n);
+    }
 }

@@ -284,7 +284,8 @@ What a drag does, building by building (settled by §3.1 unless marked as the de
    go. Entries are sorted in the game's menu order, then by quality (§3.1). A building with no `items` (H's empty
    machine) gets one. Today's `UpgradeEntities` renames a whole
    entry in place, which can leave two entries of one module and can't change part of one (a limit); this replaces it.
-5. **Shift+drag** (downgrade) is the designer's reading, as no script can run the game's reverse select:
+5. **A right drag** (downgrade, the planner's `reverse_select`; the designer bound it to Shift+drag until 2026-12-26, see §8)
+   is the designer's reading, as no script can run the game's reverse select:
    - a building mapper goes back To → From: it takes a building that is the To at the To's quality (normal when the To
      names none, by AA; today's `Downgrade` takes any quality there, and changes), and gives the From at the From's
      quality when it names one with "=", else the building's own;
@@ -355,7 +356,7 @@ N buildings" when only modules change.
    (A to AL), and these rules the probe didn't settle:
    - a mapper with slots and an unchanged To stops later building mappers (§5.1);
    - a limit on Empty module slot as a To is ignored, and Empty module slot's own quality too (§5.3);
-   - each Shift+drag rule (§5.5): these rest on unit tests alone, as no script can run the game's reverse select;
+   - each downgrade rule (§5.5): these rest on unit tests alone, as no script can run the game's reverse select;
    - the edits that drop module keys (§4.7);
    - a module mapper with no To; an emptied slot not filled again (§5.3); the reverse filter on the building before
      (§5.5);
@@ -376,3 +377,32 @@ N buildings" when only modules change.
      proxy's removal and insert plans by script, and exports;
    - the two are compared key for key, as for vehicles.
 5. The user tries the window.
+
+**The game check's findings (2026-12-26, `tools/planner-modules-check`, five runs, and probe cases AM to BF):** these
+replace §3.1's AC reading and §5.3's filter rule, and add to §5.6.
+- **A building being upgraded:** the module mappers are judged first against the building as it is (its name,
+  quality, slots and what it takes). If they change nothing there, its modules stay, cut to the new building's slots.
+  If they change something, the plan is made again, from the same modules, against the building after its upgrade:
+  the Entity filter matched on the new building, the slots and what it takes the new building's. This one rule
+  explains every case: AC, AM, AN, AP, AR and BA to BI (nothing matching the building before: no change), BJ and K (an
+  unfiltered pair starts it, then a fill filtered to the new building applies too), and the check's regions 2, 3, 10
+  and 11.
+- **A building not upgraded:** one pass, as §5.3 says. The first mapper whose From matches doesn't decide (AO), and a
+  To refused by the recipe fails only in its own slots (AS: the other pair still applied).
+- **Weave:** a box over one end of a pair also takes the undergrounds between its two ends, each with its partner,
+  each judged by the mappers on its own (an inner pair a mapper takes changes; one no mapper takes stays).
+- **Keys** (the game's `upgrade-item` and its default controls, after the user pointed to the wiki): `select` (left
+  drag) upgrades; `reverse_select` (right drag, "Activates downgrade mode with the upgrade planner") downgrades;
+  `alt_select` (Shift+left drag) cancels upgrade orders, which a blueprint doesn't have, so it changes nothing and says
+  so. Borders: green, yellow (246, 255, 0) and orange (239, 153, 34). The designer had downgrade on Shift+drag; fixed.
+- With these, the check's 31 buildings match the game's with 0 differences; the designer's planner comes back from the
+  game unchanged.
+
+**Progress (2026-12-26):** steps 2 and 3 built. Format: `UpgradeSettings.Read` reads the module keys; `Upgrade` returns
+the mapper and gives normal for a To with no quality; `PlanModules`; `SetModuleFilter`, `SetModuleLimit`,
+`SetModuleSlots`; `UpgradeEntities` changes slot by slot and sorts `items` (tests A to AL and the readings in
+`UpgradePlannerTests`). GameData: `Prototypes.ModuleSlots`, `WithModuleSlots`, `MostModuleSlots`; `UpgradeBox` (the box's
+choice with underground partners, `UpgradeBoxTests`), which the window and the game check share. App: the To picker
+"Select upgrade" with Count limit or Module slots, the From picker with Entity filter, Empty module slot last in the
+module pickers, ≤N and the filter's building on the slots; a picker opened from a settings box opens over it and goes
+back to it on close. Step 4's check is `tools/planner-modules-check` with the generator `UpgradeModulesGameCheck`.

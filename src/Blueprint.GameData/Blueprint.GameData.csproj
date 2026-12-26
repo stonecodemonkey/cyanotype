@@ -10,4 +10,8 @@
     <InternalsVisibleTo Include="Blueprint.GameData.Tests" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\Blueprint.Format\Blueprint.Format.csproj" />
+  </ItemGroup>
+
 </Project>

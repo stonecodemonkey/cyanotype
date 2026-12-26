@@ -38,6 +38,11 @@ public sealed record StartupOptions
     public bool Panels { get; init; }
     /// <summary>With <see cref="Open"/> on a vehicle: shows its equipment grid (vehicles.md §9).</summary>
     public bool Grid { get; init; }
+    /// <summary>Opens a planner string file's window before the screenshot (docs/upgrade-modules.md §8 step 3).</summary>
+    public string? Planner { get; init; }
+    /// <summary>With <see cref="Planner"/>: opens a pair's picker, "from:INDEX" or "to:INDEX"; ":N" after it also opens
+    /// the picker of the settings box's Nth slot (0 the Entity filter; slots from 0).</summary>
+    public string? PlannerPick { get; init; }
     /// <summary>Opens the Parametrise window before the screenshot (blueprint-parameters §5).</summary>
     public bool Parametrise { get; init; }
     /// <summary>Pastes a blueprint string file as Ctrl+V does before the screenshot (blueprint-parameters §6).</summary>
@@ -86,6 +91,8 @@ public sealed record StartupOptions
                 case "--open": o = o with { Open = Point(Next()) }; break;
                 case "--panels": o = o with { Panels = true }; break;
                 case "--grid": o = o with { Grid = true }; break;
+                case "--planner": o = o with { Planner = Next() }; break;
+                case "--planner-pick": o = o with { PlannerPick = Next() }; break;
                 case "--parametrise": o = o with { Parametrise = true }; break;
                 case "--paste": o = o with { Paste = Next() }; break;
                 case "--pick": o = o with { Pick = Next() }; break;

@@ -99,7 +99,7 @@ public partial class MainWindow
     {
         CommitPendingField(); // typing in a Fields box not yet committed: the close button takes no focus
         _pendingField = null;
-        if (PickerOpen) ClosePicker();
+        if (PickerOpen) CloseAllPickers();
         _settingsOf = null;
         _interruptEdit = null;
         _modView = null;
@@ -486,7 +486,7 @@ public partial class MainWindow
 
     // ---- Module slots ----
 
-    private static int ModuleSlots(EntityInfo info) => info.Machine is not null || info.Type is "beacon" or "lab" or "mining-drill" ? info.Alt?.Slots ?? 0 : 0;
+    private static int ModuleSlots(EntityInfo info) => Prototypes.ModuleSlots(info);
 
     /// <summary>
     /// The module slots (§4.9): a module in the cursor goes in on a click where the machine and its recipe take it,

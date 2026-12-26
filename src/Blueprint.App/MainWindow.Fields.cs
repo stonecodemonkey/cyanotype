@@ -43,7 +43,7 @@ public partial class MainWindow
     /// <summary>The <c>{ }</c> button: a game building's window between its type's view and Fields.</summary>
     private void FieldsButton_Click(object sender, RoutedEventArgs e)
     {
-        if (PickerOpen) ClosePicker();
+        if (PickerOpen) CloseAllPickers();
         CloseBuildingSearch();
         _fieldsView = FieldsButton.IsChecked == true;
         ShowSettings();

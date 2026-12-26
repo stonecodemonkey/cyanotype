@@ -204,7 +204,7 @@ public partial class MainWindow
     {
         if (commit) CommitSetupText();
         _setupPending = null;
-        if (PickerOpen) ClosePicker();
+        if (PickerOpen) CloseAllPickers();
         _setup = null;
         SetupPanel.Visibility = Visibility.Collapsed;
         SetupHost.Content = null;

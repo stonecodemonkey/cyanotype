@@ -242,6 +242,26 @@ public partial class MainWindow : Window
             await Task.Delay(500);
             shot = (FrameworkElement)Content;
         }
+        else if (_options.Planner is { } plannerFile)
+        {
+            if (await LoadPlannerAsync(Path.GetFullPath(plannerFile)) is { } view)
+            {
+                OpenPlannerView(view);
+                if (_options.PlannerPick?.Split(':') is [var side, var at, ..] parts && int.TryParse(at, out int pairIndex))
+                {
+                    OpenUpgradePicker(view, pairIndex, side, UpgradeSettings.Read(view.Content).Mappers.FirstOrDefault(m => m.Index == pairIndex));
+                    await Task.Delay(300);
+                    // A slot of the settings box: the Nth slot button under the picker's box.
+                    if (parts.Length > 2 && int.TryParse(parts[2], out int slot)
+                        && PickerHost.Content is System.Windows.Controls.DockPanel body && body.Children.OfType<System.Windows.Controls.Border>().FirstOrDefault() is { } box
+                        && FindSlots(box).Skip(slot).FirstOrDefault() is { } button)
+                        button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                }
+            }
+            await Task.Delay(1500);
+            ResolvePaletteIcons();
+            shot = (FrameworkElement)Content;
+        }
         else if (_options.Open is { } open)
         {
             // The whole window; with the window of the building there, if there is one (an empty spot shows the window as it is).

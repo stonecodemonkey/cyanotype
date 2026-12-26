@@ -36,8 +36,10 @@ public partial class MainWindow
         Canvas.SelectionChanged += box =>
         {
             _selectBox = box;
-            // The upgrade planner's box turns yellow while Shift is held: Shift+drag downgrades (its reverse_select).
-            if (_tool == Tool.Upgrade) Canvas.SelectionBorder = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? DowngradeBorder : UpgradeBorder;
+            // The upgrade planner's box: green, yellow for a right drag (its reverse_select, downgrade), orange with Shift
+            // (its alt_select, cancel upgrade), as the game's.
+            if (_tool == Tool.Upgrade)
+                Canvas.SelectionBorder = Canvas.SelectionReversed ? DowngradeBorder : Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? CancelUpgradeBorder : UpgradeBorder;
             UpdateCursorBoxes();
         };
         Canvas.SelectionMade += SelectionDone;
@@ -67,6 +69,7 @@ public partial class MainWindow
         _selectBox = null;
         _wireFrom = null;
         Canvas.SelectionTool = BoxTool;
+        Canvas.ReverseSelection = tool == Tool.Upgrade; // only the upgrade planner has a reverse_select
         // The deconstruction planner's select.border_color (255, 24, 24); the copy and cut tools' white.
         Canvas.SelectionBorder = tool switch { Tool.Deconstruct => Color.FromRgb(255, 24, 24), Tool.Upgrade => UpgradeBorder, _ => Colors.White };
         UpdateBar();
@@ -99,7 +102,14 @@ public partial class MainWindow
         }
         if (_tool == Tool.Upgrade)
         {
-            UpgradeBox(box, down: Keyboard.Modifiers.HasFlag(ModifierKeys.Shift));
+            if (!Canvas.SelectionReversed && Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
+            {
+                // Shift+drag is the game's cancel upgrade (alt_select): a blueprint holds no upgrade orders to cancel.
+                UpdateCursorBoxes();
+                Message("Shift+drag cancels upgrade orders in the game; a blueprint has none. A right drag downgrades.");
+                return;
+            }
+            UpgradeBox(box, down: Canvas.SelectionReversed);
             return;
         }
         bool cut = _tool == Tool.Cut;
