@@ -339,6 +339,7 @@ Every chest's window has Ghost cursor selection at its left (§4.9, §7 D) and, 
 - **Requester chest** (`requester-chest.png`):
   - Main, after the inventory and a rule: the **Logistic requests** header (the game's status light at its right is left out); a click on a header's pencil follows §4.7; **Trash unrequested** (`trash_not_requested`); **Request from buffer chests** (`request_from_buffers`); the section block (§4.7); then **Trash slots**, the prototype's `trash_inventory_size` (20: two rows of ten) with the trash icon, still.
   - Circuit, Input: Enable if + condition; Set requests.
+    - With Set requests and Read contents both ticked, the landing pad's warning (m4-design-space §1) shows under Set requests: "Read contents is on too: the chest will request what it holds." (the user, 2026-12-26: the loop happens on everything that has Set requests).
   - Circuit, Output: Read contents (ticked); Read empty slots, with its signal (E).
 - **Buffer chest** (`buffer-chest.png`): as the requester, without Request from buffer chests.
 - **Storage chest** (`storage-chest.png`):

@@ -46,7 +46,11 @@ Four columns, left to right, as `space-platform-hub.png`:
    - **Orbital drop slots**, one row, still.
 3. **Route plan column**, shown still (§4).
 4. **Circuit connection** side panel:
-   - Input: Set requests; Send to platform (ticked).
+   - Input: Set requests, with the radios **Planet / Platforms / All** across under it (`control_behavior.request_from`; All by default; `hub-set-requests.png`, amendment of 2026-12-26 from docs/small-functions.md §3); Send to platform (ticked).
+     - The radios are greyed while Set requests is unticked, as the other rows a checkbox governs, but they still show the value: the game writes `request_from` unticked too.
+     - The designer writes the key as the game does: `"planet"` or `"platforms"`, and the key left out for All.
+     - Don't confuse this key with the per-request `request_from` of the sections (§3).
+     - The landing pad's warning (§1) also shows here, under Set requests: "Read contents is on too: the hub will request what it holds." (the user, 2026-12-26: the loop happens on everything that has Set requests).
    - Output:
      - Read contents (ticked);
      - Read empty slots, signal (E);

@@ -37,6 +37,42 @@ Both are in the API's `BlueprintEntity`; the designer keeps them but neither sho
 
 The results go into this spec, §3.
 
+**Results (2026-12-26, `tools/small-functions-check`, unattended part):**
+
+1. **`request_from`:**
+   - The values are `"planet"`, `"platforms"` and `"all"`. Anything else is refused ("Invalid request_from value").
+   - A new hub reads `"all"`, the API's documented default.
+   - The game writes the key only when it isn't `"all"`, and writes it whether or not Set requests is ticked: an unticked hub set to planet exports `control_behavior: {"request_from": "planet"}`.
+   - A hub blueprint built over a hub applies both keys: a hub set to planet and unticked read `set_requests=true, request_from=platforms` after the platforms export was pasted over it.
+   - The designer already keeps the key through a round trip and a paste.
+   - **The circuit panel shows it** (`hub-set-requests.png`, filed in `game-reference\windows`): three radios, Planet / Platforms / All, across under Set requests. m4-design-space §2 gets the amendment, for the user's approval.
+2. **`result-inventory`:** an empty collector placed by the game exports with **no** `result-inventory` at all (`{"name":"asteroid-collector","position":…,"direction":8}`). So the API's "not optional" doesn't match what the game writes. The designer's placed collector, also without it, is the same as the game's own export, and there is nothing to do.
+   - The run's second build of that string made no ghost, whatever the cause. It no longer matters: the string it built is exactly the game's own export.
+3. **Every export is stamped `562954250223620`,** which is 2.1.28.4, as §1 expects.
+
+## 3a. Amendments from the review (2026-12-26, after approval; for the user to confirm before steps 2 and 3)
+
+**The version stamp (§1):**
+- **A new book** gets the install's version in its `book.json` at creation (`LibraryOperations.NewBook` writes none today; a book's version comes from its children on export, `Library.AddVersion`). A plain folder exported as a book is not new: `AddVersion` as now.
+- **A canvas copy saved by a library Ctrl+V is dropped from the list:** its string can't be told from a game string, so it keeps its source's version, as now.
+- **The blueprint tool's Create** takes the install's version; blueprint-tool §5's "the version is the open blueprint's" is amended to match, and `HeldBlueprint.Version` gets a setter.
+- **The build number when the log has none** (the game last opened only to its menu, or the log was rotated): `factorio-previous.log`'s "Map version" line next, then the last build seen, kept in `settings.json` with its X.Y.Z. So the stamp doesn't flip between .4 and .0 from one run to the next.
+- **Planners that exist keep their version,** the bar's planners in `settings.json` included; the first-time bar planner (`FreshPlanner`) is new and takes the install's.
+
+**The pasted planner (§2):**
+- **Its own flag,** `PlannerView.Unsaved`: `Path == null` already means a bar planner (its edits go to `settings.json`), which an unsaved planner must not be.
+- **Where it can be saved: anywhere a blueprint can,** every folder and book (the game lets a planner go in any book or the library), and the Planners folder, which shows one empty slot while an unsaved planner is in hand. With no Planners folder, the other slots still take it.
+- **Every gate that knows "an unsaved blueprint" learns "or an unsaved planner":** `UnsavedInHand`, `SyncUnsavedHand` (it refreshes when the kind in hand changes, not only the boolean, so the Planners slot comes and goes), `DrillRow`, `PutIntoSlot`, the library's Enter on a slot, `RefreshLibraryAsync`'s Planners-slot removal, the save (`PutHeldBlueprintAsync` becomes a save of what is in hand), and `NoteUnsavedDropped`, which also hears `SetTool` clearing `_heldPlanner`.
+- **Its window while unsaved:** a right click on the bar's planner button (`BarRightClicked`, which opens the planner in hand) says "Save the planner in the library first (click an empty slot), then right-click it there for its window." `UsePlanner`'s message for it is §2's paste message.
+- **A book string whose active item is a planner** gives that planner, nested books by their active items; a book whose active item is a blueprint gives the blueprint, as now.
+- **With no blueprint open,** a pasted planner still comes into the hand and can be saved; a drag needs a blueprint, and says so.
+- **The file name** of a planner with no label: "Unnamed deconstruction planner.txt" or "Unnamed upgrade planner.txt", then (2) and so on (`Library.UniquePath`).
+
+**The run (§3):**
+- **The hub needs a space platform** (`create_space_platform` with the starter pack, then `apply_starter_pack`), as `tools/m5-check-e` makes one; the collector is built on the same platform.
+- **The circuit panel can't be opened by a script** (`tools/m4-probe-4a`): the run ends with one prepared step for the user, on a panel in the game: go to the platform (a button), open the hub, open its circuit panel, tick Set requests, screenshot it into the inbox as `hub-set-requests.png`, close the game.
+- **Two different keys:** the hub's `control_behavior.request_from` (requests set by the circuit network) is not the per-request `request_from` of its logistic sections (`Requests`, m4-design-space §3).
+
 ## 4. Code and order of work
 
 1. **The run** (§3), with its results written here.
