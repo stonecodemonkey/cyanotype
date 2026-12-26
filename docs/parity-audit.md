@@ -36,7 +36,7 @@ Asked by the user (2026-12-25), after M5: has the designer reached parity with t
 
 13. **A future release (the user, 2026-12-26).** Hidden and editor-only types (loaders, valves, lane splitter, infinity chest/pipe/wagon, linked chest/belt, heat and energy interfaces) open Fields, where only `tags` can be edited: every game field is read-only.
 14. The hub's `control_behavior.request_from` not shown (not in any spec; whether the game's panel shows it is unchecked); a designer-placed asteroid collector gets no `result-inventory` (the game writes it; probably not required); new blueprints stamped version 2.0.0.0, not the install's; a planner string pasted on the canvas is refused; a book in hand can't cycle; the upgrade planner can't be applied to a stored blueprint or book.
-    - **The user's calls (2026-12-26):** the version stamp and a planner string pasted on the canvas, **yes**; a book in hand cycling, **no**; the upgrade planner on a stored blueprint or book, **to discuss**; the hub's `request_from` and the asteroid collector's `result-inventory`, **test in the game first**.
+    - **The user's calls (2026-12-26):** the version stamp and a planner string pasted on the canvas, **yes**; a book in hand cycling, **no**; the upgrade planner on a stored blueprint or book, **no** (users upgrade each blueprint in the designer; a later release if it is asked for); the hub's `request_from` and the asteroid collector's `result-inventory`, **test in the game first**.
 15. Housekeeping: `docs/settings-checklist.md` still says "To do" on rows M4 built. **Done 2026-12-26**: every row checked by its field name in the code and marked done.
 
 ### Still to check
