@@ -14,4 +14,4 @@ game-data/
 __pycache__/
 
 # Release workspace: screenshots (they show game art) and drafts, never committed
-release/
+/release/
