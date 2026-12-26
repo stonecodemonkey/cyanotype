@@ -77,7 +77,7 @@ With settings, the "set" export shows the full key order: `name, position, quali
   - the car's and tank's window: trunk filters, ammo filters, fuel (`items`), logistics while moving, the driver as gunner, the selected gun;
   - the spidertron's window adds the label, the colour, auto-targeting with and without a gunner, and logistic requests through the existing `Requests` sections and Set request.
   - Layout to the game's screenshots, specified in its own section before building, as m4-design requires.
-- **V3, the equipment grid (proposed; needs approval):**
+- **V3, the equipment grid (spec in §9):**
   - a grid editor for `grid` and its `items` entries;
   - shapes and sizes come from the equipment prototypes and `equipment_grid`.
 - **Then:**
@@ -264,3 +264,78 @@ Tests (`VehicleWindowTests` against the game's exports, and `VehicleTests`): eve
 - Settings paste between vehicles: what the game pastes, from car to car and spidertron to spidertron, is to be found in a game run first.
 - The upgrade planner.
 - Leg shadows.
+
+## 9. V3: the equipment grid (spec, draft 5, approved by the user 2026-12-26)
+
+V2's grid window (§8.5) shows `grid` read-only. V3 makes it editable: put equipment in and take it out, at a quality, as the game's grid window does in remote view (§9.6, the user's answers). Evidence: the API (`BlueprintEquipment`, `ItemInventoryPositions.grid_count`, `LuaEquipmentGrid`, `EquipmentPrototype.take_result`, `EquipmentGridPrototype.locked`, `QualityPrototype.equipment_grid_*_bonus`), the game data, and the unattended run `tools/vehicles-grid` (2026-12-26; `grid-results.txt` and three shots, `tank-order-grid.png`, `tank-ghost-equipment-grid.png`, `spidertron-legendary-grid.png`, in `game-reference\windows\vehicles`), with the user's own shots of §8.9.
+
+### 9.1 What the run and the docs settle
+
+- **Size grows with the vehicle's quality.** Width and height each grow by the quality's `equipment_grid_width_bonus` and `equipment_grid_height_bonus`, which default to its `level` (the prototype docs). The run measured: tank 6×8, 7×9, 8×10, 9×11, 11×13 from normal to legendary (levels 0, 1, 2, 3, 5); spidertron 10×6 to 15×11. A legendary spidertron took an exoskeleton at (13, 7), past the normal grid, and exported it there.
+- **Pieces are written in the order they were placed,** not by position: shield at (0, 4), then batteries at (3, 0) and (0, 0), then solar panels, came back in that order.
+- **One `items` entry per item and quality,** its `grid_count` the number of pieces: two batteries gave one entry with `grid_count: 2`; a rare solar panel its own entry, `"id": {"name", "quality": "rare"}`.
+- **The `items` entries' order is consistent with the game's menu order,** normal before higher qualities; the check settles it (§9.5). The grid's entries came back as solar panel, rare solar panel, battery, shield. That is the menu order, but also the placing order (shield, battery, battery, rare solar, solar) read backwards; only `tank-ghost-equipment` (battery, then shield; written battery, shield) tells the two apart, and it is one small case. By the menu: all three are in the combat group (order `e`); the solar panel and battery in subgroup `equipment` (order `e`), the shield in `military-equipment` (`g`); within `equipment`, solar `a[energy-source]-a[solar-panel]` before battery `b[battery]-a[battery-equipment]`. Fuel's entry came before the grid's (coal, then a solar panel), which the same rule gives: coal's group, intermediate products, has order `c`. Every vanilla fuel is in intermediate products, so fuel always sorts first in the game's data. The order of two fuels together, and of a mod's fuel in a later group, was not seen; the check asks (§9.5).
+- **Quality on a piece:** `"equipment": {"name", "quality"}`; normal writes no quality.
+- **Ghost pieces are written as pieces.** A built tank with a battery and a ghost shield exported both alike, each with its `grid_count`. So a blueprint can't tell a planned piece from a placed one, and the designer holds only pieces, drawn plain (not with the game's blue ghost tint).
+- **A vehicle ghost has no grid in the game** (`LuaEntity.grid` is nil for a tank's ghost), yet a ghost built from a blueprint keeps the blueprint's grid and exports it unchanged (the run pasted `tank-order` as a ghost and exported it again: the same `grid` and `items`, its `item_requests` in the blueprint's order). The game's player can't edit a ghost's grid; the designer can, as it edits everything as a plan (memory: editing may go further than the game for easy blueprinting).
+- **What fits:** a piece fits a grid when one of its `categories` is in the grid's `equipment_categories` (every vanilla piece and grid is `armor`). A piece covers its `shape`: `full` covers its width × height; `manual` covers only its `points` (none in vanilla; mods may use it). Pieces may not overlap or reach past the grid's edge. A grid with `locked: true` takes no edits.
+- **A piece's item** is its equipment's `take_result`, which defaults to the equipment's own name (the prototype docs; in vanilla only the personal roboports set it, each to its own name). Ghost cursor selection offers the items whose `place_as_equipment_result` is an equipment that fits, leaving hidden items out (the electric energy interface's).
+- **Other keys on a piece** (`power_production`, `power_usage`, `buffer_size` for the electric energy interface; `burner_fuel_inventory` for a burner generator) are kept as they are, with their piece.
+
+### 9.2 The window
+
+The grid window of §8.5, with these changes:
+1. **Ghost cursor selection** (the left column) is where equipment comes from, as in the game's grid window (the user, §9.6). While the grid window is open it also offers the equipment items (§9.1), each in its own group and subgroup as the game's menus place it (the combat group), with its quality row. A click on one puts it in the cursor at the pressed quality, as Ghost cursor selection puts a building in the hand elsewhere (m4-design §4.9). A piece that doesn't fit this grid's categories can be taken, and shows red over the grid. A building picked there does what it does in every window. Going back to the vehicle's window, or closing, empties the cursor.
+2. **The grid** is `width + bonus` × `height + bonus` cells at the vehicle's quality (§9.1). The size line under it says so ("Equipment grid size: 11×13"), and the grid button's tooltip in the vehicle's window gives the same size.
+3. **With equipment in the cursor,** its shape follows the mouse, snapped to cells, centred under the cursor (the user: it leans to the centre): its top-left cell is floor(mouse ÷ cell − size ÷ 2 + 0.5), in cells (rounding halves up, not to even), from the mouse's position over the grid. It is green where it fits, red where it doesn't (overlap, edge, category). A left click where it fits places it (one step of undo), and the equipment stays in the cursor for the next, as a building stays in the hand. Q or Esc empties the cursor (the user); a right click does nothing then.
+4. **A click on a placed piece, left or right, with an empty cursor, takes it out** (one step of undo). In the game either click marks the piece for deconstruction and robots take it out (the user); a blueprint holds no such mark, so the designer takes the piece out of `grid` at once. With equipment in the cursor, a click over a piece is a placing click, refused where it overlaps. There is no moving a piece: the game has none; take it out and place it again.
+5. **Pieces** are drawn as V2 draws them, on a backing a shade lighter than the cells (the shots), over only the cells their shape covers (a `manual` shape's points), with the quality badge at the lower left for any quality but normal (`tank-order-grid.png`'s rare solar panel). A piece's tooltip says its name and quality. A piece whose equipment the game data doesn't know (a mod not installed) is drawn as a 1×1 box with its name, and that cell blocks placing (its true size is unknown); a click takes it out like any other, and the designer never drops it on its own.
+6. **Pieces outside the grid** (the vehicle's quality was lowered after they were placed, or a blueprint from elsewhere): the canvas grows to show them past the grid's edge, in red, with a line under the grid, "N pieces don't fit this grid". Overlapping ones are drawn in `grid`'s order, the later on top; a click takes out the top one. The designer never removes them on its own (round trips).
+7. **A locked grid** (`locked: true`, mods) is shown read-only, as in V2, with "This grid is locked" under it.
+8. The game's statistics lines (battery and shield capacity, solar power, movement bonus) stay left out, as in V2.
+
+### 9.3 What an edit writes
+
+- **`grid`:** a placed piece is added at the end, `{"equipment": {"name", "quality"?}, "position": {"x", "y"}}`; a removed one leaves the list. The last one removed takes `grid` away (a vehicle with none writes no `grid`, as every plain export). A new `grid` goes in its place by `VehicleKeys.Place` (after `enable_logistics_while_moving`).
+- **`items`, after every grid edit and every fuel edit on a car, tank or spidertron** (V2's fuel slots too, since `BlueprintEntity.SetSlot` appends a new entry at the end). The locomotive shares the fuel row but is left as it is: its order with two fuels hasn't been seen.
+  - the `grid_count` of each item and quality is worked out again from `grid`, counting the pieces whose equipment the game data knows; an item with none left loses its `grid_count`;
+  - entries the designer can't account for are kept as they are: an entry whose item is no known equipment's `take_result` keeps its `grid_count` (a mod's equipment not installed);
+  - the entries are then put in menu order (item group, subgroup, item `order`, name), and by quality level within an item, a quality the game data doesn't know after the known ones in its original order; an entry with both `in_inventory` and `grid_count` sorts by its item like any other; entries the game data can't place in the menus keep their order, after the others;
+  - entries of the same item and quality are merged into one, the earlier entry's `in_inventory` places first (an item that is both fuel and equipment, none in vanilla, would otherwise get two, since `SetSlot` merges only into an entry that has `in_inventory`); an empty `in_inventory` list is dropped (`SetSlot` leaves one when a mixed entry loses its last slot);
+  - an entry left with nothing goes, and an empty `items` goes; a new `items` is put in its place by `VehicleKeys.Place` (last, as every export writes it; `SetSlot` would put it after `position`).
+  - So a hand-made blueprint whose `items` doesn't match its `grid` is put right by its first grid or fuel edit; an unedited one round-trips byte for byte.
+- **Keys** are untouched where the window doesn't edit them.
+
+### 9.4 Code
+
+- **Format, `EquipmentGrid`:** `Pieces(entity)`, `Place(entity, name, quality, x, y)`, `Remove(entity, index)`, and `SettleItems(entity, itemOf, menuKey)`, which rewrites the `grid_count` entries and the order of §9.3; pure JSON, so tested without the game. `itemOf` returns null for equipment the game data doesn't know.
+- **GameData:** `EquipmentArt` gains its categories, its `manual` points and its item (`take_result`, else its name); `EquipmentGridSize` gains its categories and `locked`; `GridAt(grid, quality)` gives the size with the quality's bonus (read from the quality prototypes, defaulting to `level`); the menu key of an item (group order, subgroup order, item order, name), from `MachineSettings`' menu order.
+- **App, `MainWindow.VehicleWindows.cs`:** the grid's cursor, hover, placing and taking out; Ghost cursor selection offering the equipment items while the grid is shown; the grid button's tooltip and `GridColumns`' canvas sized by `GridAt`; V2's fuel slots (`FuelSlotsRow` in `MainWindow.TrainWindows.cs`, shared with the locomotive) run `SettleItems` after their edit for a vehicle only, through a callback the vehicle window passes. V2's text changes: the grid button's tooltip gives the `GridAt` size, and the line "Placing equipment comes later" goes.
+
+### 9.5 Tests and the check
+
+- **Tests:** against `grid-results.txt`: pieces placed in the run's order give its `grid` and `items` exactly (`tank-order`); fuel then a solar panel (`tank-fuel`), and pieces first then fuel, which must give the same order; a rare piece; the legendary spidertron's size and its piece at (13, 7). Overlap, edge, category and a locked grid refused; a `manual` shape covers only its points; removing a piece keeps the others' order and keys; removing the last piece removes `grid` and its items; an unknown piece's entry kept; sizes at every quality from the game data equal the run's; an unedited vehicle with a grid round-trips.
+- **The check, unattended:** a tank and a spidertron set up in the designer, so that the candidate rules (placing order, placing order backwards, position, menu order) give different answers:
+  - the tank: pieces placed shield at (0, 0), solar panel at (5, 7), battery at (2, 0) (position order: shield, battery, solar; menu order: solar panel, battery, shield; placing order backwards: battery, solar, shield), a rare solar panel, two batteries, one piece taken out; coal in fuel slot 1 and wood in slot 2 (menu order: wood, then coal; both in `raw-resource`, wood `a[wood]`, coal `b[coal]`);
+  - the spidertron: pieces of several qualities, past the normal grid at its quality.
+  The game builds them through the cursor (`tools/vehicles-check`). A ghost copies the blueprint's `grid` and `items` as written (the run's paste), so comparing a ghost proves nothing about order. So the script makes the game write them itself:
+  1. `revive()` each vehicle ghost; it returns the vehicle, whose grid holds equipment ghosts, and an item-request proxy;
+  2. export at once (a built vehicle writes its ghost pieces itself, in the game's own order, as `tank-ghost-equipment` showed); this export is compared on `grid` and the `grid_count` entries only, since the fuel still comes from the proxy, in the blueprint's order;
+  3. then `grid.revive(equipment)` each equipment ghost, put the fuel in with `get_inventory(defines.inventory.fuel)` (its stacks as the plan says), destroy the proxy so its pending requests aren't written, and export again.
+  It also pastes the same tank with its `items` deliberately out of order and does the same, to see that the game writes its own order. Both exports are compared with the designer's, key for key; differences are fixed in the designer, as for V2. If the menu-order rule is disproved, only §9.3's sort changes.
+
+### 9.6 For the user to answer (game knowledge, not a check)
+
+Answered by the user (2026-12-26):
+1. In remote view, can you put an equipment ghost into a placed vehicle's grid? **Yes; robots load it.**
+2. Where does the equipment come from? **Ghost cursor selection** (the grid windows in the user's shots, §8.9).
+3. A left click on a placed piece? **Marks it for deconstruction; robots unload it.**
+4. A right click on a placed piece? **The same.**
+5. Where does a piece in the cursor land? **It leans to the centre, under the cursor.** Each piece takes its own number of cells (an exoskeleton 2×4), which pieces a grid takes is in the game data, and grids grow with the vehicle's quality (all in §9.1).
+6. What empties the cursor? **Q or Esc.**
+
+### 9.7 Left for later
+
+- The statistics lines (they depend on every piece's quality multipliers).
+- Equipment in settings paste and the upgrade planner.
+- Mods' grids on rolling stock (`equipment_grid` on a locomotive or wagon): the same window would serve; not offered until a mod is seen using it.
