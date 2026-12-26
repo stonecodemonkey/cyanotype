@@ -69,8 +69,8 @@ public static class Flipping
     /// <summary>
     /// A building's direction when the blueprint holding it turns a quarter (R and Shift+R on a
     /// blueprint in hand), as the game turns it (checked in the game, 2.1, 2026-12-19, every placeable
-    /// building built as a one-building blueprint turned each way: all match but the landing pad's
-    /// unloading bay, which the game turns and the designer doesn't): a quarter turn, kept to the
+    /// building built as a one-building blueprint turned each way: all match, the landing pad's
+    /// unloading bay too since it reads <c>has_direction</c>): a quarter turn, kept to the
     /// directions it has (a storage tank, a gate or a steam engine faces two ways, a straight rail is
     /// the same from either end); unchanged for one without a facing (a chest, a pole), except
     /// crafting machines and turrets, which the game turns all the same. Unknown buildings (their mod

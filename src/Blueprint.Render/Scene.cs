@@ -952,6 +952,7 @@ public sealed class Scene
             item.Select = new Rect(item.Select.X + dx, item.Select.Y + dy, item.Select.Width, item.Select.Height);
         }
         if (info?.Train is { } train && e.Orientation is { } orientation) LayOutVehicle(ref item, e, info, train, orientation, track, below?.Contains(e) == true);
+        if (info?.Car is { } car) LayOutCar(ref item, e, car);
         if (info?.Inserter is { } inserter)
         {
             var arm = inserter.Layers(e.Direction, e.Mirror);
@@ -1067,6 +1068,27 @@ public sealed class Scene
         item.Facing = 0;
         double side = Math.Min(item.W, item.H) * 0.8;
         (item.IconX, item.IconY, item.IconSize) = (e.X - side / 2, e.Y - raise - side / 2, side);
+    }
+
+    /// <summary>
+    /// A car or tank at its orientation, its boxes turned with it; a spidertron, which a blueprint never turns, square
+    /// (docs/vehicles.md, section 3).
+    /// </summary>
+    private static void LayOutCar(ref SceneItem item, Format.BlueprintEntity e, VehicleArt car)
+    {
+        double orientation = car.Spider ? 0 : e.Orientation ?? 0;
+        item.Sprites = car.Layers(orientation, ColorOf(e));
+        item.Vehicle = true;
+        var corners = RollingStockArt.Corners(car.Collision, e.X, e.Y, orientation);
+        item.Outline = corners.Select(c => new Point(c.X, c.Y)).ToArray();
+        double left = corners.Min(c => c.X), top = corners.Min(c => c.Y);
+        (item.X, item.Y, item.W, item.H) = (left, top, corners.Max(c => c.X) - left, corners.Max(c => c.Y) - top);
+        var s = car.Selection;
+        item.Select = new Rect(e.X + s.Left, e.Y + s.Top, s.Width, s.Height);
+        item.SelectAngle = orientation * 360;
+        item.Facing = 0;
+        double side = Math.Min(s.Width, s.Height) * 0.8;
+        (item.IconX, item.IconY, item.IconSize) = (e.X - side / 2, e.Y - side / 2, side);
     }
 
     /// <summary>A vehicle's own <c>color</c>, or null for the prototype's.</summary>

@@ -68,7 +68,7 @@ public sealed record EntityInfo(string Name, string Type, Box CollisionBox, IRea
     WallArt? Wall = null, GateArt? Gate = null, string? FastReplace = null, InserterArt? Inserter = null, AltIcons? Alt = null, MachineRules? Machine = null,
     CircuitWiring? Circuit = null, int InventorySize = 0, int FilterCount = 0, LogisticInfo? Logistic = null, int InventoryBonus = 0, SlotCounts? Slots = null, double SwitchReach = 0,
     bool AllowCopyPaste = true, RailArt? Rail = null, RollingStockArt? Train = null, (int Width, int Height)? Tiles = null,
-    SignalArt? Signal = null, RailSupportArt? Support = null, double SupportRange = 0, int SelectionPriority = 50)
+    SignalArt? Signal = null, RailSupportArt? Support = null, double SupportRange = 0, int SelectionPriority = 50, VehicleArt? Car = null)
 {
     /// <summary>
     /// The grid a blueprint holding it moves by, in tiles: 2 for rails (their pieces sit on a
@@ -652,7 +652,8 @@ public sealed class Prototypes
                     placeable && type.Name == "rail-support" ? RailSupportArt.Read(p) : null,
                     // How far along the track a support or ramp holds elevated track up (D3).
                     p.TryGetProperty("support_range", out var range) && range.ValueKind == JsonValueKind.Number ? range.GetDouble() : 0,
-                    SelectionPriorityOf(type.Name, p)));
+                    SelectionPriorityOf(type.Name, p),
+                    placeable ? VehicleArt.Read(type.Name, p, raw) : null));
             }
         }
         var tileColors = new Dictionary<string, (byte, byte, byte)>(StringComparer.Ordinal);
@@ -857,7 +858,7 @@ public sealed class Prototypes
     private static readonly HashSet<string> TurningSpecialTypes = new(StringComparer.Ordinal)
     {
         "transport-belt", "underground-belt", "splitter", "lane-splitter", "loader", "loader-1x1", "linked-belt",
-        "pipe-to-ground", "inserter", "rail-ramp",
+        "pipe-to-ground", "inserter", "rail-ramp", "car",
     };
 
     /// <summary>Types whose pictures come in directions the game picks itself (a pole's look follows its wires), so R doesn't turn them.</summary>
@@ -938,6 +939,8 @@ public sealed class Prototypes
         if (type == "gate") return 2;
         if (TurretTypes.Contains(type)
             && !(p.TryGetProperty("turret_base_has_direction", out var based) && based.ValueKind == JsonValueKind.True)) return 0;
+        // A cargo bay that says it has a direction turns, with a picture each way (2.1's unloading bay, docs/vehicles.md §6).
+        if (type == "cargo-bay" && p.TryGetProperty("has_direction", out var hd) && hd.ValueKind == JsonValueKind.True) return 4;
         if (NeverTurn.Contains(type)) return 0;
         if (AlwaysTurn.Contains(type)) return 4;
         if (EntityGraphics.SpecialTypes.Contains(type)) return TurningSpecialTypes.Contains(type) ? 4 : 0;
@@ -1015,12 +1018,11 @@ public sealed class Prototypes
 
     /// <summary>
     /// Placeable types the palette leaves out: robots fly off at once and a blueprint the game makes never holds
-    /// one (docs/m4-design.md §7 B7). Blueprints do hold cars and spidertrons, but they are placed at any angle
-    /// and come with rolling stock in M5 (§5.12); until then one in an opened blueprint takes the fallback window.
+    /// one (docs/m4-design.md §7 B7). Cars, tanks and spidertrons are in it (docs/vehicles.md).
     /// </summary>
     private static readonly HashSet<string> NotInBlueprints = new(StringComparer.Ordinal)
     {
-        "construction-robot", "logistic-robot", "combat-robot", "car", "spider-vehicle",
+        "construction-robot", "logistic-robot", "combat-robot",
     };
 
     private static TileArt? ReadTileArt(JsonElement tile)

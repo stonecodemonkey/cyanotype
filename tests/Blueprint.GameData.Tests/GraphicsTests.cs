@@ -274,7 +274,7 @@ public sealed class GraphicsTests
         Assert.IsLessThan(logistics.IndexOf("transport-belt"), logistics.IndexOf("wooden-chest"), "storage comes before belts");
         var all = palette.SelectMany(g => g.Rows).SelectMany(r => r).ToList();
         CollectionAssert.DoesNotContain(all.Select(i => i.Entity).ToList(), "construction-robot");
-        CollectionAssert.DoesNotContain(all.Select(i => i.Entity).ToList(), "car");
+        CollectionAssert.Contains(all.Select(i => i.Entity).ToList(), "car"); // in since docs/vehicles.md
         Assert.IsTrue(all.All(i => (i.Tile is not null || i.Module || Protos.Find(i.Entity)!.Placeable) && i.Icon.Count > 0));
         // Modules, as the game's Set ghost cursor has them: production's module row.
         var production = palette.First(g => g.Name == "production").Rows.SelectMany(r => r).ToList();

@@ -136,6 +136,20 @@ public sealed class HeldBlueprint
     /// <summary>The buildings and wires to add, as they stand now.</summary>
     public Fragment Fragment => new(_entities.Select(e => e.Json).ToList(), _wires, _schedules, _stock);
 
+    /// <summary>
+    /// Moves buildings by any amount: only for a blueprint of vehicles alone (cars, tanks, spidertrons), which the
+    /// game places at the cursor itself, off the grid (docs/vehicles.md §3).
+    /// </summary>
+    public void MoveExact(double dx, double dy)
+    {
+        if (dx == 0 && dy == 0) return;
+        foreach (var e in _template is null ? _entities : _entities.Concat(_template))
+        {
+            e.X += dx;
+            e.Y += dy;
+        }
+    }
+
     /// <summary>Moves everything by whole tiles.</summary>
     public void Move(int dx, int dy)
     {

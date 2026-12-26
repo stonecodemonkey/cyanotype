@@ -167,7 +167,7 @@ public partial class MainWindow
             return new VehiclePlan(NewVehicle(info, at.X, at.Y, _handFacing), new PlacementCheck(Verdict.Refused, offTrack), []);
         var entity = NewVehicle(info, stand.X, stand.Y, stand.Orientation);
         var standLevel = Scene.StandOf(track, entity.X, entity.Y, entity.Orientation ?? 0, false)?.Level ?? level;
-        return new VehiclePlan(entity, CheckVehicle(info, train, entity, level: standLevel), JoinsOf(track, entity, train, standLevel));
+        return new VehiclePlan(entity, CheckVehicle(info, train.Collision, entity, level: standLevel), JoinsOf(track, entity, train, standLevel));
     }
 
     /// <summary>How near a stop's locomotive spot a locomotive in hand snaps to it (the API's default; the dump sets none).</summary>
@@ -226,10 +226,11 @@ public partial class MainWindow
     /// Whether a vehicle can stand where it is: nothing in its way by the collision masks (another vehicle, a gate; not
     /// the track nor what stands beside it), its boxes turned with it; then the surface's conditions (gravity on a platform).
     /// </summary>
-    private PlacementCheck CheckVehicle(EntityInfo info, RollingStockArt train, BlueprintEntity entity, int ignore = -1, TrackLevel? level = null)
+    private PlacementCheck CheckVehicle(EntityInfo info, Box collision, BlueprintEntity entity, int ignore = -1, TrackLevel? level = null,
+        double? orientation = null)
     {
-        if (_history is null || _prototypes is null || entity.Orientation is not { } o) return PlacementCheck.Allowed;
-        var corners = RollingStockArt.Corners(train.Collision, entity.X, entity.Y, o);
+        if (_history is null || _prototypes is null || (orientation ?? entity.Orientation) is not { } o) return PlacementCheck.Allowed;
+        var corners = RollingStockArt.Corners(collision, entity.X, entity.Y, o);
         double left = corners.Min(c => c.X), top = corners.Min(c => c.Y);
         var bounds = new Rect(left, top, corners.Max(c => c.X) - left, corners.Max(c => c.Y) - top);
         var entities = _history.Blueprint.Entities;
@@ -242,10 +243,11 @@ public partial class MainWindow
             // Layers (D6): a vehicle on elevated track passes over ground vehicles and buildings, one on a ramp meets both.
             if (level == TrackLevel.Elevated && otherInfo.Train is null) continue;
             if (level is { } ours && otherInfo.Train is not null && LevelOf(other) is { } otherLevel && !TrainTrack.Meet(ours, otherLevel)) continue;
-            bool collides = mask is { } own && otherInfo.Rules?.Mask is { } theirs ? own.Collides(theirs) : otherInfo.Train is not null;
+            bool collides = mask is { } own && otherInfo.Rules?.Mask is { } theirs ? own.Collides(theirs) : otherInfo.Train is not null || otherInfo.Car is not null;
             if (!collides) continue;
             (double X, double Y)[] them;
             if (otherInfo.Train is { } art && other.Orientation is { } oo) them = RollingStockArt.Corners(art.Collision, other.X, other.Y, oo);
+            else if (otherInfo.Car is { } car) them = RollingStockArt.Corners(car.Collision, other.X, other.Y, car.Spider ? 0 : other.Orientation ?? 0);
             else
             {
                 var r = FootprintOf(otherInfo, other);
@@ -372,6 +374,6 @@ public partial class MainWindow
             var (x, y) = JointAt(e, train, o, front);
             if (track.Nearest(x, y, JointReach) is null) return new PlacementCheck(Verdict.Refused, "Train ghosts must be built on rails.");
         }
-        return CheckVehicle(info, train, e, level: Scene.StandOf(track, e.X, e.Y, o, false)?.Level);
+        return CheckVehicle(info, train.Collision, e, level: Scene.StandOf(track, e.X, e.Y, o, false)?.Level);
     }
 }

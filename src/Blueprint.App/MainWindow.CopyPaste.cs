@@ -246,6 +246,10 @@ public partial class MainWindow
         return new Rect(left, top, Math.Max(1, Math.Ceiling(right - 0.01) - left), Math.Max(1, Math.Ceiling(bottom - 0.01) - top));
     }
 
+    /// <summary>Whether the blueprint in hand holds only cars, tanks and spidertrons (no tiles).</summary>
+    private bool PrintIsCars() =>
+        _print is { } p && p.Entities.Count > 0 && p.Tiles.Count == 0 && p.Entities.All(e => _prototypes?.Find(e.Name)?.Car is not null);
+
     /// <summary>The grid a blueprint in hand moves by: two tiles when it holds rails (or a cargo landing pad), else one.</summary>
     private int PrintGrid => _print!.Entities.Any(e => _prototypes?.Find(e.Name) is { PasteGrid: 2 }) ? 2 : 1;
 
@@ -255,6 +259,14 @@ public partial class MainWindow
         if (_print!.Grid is { Absolute: true } absolute)
         {
             SnapPrintAbsolute(world, absolute);
+            return;
+        }
+        if (PrintIsCars())
+        {
+            // Vehicles alone land at the cursor to the game's 1/256 of a tile (the export run: one car lands on it).
+            var es = _print!.Entities;
+            double mx = (es.Min(e => e.X) + es.Max(e => e.X)) / 2, my = (es.Min(e => e.Y) + es.Max(e => e.Y)) / 2;
+            _print.MoveExact(ToFixed(world.X) - mx, ToFixed(world.Y) - my);
             return;
         }
         var bounds = PrintBounds();
@@ -355,6 +367,7 @@ public partial class MainWindow
                 // A vehicle goes only on track (there already or pasted with it), clear of other vehicles (m5-plan §5 B4).
                 var check = info.Train is { } train && e.Orientation is not null
                     ? CheckPastedVehicle(info, train, e, ref track)
+                    : info.Car is { } car ? CheckCar(info, car, e)
                     : CheckPlacement(info, e, clear: clear);
                 if (check.Verdict == Verdict.Refused)
                 {

@@ -23,7 +23,7 @@ Asked by the user (2026-12-25), after M5: has the designer reached parity with t
 ### C. Blueprintable in the game, not in the designer
 
 7. **Car, tank, spidertron** (*verified*: `NotInBlueprints` in `Prototypes.cs` keeps them out of the palette). Icon and box, not placeable, no window (equipment grid, ammo and trunk with filters, spidertron requests, auto-targeting, colour). m4-design §5.12 deferred them to M5; M5 closed without them. None in the library.
-8. **The landing pad's unloading bay (new in 2.1) can't turn** (*verified*: the dump gives it `has_direction: true`; `NeverTurn` holds the whole `cargo-bay` type).
+8. **The landing pad's unloading bay (new in 2.1) can't turn** (*verified*: the dump gives it `has_direction: true`; `NeverTurn` holds the whole `cargo-bay` type). **Fixed 2026-12-25** ([vehicles.md](vehicles.md) §6).
 9. **Planner details**: the upgrade planner's From offers any quality only; no module settings (`module_filter`, `module_limit`, `module_slots`, kept but not shown).
 10. **The blueprint tool**: no include toggles (tiles, modules, fuel, station names, trains); a selection becomes a library blueprint only through the clipboard; no components list.
 
@@ -145,7 +145,7 @@ Draw / place / turn+flip / alt: D = done, P = partial, G = generic icon+box, M =
 
 ### Gaps, ranked by how likely a user meets them
 
-1. **Car, tank, spidertron: icon + box, not in the palette, not placeable, can't turn.** These are vanilla and reachable in normal play, and blueprints hold them (m4-design §5.12, B7). m4-design §5.12 promised them for M5 with rolling stock. m5-plan and the code never picked them up: `NotInBlueprints` and `SpecialTypes` in Prototypes.cs and EntityGraphics.cs, and RollingStock.cs:100 lists train types only. They need: drawing at `orientation` (car `animation` and `turret_animation`; spidertron `graphics_set` body plus legs), placing off-grid, R by orientation, flip, and a window (the fallback for now).
+1. **Car, tank, spidertron: icon + box, not in the palette, not placeable, can't turn.** These are vanilla and reachable in normal play, and blueprints hold them (m4-design §5.12, B7). m4-design §5.12 promised them for M5 with rolling stock. m5-plan and the code never picked them up: `NotInBlueprints` and `SpecialTypes` in Prototypes.cs and EntityGraphics.cs, and RollingStock.cs:100 lists train types only. They need: drawing at `orientation` (car `animation` and `turret_animation`; spidertron `graphics_set` body plus legs), placing off-grid, R by orientation, flip, and a window (the fallback for now). **Stage V1 built 2026-12-25** ([vehicles.md](vehicles.md)): drawing, palette, placing, turning; windows and grid to come.
 2. **landing-pad-unloading-bay (2.1) doesn't turn and always draws its north picture.** `has_direction` isn't read and `cargo-bay` is in `NeverTurn`. Anyone building a landing pad in 2.1 meets it.
 3. **Agricultural tower without its crane.** `crane.parts` is not drawn. Common on Gleba.
 4. **Asteroid collector without its arms.** `below_arm_pictures`, `below_ground_pictures`, `arm_head_*` and `arm_link` are not drawn. Common on every platform.

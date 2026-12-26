@@ -10,8 +10,13 @@ namespace Blueprint.GameData;
 public static class PlacedDefaults
 {
     /// <summary>Adds the fields to a new building's JSON, leaving any already there.</summary>
-    public static void Apply(JsonObject entity, string type)
+    public static void Apply(JsonObject entity, string type, VehicleArt? car = null)
     {
+        if (car is not null)
+        {
+            Car(entity, car);
+            return;
+        }
         switch (type)
         {
             case "constant-combinator":
@@ -53,6 +58,28 @@ public static class PlacedDefaults
         }
         if (type is "cargo-wagon" or "infinity-cargo-wagon" && !entity.ContainsKey("inventory")) entity["inventory"] = null;
         if (type == "artillery-wagon" && !entity.ContainsKey("artillery_auto_targeting")) entity["artillery_auto_targeting"] = true;
+    }
+
+    /// <summary>
+    /// A car, tank or spidertron as the game writes one placed (docs/vehicles.md §2, the export run): logistics while
+    /// moving on, both inventories null, the driver not the gunner, the first gun; a spidertron's auto targeting
+    /// without a gunner; an empty request section where there is a trash inventory (tank, spidertron). The orientation
+    /// follows, a car's only: a blueprint never stores a spidertron's.
+    /// </summary>
+    private static void Car(JsonObject entity, VehicleArt car)
+    {
+        void Add(string key, Func<JsonNode?> value)
+        {
+            if (!entity.ContainsKey(key)) entity[key] = value();
+        }
+        Add("enable_logistics_while_moving", () => true);
+        Add("trunk_inventory", () => null);
+        Add("ammo_inventory", () => null);
+        Add("driver_is_main_gunner", () => false);
+        if (car.Spider)
+            Add("automatic_targeting_parameters", () => new JsonObject { ["auto_target_without_gunner"] = true, ["auto_target_with_gunner"] = false });
+        Add("selected_gun_index", () => 1);
+        if (car.Trash > 0) Add("request_filters", () => new JsonObject { ["sections"] = new JsonArray(new JsonObject { ["index"] = 1 }) });
     }
 
     /// <summary>The speaker's sound settings as the game writes them for a new one.</summary>
