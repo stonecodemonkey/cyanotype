@@ -12,7 +12,7 @@ A visual Factorio blueprint designer that runs outside the game: open a blueprin
 
 ## Working with the user
 
-- **Local-only repo** until the app is fully functional: no remote, no push, no GitHub. Work on branches (M0 is on `m0-speed-spike`). Commit only when asked. Up to 3 subagents at once without asking (the user, 2026-12-24), spec reviews capped at 3 rounds; more than that, or `claude -p` batches, ask with a count.
+- **GitHub:** the repo goes public as `stonecodemonkey/cyanotype` ([docs/release-plan.md](docs/release-plan.md), approved 2026-12-26). `main` is the branch; work on feature branches merged into it. Commit only when asked, push only when asked. Commits use the noreply address `55466918+stonecodemonkey@users.noreply.github.com` (set in this repo's git config), never the Gmail. Hashes in the docs before the publish are the old ones: [docs/commit-map.md](docs/commit-map.md) gives the new. Up to 3 subagents at once without asking (the user, 2026-12-24), spec reviews capped at 3 rounds; more than that, or `claude -p` batches, ask with a count.
 - If a suggestion would break the design, say so and why; otherwise go ahead.
 - When the user has to do something (run the app, paste a blueprint, test in game), give numbered "your turn" steps.
 - The user tests in game in fresh saves and runs Factorio 2.1 with Space Age.
@@ -22,7 +22,7 @@ A visual Factorio blueprint designer that runs outside the game: open a blueprin
 ## Rules
 
 - **Built from scratch.** Don't fork or copy code from another blueprint editor, renderer or library (FBE, Draftsman, piebro's visualizer, ...). Reading their docs to learn the format is fine; copying their code is not.
-- **Licence: PolyForm Noncommercial 1.0.0**, the official text in `LICENSE.md` (unchanged; no `Required Notice:` line yet).
+- **Licence: PolyForm Noncommercial 1.0.0**, the official text in `LICENSE.md`, unchanged, under the line `Required Notice: Copyright (c) 2026 Brian Pruitt` (the user's choice, 2026-12-26).
 - **No third-party libraries in the shipped app.** Use .NET and WPF only. Test frameworks are dev-only and never shipped.
 - **Ship no Wube files.** Sprites, the prototype dump and the locale files are read from the user's own Factorio install at run time. Never commit a game PNG, a `data-raw-dump.json`, a locale `.cfg` or anything cut from them: not in `samples/`, not in test data. **Screenshots of the app at work are allowed** for the README and the release page (the user, 2026-12-26: the tolerance route, as the community's tools do; the app can't be pitched without them): pictures of Cyanotype drawing a blueprint, never a game file, a sprite sheet or a piece cut from one. The game's own screenshots stay in `game-reference`, outside the repo. Load Space Age graphics only when the install has `data/space-age`.
 - **Keep it clearly unofficial**: no Factorio logo; the README says it is not affiliated with Wube Software and needs a copy of Factorio.
@@ -52,7 +52,7 @@ blueprint-designer/
 
 ## Toolchain
 
-- Build and test: `dotnet test src/BlueprintDesigner.sln`. Run: `dotnet run --project src/Blueprint.App` (the program is `Cyanotype.exe`). Benchmark: `--bench` (see `StartupOptions.cs`); close Factorio first, it shares the GPU.
+- Build and test: `dotnet test src/BlueprintDesigner.sln`. Release zip: `pwsh tools/release/make-release.ps1` (self-contained single-file `Cyanotype.exe` with `LICENSE.md` and `README.txt`, into the ignored `release/out/`; the version is `<Version>` in `Blueprint.App.csproj`). Run: `dotnet run --project src/Blueprint.App` (the program is `Cyanotype.exe`). Benchmark: `--bench` (see `StartupOptions.cs`); close Factorio first, it shares the GPU.
 - The app's own files (`AppPaths`; moved from `%APPDATA%\BlueprintDesigner` on first start): `%APPDATA%\Cyanotype\settings.json` (library folder, last selection) and `errors.log` (unexpected errors: shown to the user, logged, and the app keeps running). Read the log first when the user reports a crash.
 - Compare with the game: `--screenshot FILE --zoom PX --center X,Y` saves the designer's view; `tools/game-capture/` builds the same blueprint in Factorio and saves the game's own screenshots (keep both outside the repo: they hold game art).
 

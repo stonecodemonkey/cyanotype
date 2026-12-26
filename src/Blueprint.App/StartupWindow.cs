@@ -35,6 +35,9 @@ public sealed class StartupWindow : Window
     /// <summary>Raised once the check has passed and the game data is read: open the designer with it.</summary>
     public event Action<StartupResult>? Ready;
 
+    /// <summary>The app's version, from the project's &lt;Version&gt; (docs/release-plan.md §2).</summary>
+    internal static string Version => System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "";
+
     /// <param name="about">Opened from the designer: shows what it is using, and changes apply at the next start.</param>
     public StartupWindow(Settings settings, bool about = false, Window? owner = null)
     {
@@ -73,7 +76,7 @@ public sealed class StartupWindow : Window
 
         var notice = new TextBlock
         {
-            Text = "Cyanotype is not made by or affiliated with Wube Software. It draws with your own copy of Factorio, "
+            Text = $"Cyanotype {Version} is not made by or affiliated with Wube Software. It draws with your own copy of Factorio, "
                    + "read from where you installed it; it carries none of the game's files.",
             TextWrapping = TextWrapping.Wrap,
             FontSize = 11,
