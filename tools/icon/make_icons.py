@@ -8,7 +8,9 @@ readable. Writes Cyanotype.ico (16 to 256) next to the app's project, and PNGs o
     python make_icons.py OUT_DIR
 Needs Pillow (dev only; the app ships only the .ico it writes).
 """
+import io
 import os
+import struct
 import sys
 from PIL import Image, ImageDraw
 
@@ -62,6 +64,36 @@ def draw(size):
     return img.resize((size, size), Image.LANCZOS)
 
 
+def bmp_entry(im):
+    """An icon entry as a 32-bit BMP (no file header, height doubled, rows bottom-up, then the AND mask)."""
+    s = im.width
+    head = struct.pack("<IiiHHIIiiII", 40, s, 2 * s, 1, 32, 0, 0, 0, 0, 0, 0)
+    px = im.tobytes("raw", "BGRA")
+    rows = b"".join(px[y * s * 4:(y + 1) * s * 4] for y in range(s - 1, -1, -1))
+    mask_row = ((s + 31) // 32) * 4
+    return head + rows + bytes(mask_row * s)  # all zero: the alpha channel decides
+
+
+def write_ico(path, images):
+    """BMP entries below 256 px, PNG at 256, as Windows' own icons are stored, for older shell readers."""
+    blobs = []
+    for im in images:
+        if im.width >= 256:
+            buf = io.BytesIO()
+            im.save(buf, "PNG")
+            blobs.append(buf.getvalue())
+        else:
+            blobs.append(bmp_entry(im))
+    out = struct.pack("<HHH", 0, 1, len(images))
+    offset = 6 + 16 * len(images)
+    for im, b in zip(images, blobs):
+        dim = 0 if im.width >= 256 else im.width
+        out += struct.pack("<BBBBHHII", dim, dim, 0, 0, 1, 32, len(b), offset)
+        offset += len(b)
+    with open(path, "wb") as f:
+        f.write(out + b"".join(blobs))
+
+
 def main():
     out = sys.argv[1] if len(sys.argv) > 1 else "."
     os.makedirs(out, exist_ok=True)
@@ -70,7 +102,7 @@ def main():
         im.save(os.path.join(out, f"cyanotype-{s}.png"))
     here = os.path.dirname(os.path.abspath(__file__))
     ico = os.path.join(here, "..", "..", "src", "Blueprint.App", "Cyanotype.ico")
-    images[-1].save(ico, sizes=[(s, s) for s in SIZES], append_images=images[:-1])
+    write_ico(ico, images)
     # a preview sheet: every size on the dark and the light taskbar
     sheet = Image.new("RGBA", (sum(SIZES) + 12 * len(SIZES) + 12, 2 * 256 + 36), (32, 32, 32, 255))
     ImageDraw.Draw(sheet).rectangle([0, 256 + 18, sheet.width, sheet.height], fill=(243, 243, 243, 255))

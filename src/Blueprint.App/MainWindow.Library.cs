@@ -49,7 +49,7 @@ public partial class MainWindow
         if (folder is null && ask)
         {
             MessageBox.Show(this, "Choose a folder for your blueprint library. Books become folders in it, and blueprints files.",
-                "Blueprint Designer", MessageBoxButton.OK, MessageBoxImage.Information);
+                "Cyanotype", MessageBoxButton.OK, MessageBoxImage.Information);
             folder = AskForLibraryFolder();
         }
         if (folder is null)

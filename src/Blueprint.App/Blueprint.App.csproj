@@ -14,6 +14,11 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
+    <!-- The app's name and icon (docs/name-and-icon.md); the project and namespaces keep Blueprint.App. -->
+    <AssemblyName>Cyanotype</AssemblyName>
+    <Product>Cyanotype</Product>
+    <AssemblyTitle>Cyanotype</AssemblyTitle>
+    <ApplicationIcon>Cyanotype.ico</ApplicationIcon>
   </PropertyGroup>
 
 </Project>

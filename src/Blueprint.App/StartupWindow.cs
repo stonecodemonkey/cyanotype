@@ -40,7 +40,7 @@ public sealed class StartupWindow : Window
     {
         _settings = settings;
         _about = about;
-        Title = about ? "About your Factorio" : "Blueprint Designer";
+        Title = about ? "About your Factorio" : "Cyanotype";
         SetResourceReference(StyleProperty, typeof(Window)); // the theme's window style (WPF applies it only to plain Window)
         TitleBar.Use(this);
         Width = 760;
@@ -73,7 +73,7 @@ public sealed class StartupWindow : Window
 
         var notice = new TextBlock
         {
-            Text = "Blueprint Designer is not made by or affiliated with Wube Software. It draws with your own copy of Factorio, "
+            Text = "Cyanotype is not made by or affiliated with Wube Software. It draws with your own copy of Factorio, "
                    + "read from where you installed it; it carries none of the game's files.",
             TextWrapping = TextWrapping.Wrap,
             FontSize = 11,

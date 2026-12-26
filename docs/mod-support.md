@@ -120,7 +120,7 @@ Every blueprint and book in the library folder is read in the background, test f
 - when the library opens;
 - again for a file when it changes, which includes the designer's own auto-save.
 
-The index is kept in `%APPDATA%\BlueprintDesigner\learned.json`, so a library is read in full only once. It holds:
+The index is kept in `%APPDATA%\Cyanotype\learned.json`, so a library is read in full only once. It holds:
 - **a format number.** An index of another format is thrown away and rebuilt.
 - **for each file:** its path and last write time, then:
   - every entity name with how many it holds of each;

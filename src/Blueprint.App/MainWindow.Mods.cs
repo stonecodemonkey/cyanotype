@@ -21,8 +21,7 @@ public partial class MainWindow
     private ModCatalog? _modCatalog;
     private LibraryIndex? _learned; // mod-support §5: what the whole library holds, kept in learned.json
 
-    private static readonly string LearnedPath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "BlueprintDesigner", "learned.json");
+    private static readonly string LearnedPath = AppPaths.In("learned.json");
 
     /// <summary>
     /// Brings the index up to date with the library in the background: read in full the first time (or after

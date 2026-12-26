@@ -140,7 +140,7 @@ Nothing is written before the user confirms. The window opens with the export re
 
 Unticking a row leaves that record out.
 
-**Declined records are remembered:** the normalised content (§3.3) of each record left unticked is kept in `%APPDATA%\BlueprintDesigner\import-declined.json`. On a later import such a record is shown unticked, marked "declined before", so a plain click on Import doesn't add it. Ticking it adds it and forgets the decline.
+**Declined records are remembered:** the normalised content (§3.3) of each record left unticked is kept in `%APPDATA%\Cyanotype\import-declined.json`. On a later import such a record is shown unticked, marked "declined before", so a plain click on Import doesn't add it. Ticking it adds it and forgets the decline.
 
 A new record in a book goes:
 - **at its game slot,** when that slot is free in the library's book: the game puts it there, so the book follows the game;

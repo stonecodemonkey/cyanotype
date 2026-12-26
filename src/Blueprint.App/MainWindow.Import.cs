@@ -10,8 +10,7 @@ namespace Blueprint.App;
 /// <summary>The game's library merged into the designer's (docs/library-import.md): exported by the game, or from a file.</summary>
 public partial class MainWindow
 {
-    private static readonly string DeclinedPath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "BlueprintDesigner", LibraryImport.DeclinedFile);
+    private static readonly string DeclinedPath = AppPaths.In(LibraryImport.DeclinedFile);
 
     /// <summary>§2.1: with the user's leave, Factorio starts, exports "My blueprints", and closes; then the review opens.</summary>
     private async void ImportFromFactorio_Click(object sender, RoutedEventArgs e)
@@ -33,7 +32,7 @@ public partial class MainWindow
             return;
         }
         if (MessageBox.Show(this,
-                "Blueprint Designer will start Factorio with your mods, have it export your blueprint library (\"My blueprints\"), "
+                "Cyanotype will start Factorio with your mods, have it export your blueprint library (\"My blueprints\"), "
                 + "and close it again. This takes about a minute; please don't use the game meanwhile.\n\n"
                 + "Nothing in your library changes until you review what was found and choose Import.\n\nStart Factorio now?",
                 "Import from Factorio", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)

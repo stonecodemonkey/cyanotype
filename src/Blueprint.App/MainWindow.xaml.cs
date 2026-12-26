@@ -368,12 +368,12 @@ public partial class MainWindow : Window
 
         MessageBox.Show(this, "Factorio wasn't found in your Steam libraries. Choose the folder Factorio is installed in "
                               + "(the one holding bin and data). The designer draws with its graphics.",
-            "Blueprint Designer", MessageBoxButton.OK, MessageBoxImage.Information);
+            "Cyanotype", MessageBoxButton.OK, MessageBoxImage.Information);
         var dialog = new OpenFolderDialog { Title = "Choose the Factorio folder" };
         while (dialog.ShowDialog(this) == true)
         {
             if (FactorioInstall.IsInstall(dialog.FolderName)) return new FactorioInstall(dialog.FolderName);
-            MessageBox.Show(this, "That folder has no data\\base folder in it.", "Blueprint Designer");
+            MessageBox.Show(this, "That folder has no data\\base folder in it.", "Cyanotype");
         }
         return null;
     }

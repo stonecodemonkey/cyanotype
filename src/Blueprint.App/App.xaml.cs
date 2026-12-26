@@ -7,8 +7,7 @@ namespace Blueprint.App;
 public partial class App : Application
 {
     /// <summary>Where unexpected errors are written: next to the settings, on this PC.</summary>
-    public static string CrashLogPath { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "BlueprintDesigner", "errors.log");
+    public static string CrashLogPath { get; } = AppPaths.In("errors.log");
 
     public App()
     {
@@ -18,7 +17,7 @@ public partial class App : Application
         {
             Log(e.Exception);
             MessageBox.Show($"Something went wrong: {e.Exception.Message}\n\nThe details are in {CrashLogPath}.",
-                "Blueprint Designer", MessageBoxButton.OK, MessageBoxImage.Warning);
+                "Cyanotype", MessageBoxButton.OK, MessageBoxImage.Warning);
             e.Handled = true;
         };
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
@@ -35,6 +34,9 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        // A failed move of the old app folder (docs/name-and-icon.md §1) is logged in the folder this run uses.
+        if (AppPaths.MoveError is { } moveError)
+            Log(new IOException($"Couldn't move {AppPaths.OldFolder} to {AppPaths.NewFolder}; using {AppPaths.Folder} this run.", moveError));
         var options = StartupOptions.Parse(e.Args);
         // The theme before any window (docs/theme.md §8 step 1): --theme for this run, else the setting, else Cyanotype.
         Themes.Start(Themes.Parse(options.Theme ?? Settings.Load().Theme));

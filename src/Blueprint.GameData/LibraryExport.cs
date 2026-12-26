@@ -25,7 +25,7 @@ public static class LibraryExport
     /// string holds everything in it), one a line, then a report, then done.txt holding this run's token.
     /// </summary>
     public static string Scenario(string token) => $$"""
-        -- Blueprint Designer: exports "My blueprints" for the designer to import, then waits to be closed.
+        -- Cyanotype: exports "My blueprints" for the designer to import, then waits to be closed.
         -- Written by the designer for one run and removed after it.
         local TOKEN = "{{token}}"
         local OUT = "{{Name}}/"

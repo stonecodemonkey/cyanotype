@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace Blueprint.App;
 
-/// <summary>The designer's own settings, in %APPDATA%\BlueprintDesigner\settings.json (on this PC, never in OneDrive).</summary>
+/// <summary>The designer's own settings, in %APPDATA%\Cyanotype\settings.json (AppPaths) (on this PC, never in OneDrive).</summary>
 public sealed class Settings
 {
     /// <summary>The root of the blueprint library.</summary>
@@ -53,8 +53,7 @@ public sealed class Settings
     /// <summary>The surface picked for a blueprint file ("nauvis", "space-platform", ...), by its path; the rest are worked out.</summary>
     public Dictionary<string, string> Surfaces { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
-    public static string FilePath { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "BlueprintDesigner", "settings.json");
+    public static string FilePath { get; } = AppPaths.In("settings.json");
 
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 
