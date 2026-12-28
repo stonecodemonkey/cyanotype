@@ -146,7 +146,7 @@ Click a building with an empty hand to open its window, laid out as the game's.
 
 ## Install
 
-1. **Download** `Cyanotype-1.0.0-win-x64.zip` from [Releases](https://github.com/stonecodemonkey/cyanotype/releases).
+1. **Download** `Cyanotype-1.0.1-win-x64.zip` from [Releases](https://github.com/stonecodemonkey/cyanotype/releases).
 2. **Unzip it** anywhere, for example in `C:\Games\Cyanotype`.
 3. **Run** `Cyanotype.exe`. There's no installer and nothing else to install: .NET is inside the exe.
 
