@@ -927,6 +927,14 @@ public sealed class Scene
             item.Sprites = wired && circuitConnector?[0] is { Count: > 0 } wallPlug ? [.. wallLayers, .. wallPlug] : wallLayers;
         if (info?.Rail is not null && RailSprites(e, info, railEnds) is { } railLayers) item.Sprites = railLayers;
         if (info?.Support is { } support) item.Sprites = [.. support.Picture(e.Direction)];
+        // A beacon shows its modules, and its empty slots, in its picture.
+        if (info?.Beacon is { } beacon && prototypes is not null)
+        {
+            var held = e.Slots(AltIcons.ModuleInventory(info.Type));
+            var modules = Enumerable.Range(0, Prototypes.ModuleSlots(info))
+                .Select(s => held.TryGetValue(s, out var m) ? prototypes.Settings.Module(m.Name) : null);
+            item.Sprites = [.. item.Sprites ?? [], .. beacon.Layers(modules)];
+        }
         item.Priority = info?.SelectionPriority ?? 50;
         if (RailOf(e, info) is { } railPiece)
         {

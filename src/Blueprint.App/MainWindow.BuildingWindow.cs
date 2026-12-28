@@ -59,9 +59,7 @@ public partial class MainWindow
         // a plain click opens its window with the module still held, to put it in chosen slots (the user, 2026-12-22).
         if (_cursorItem is { } held && IsModule(held.Item) && Keyboard.Modifiers == ModifierKeys.Control)
         {
-            if (ModuleSlots(info) == 0) Message($"{Pretty(entity.Name)} has no module slots.");
-            else if (!PutModule(entity, info, 0, fill: true, replace: true))
-                Message($"{Pretty(entity.Name)} doesn't take {Pretty(held.Item)}{(entity.Recipe is { } r ? $" with {Pretty(r)}" : "")}.");
+            FillWithModule(entity, info, held);
             return;
         }
         // The game opens no window for a fluid wagon (m5-plan §5 B6): what it holds is said instead.
@@ -191,7 +189,6 @@ public partial class MainWindow
                 InserterSections(column, entity, info);
                 break;
             case WindowKind.Belt:
-            case WindowKind.Nothing:
             case WindowKind.Wall:
             case WindowKind.RailSignal:
             case WindowKind.Accumulator:
@@ -228,6 +225,7 @@ public partial class MainWindow
                 PumpSections(column, entity);
                 break;
             case WindowKind.Drill:
+            case WindowKind.Nothing: // a beacon has module slots (§5.11)
                 column.Children.Add(Picture(entity, info));
                 if (ModuleSlots(info) > 0)
                 {
@@ -512,6 +510,23 @@ public partial class MainWindow
                 held.TryGetValue(slot, out var mm) ? Pretty(mm.Name) + (mm.Quality is null or "normal" ? "" : $" ({mm.Quality})") : "Module slot"));
         }
         return row;
+    }
+
+    /// <summary>Ctrl+click with a module: puts it in every slot of the building, or says why nothing changed.</summary>
+    private void FillWithModule(BlueprintEntity entity, EntityInfo info, (string Item, string Quality) held)
+    {
+        if (ModuleSlots(info) == 0) Message($"{Pretty(entity.Name)} has no module slots.");
+        else if (HoldsOnly(entity, info, held))
+            Message($"{Pretty(entity.Name)} already has {Pretty(held.Item)}{(held.Quality == "normal" ? "" : $" ({held.Quality})")} in every slot.");
+        else if (!PutModule(entity, info, 0, fill: true, replace: true))
+            Message($"{Pretty(entity.Name)} doesn't take {Pretty(held.Item)}{(entity.Recipe is { } r ? $" with {Pretty(r)}" : "")}.");
+    }
+
+    /// <summary>Whether every module slot already holds this module at this quality.</summary>
+    private static bool HoldsOnly(BlueprintEntity entity, EntityInfo info, (string Item, string Quality) module)
+    {
+        var held = entity.Slots(AltIcons.ModuleInventory(info.Type));
+        return Enumerable.Range(0, ModuleSlots(info)).All(s => held.TryGetValue(s, out var m) && m.Name == module.Item && (m.Quality ?? "normal") == module.Quality);
     }
 
     private bool IsModule(string item) => _prototypes?.Settings.Module(item) is not null;

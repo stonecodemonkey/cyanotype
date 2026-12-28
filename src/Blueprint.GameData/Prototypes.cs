@@ -68,7 +68,8 @@ public sealed record EntityInfo(string Name, string Type, Box CollisionBox, IRea
     WallArt? Wall = null, GateArt? Gate = null, string? FastReplace = null, InserterArt? Inserter = null, AltIcons? Alt = null, MachineRules? Machine = null,
     CircuitWiring? Circuit = null, int InventorySize = 0, int FilterCount = 0, LogisticInfo? Logistic = null, int InventoryBonus = 0, SlotCounts? Slots = null, double SwitchReach = 0,
     bool AllowCopyPaste = true, RailArt? Rail = null, RollingStockArt? Train = null, (int Width, int Height)? Tiles = null,
-    SignalArt? Signal = null, RailSupportArt? Support = null, double SupportRange = 0, int SelectionPriority = 50, VehicleArt? Car = null)
+    SignalArt? Signal = null, RailSupportArt? Support = null, double SupportRange = 0, int SelectionPriority = 50, VehicleArt? Car = null,
+    BeaconArt? Beacon = null)
 {
     /// <summary>
     /// The grid a blueprint holding it moves by, in tiles: 2 for rails (their pieces sit on a
@@ -664,7 +665,8 @@ public sealed class Prototypes
                     // How far along the track a support or ramp holds elevated track up (D3).
                     p.TryGetProperty("support_range", out var range) && range.ValueKind == JsonValueKind.Number ? range.GetDouble() : 0,
                     SelectionPriorityOf(type.Name, p),
-                    placeable ? VehicleArt.Read(type.Name, p, raw) : null));
+                    placeable ? VehicleArt.Read(type.Name, p, raw) : null,
+                    placeable && type.Name == "beacon" ? BeaconArt.Read(p) : null));
             }
         }
         var tileColors = new Dictionary<string, (byte, byte, byte)>(StringComparer.Ordinal);

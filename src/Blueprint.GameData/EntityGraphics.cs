@@ -95,7 +95,27 @@ public static class EntityGraphics
     /// type is drawn another way (see <see cref="SpecialTypes"/>) or no picture was found.
     /// </summary>
     public static IReadOnlyList<SpriteLayer>[]? Read(string type, JsonElement prototype) =>
-        SpecialTypes.Contains(type) ? null : type == "train-stop" ? ReadTrainStop(prototype) : Read(Slots.GetValueOrDefault(type), prototype);
+        SpecialTypes.Contains(type) ? null : type == "train-stop" ? ReadTrainStop(prototype)
+        : type == "beacon" && ReadBeacon(prototype) is { } beacon ? beacon : Read(Slots.GetValueOrDefault(type), prototype);
+
+    /// <summary>
+    /// A beacon's <c>animation_list</c>, each part in its own <c>render_layer</c>: the base lies under its modules
+    /// (<see cref="BeaconArt"/>), the mast over them. Parts shown only while working are left out. Null without a list.
+    /// </summary>
+    private static IReadOnlyList<SpriteLayer>[]? ReadBeacon(JsonElement prototype)
+    {
+        if (!prototype.TryGetProperty("graphics_set", out var set) || set.ValueKind != JsonValueKind.Object
+            || !set.TryGetProperty("animation_list", out var list) || list.ValueKind != JsonValueKind.Array) return null;
+        var layers = new List<SpriteLayer>();
+        foreach (var part in list.EnumerateArray())
+        {
+            if (part.ValueKind != JsonValueKind.Object || !part.TryGetProperty("animation", out var animation)
+                || part.TryGetProperty("always_draw", out var always) && always.ValueKind == JsonValueKind.False) continue;
+            string? name = part.TryGetProperty("render_layer", out var l) && l.ValueKind == JsonValueKind.String ? l.GetString() : null;
+            SpriteReader.Read(animation, 0, layers, RenderLayers.Of(name));
+        }
+        return layers.Count == 0 ? null : [layers, layers, layers, layers];
+    }
 
     /// <summary>
     /// A train stop (m5-plan §6 C4): the rail overlay (the platform across the rail) under everything on the track, the

@@ -79,6 +79,9 @@ public sealed record StartupOptions
     /// <summary>Dev: shows the Generate and Bench buttons and the frame timings in the status bar.</summary>
     public bool Dev { get; init; }
     public string? Hand { get; init; }
+
+    /// <summary>With <see cref="Open"/>: a module in hand, as NAME[:QUALITY], Ctrl+clicked on the building there before its window opens.</summary>
+    public string? Module { get; init; }
     public IReadOnlyList<System.Windows.Point> Clicks { get; init; } = [];
 
     /// <summary>The clicks (a point) and keys (G, R, ShiftR: <c>--key</c>) in the order given, the cursor staying at the last click.</summary>
@@ -136,6 +139,7 @@ public sealed record StartupOptions
                 case "--pick": o = o with { Pick = Next() }; break;
                 case "--mod-building": o = o with { ModBuilding = Next() }; break;
                 case "--dev": o = o with { Dev = true }; break;
+                case "--module": o = o with { Module = Next() }; break;
                 case "--hand": o = o with { Hand = Next() }; break;
                 case "--click": if (Point(Next()) is { } click) o = o with { Clicks = [.. o.Clicks, click], Steps = [.. o.Steps, click] }; break;
                 case "--key": if (Next() is { } key) o = o with { Steps = [.. o.Steps, key] }; break;

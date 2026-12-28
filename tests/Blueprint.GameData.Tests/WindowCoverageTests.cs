@@ -34,6 +34,15 @@ public sealed class WindowCoverageTests
     }
 
     [TestMethod]
+    public void EveryBuildingWithModuleSlotsShowsThemInItsWindow()
+    {
+        var with = Load().WithModuleSlots.ToList();
+        Assert.IsTrue(with.Any(e => e.Name == "beacon"));
+        var missing = with.Where(e => !WindowCoverage.ShowModules.Contains(WindowCoverage.For(e.Type, e.Name).Kind)).Select(e => e.Name).ToList();
+        Assert.AreEqual(0, missing.Count, "no module slots in the window: " + string.Join(", ", missing));
+    }
+
+    [TestMethod]
     public void EveryBlueprintTypeOfTheApiIsCovered()
     {
         var install = FactorioInstall.Find();

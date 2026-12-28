@@ -255,9 +255,11 @@ public static class SpriteReader
             Num(e, "scale") ?? 1, Bool(e, "draw_as_shadow"), ReadTint(e), Bool(e, "apply_runtime_tint"));
     }
 
-    private static Tint ReadTint(JsonElement e)
+    private static Tint ReadTint(JsonElement e) => e.TryGetProperty("tint", out var t) ? ReadColor(t) : Tint.White;
+
+    /// <summary>The game's Color, as a list or by name, 0 to 1 or 0 to 255; white for anything else.</summary>
+    internal static Tint ReadColor(JsonElement t)
     {
-        if (!e.TryGetProperty("tint", out var t)) return Tint.White;
         double r, g, b, a = 1;
         if (t.ValueKind == JsonValueKind.Array && t.GetArrayLength() >= 3)
         {

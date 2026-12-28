@@ -82,7 +82,16 @@ public sealed record RecipeInfo(string Name, IReadOnlyList<string> Categories, b
 }
 
 /// <summary>A module: its category and effects.</summary>
-public sealed record ModuleInfo(string Name, string Category, IReadOnlyDictionary<string, double> Effects, IconLayer? Icon);
+public sealed record ModuleInfo(string Name, string Category, IReadOnlyDictionary<string, double> Effects, IconLayer? Icon)
+{
+    /// <summary>Which of a beacon's pictures show it (<c>art_style</c>); null when none do.</summary>
+    public string? ArtStyle { get; init; }
+
+    public int Tier { get; init; } = 1;
+
+    /// <summary>Its colours in a beacon (<c>beacon_tint</c>): "primary", "secondary", ...</summary>
+    public IReadOnlyDictionary<string, Tint> BeaconTints { get; init; } = new Dictionary<string, Tint>();
+}
 
 /// <summary>
 /// A quality, by level (normal is 0), and what it adds to an electric pole: wire reach (2 a level unless the
@@ -400,7 +409,14 @@ public sealed class MachineSettings
                     foreach (var e in eff.EnumerateObject())
                         if (e.Value.ValueKind == JsonValueKind.Number) effects[e.Name] = e.Value.GetDouble();
                 var icon = readIcon(p);
-                modules.Add((Str(p, "subgroup"), Str(p, "order"), new ModuleInfo(m.Name, Str(p, "category"), effects, icon.Count > 0 ? icon[0] : null)));
+                modules.Add((Str(p, "subgroup"), Str(p, "order"), new ModuleInfo(m.Name, Str(p, "category"), effects, icon.Count > 0 ? icon[0] : null)
+                {
+                    ArtStyle = Str(p, "art_style") is { Length: > 0 } art ? art : null,
+                    Tier = p.TryGetProperty("tier", out var tier) && tier.ValueKind == JsonValueKind.Number ? tier.GetInt32() : 1,
+                    BeaconTints = p.TryGetProperty("beacon_tint", out var tints) && tints.ValueKind == JsonValueKind.Object
+                        ? tints.EnumerateObject().ToDictionary(t => t.Name, t => SpriteReader.ReadColor(t.Value), StringComparer.Ordinal)
+                        : new Dictionary<string, Tint>(),
+                }));
             }
         settings.Modules = modules
             .OrderBy(m => settings._subgroups.TryGetValue(m.Subgroup, out var sg) ? sg.Order : "", StringComparer.Ordinal)

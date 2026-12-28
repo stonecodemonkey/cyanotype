@@ -327,7 +327,14 @@ public partial class MainWindow : Window
             if (_history is not null && Canvas.Scene is { } openScene
                 && openScene.ItemAt(open) is var index and >= 0 && index < _history.Blueprint.Entities.Count)
             {
-                OpenSettings(_history.Blueprint.Entities[index]);
+                var opened = _history.Blueprint.Entities[index];
+                if (_options.Module?.Split(':') is [var module, ..] named && _prototypes?.Find(opened.Name) is { } openedInfo)
+                {
+                    SetCursorItem((module, named.Length > 1 ? named[1] : "normal"));
+                    FillWithModule(opened, openedInfo, _cursorItem!.Value);
+                    File.WriteAllText(Path.ChangeExtension(path, ".txt"), $"{MessageText.Text}\n{opened.Json.ToJsonString()}\n");
+                }
+                OpenSettings(opened);
                 if (_options.Panels)
                 {
                     _circuitOpen = _logisticOpen = true;

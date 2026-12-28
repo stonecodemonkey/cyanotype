@@ -48,6 +48,12 @@ public static class WindowCoverage
         "loader", "loader-1x1", "valve",
     };
 
+    /// <summary>The windows that show module slots where the building has any.</summary>
+    public static readonly IReadOnlySet<WindowKind> ShowModules = new HashSet<WindowKind>
+    {
+        WindowKind.Crafting, WindowKind.Furnace, WindowKind.Silo, WindowKind.Drill, WindowKind.Lab, WindowKind.Nothing, WindowKind.Fallback,
+    };
+
     /// <summary>The row for a building: its type's, else the fallback. Its name doesn't count: a mod's building is its type.</summary>
     public static WindowRow For(string type, string name) =>
         Types.TryGetValue(type, out var byType) ? byType : new WindowRow("§5.12, the fallback", WindowKind.Fallback, null);
