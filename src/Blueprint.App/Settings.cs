@@ -35,9 +35,6 @@ public sealed class Settings
     /// <summary>The library item last selected, shown again at start.</summary>
     public string? LastSelected { get; set; }
 
-    /// <summary>Whether books show their empty slots in the tree.</summary>
-    public bool ShowEmptySlots { get; set; }
-
     /// <summary>Whether the palette is open (E opens and closes it, as the game's inventory). Closed at first, as in the game.</summary>
     public bool ShowPalette { get; set; }
 

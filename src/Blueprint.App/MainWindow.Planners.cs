@@ -186,7 +186,7 @@ public partial class MainWindow
         var tool = id == "give-upgrade-planner" ? Tool.Upgrade : Tool.Deconstruct;
         if (_tool == tool && _heldPlanner is { Unsaved: true })
         {
-            Message("Save the planner in the library first (click an empty slot), then right-click it there for its window.");
+            Message("Save the planner in the library first (click a book or a folder), then right-click it there for its window.");
             return;
         }
         if (_tool != tool || _heldPlanner is null)
@@ -236,8 +236,8 @@ public partial class MainWindow
         _heldPlanner = view;
         SetTool(view.Tool);
         string open = _history is null ? " Open a blueprint to use it on." : "";
-        Message($"\"{view.Label}\" in hand, not saved yet: drag a box to use it; click an empty slot in the library to keep it " +
-                $"(a right click opens a book or folder). Q or Esc throws it away.{open}");
+        Message($"\"{view.Label}\" in hand, not saved yet: drag a box to use it; click a book or folder in the library to keep it " +
+                $"(a right click opens one). Q or Esc throws it away.{open}");
     }
 
     /// <summary>The hand is about to lose its planner: an unsaved one is gone, and says so.</summary>
@@ -249,7 +249,7 @@ public partial class MainWindow
     }
 
     /// <summary>Saves the unsaved planner in hand into a folder or a book's slot; the hand is emptied.</summary>
-    private async Task PutHeldPlannerAsync(string folder, string? book, int? slot)
+    private async Task PutHeldPlannerAsync(string folder)
     {
         if (_heldPlanner is not { Unsaved: true } view || _libraryFolder is null) return;
         var holder = (JsonObject)view.Holder.DeepClone();
@@ -257,11 +257,7 @@ public partial class MainWindow
         string made;
         try
         {
-            made = await Task.Run(() =>
-            {
-                string saved = LibraryOperations.Save(holder, folder, fallback);
-                return book is not null && slot is { } index ? LibraryOperations.MoveToSlot(saved, book, index) : saved;
-            });
+            made = await Task.Run(() => LibraryOperations.Save(holder, folder, fallback));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -269,6 +265,7 @@ public partial class MainWindow
             return;
         }
         view.Unsaved = false;
+        if (Searching) _keptShown.Add(made); // shown until the search's text changes
         SetTool(Tool.None);
         await RefreshLibraryAsync();
         foreach (var node in AllNodes)
@@ -307,7 +304,7 @@ public partial class MainWindow
     private static bool SamePath(string? a, string? b) => a is not null && b is not null && string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
     private static bool IsPlannerFile(LibraryNode? row) =>
-        row is { IsEmptySlot: false, Path: { } path } && File.Exists(path) && LibraryOperations.KindOf(path) is ItemKind.DeconstructionPlanner or ItemKind.UpgradePlanner;
+        row is { IsSaveRow: false, Path: { } path } && File.Exists(path) && LibraryOperations.KindOf(path) is ItemKind.DeconstructionPlanner or ItemKind.UpgradePlanner;
 
     /// <summary>A left click on a planner in the library takes it in hand, as a click on its quickbar slot; on every click.</summary>
     private async Task TakePlannerFileAsync(string path)
@@ -332,10 +329,12 @@ public partial class MainWindow
         // The row under the pointer, by hit test: the tree may hold the mouse capture, so the event's source is the tree.
         var hit = LibraryTree.InputHitTest(e.GetPosition(LibraryTree));
         var row = ItemAt(hit)?.DataContext as LibraryNode;
-        // An unsaved new blueprint in hand goes into the empty slot clicked (blueprint-tool §5).
-        if (row is { IsEmptySlot: true } && ReferenceEquals(row, _downSlot) && PutIntoSlot(row))
+        // Something unsaved in hand goes into the book or folder clicked (docs/sorted-library.md §4).
+        if (_downSave is { } save)
         {
-            _downSlot = null;
+            _downSave = null;
+            e.Handled = true;
+            if (ReferenceEquals(row, save) && !OnExpander(hit)) SaveHeldInto(save);
             return;
         }
         if (row is null || !ReferenceEquals(row, _dragNode) || OnExpander(hit) || !IsPlannerFile(row)) return;

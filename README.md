@@ -27,11 +27,12 @@ Features were checked by building the result in Factorio and comparing the two, 
 
 ## Your blueprint library
 
-- **Files you own.** Your library is a folder on your PC. Books are folders, blueprints are text files holding the blueprint string, and the book keeps the game's slot order and active blueprint. Every edit saves itself. Use Explorer, git or a backup tool on it as you like. Changes made outside the app show up at once.
+- **Files you own.** Your library is a folder on your PC. Books are folders, blueprints are text files holding the blueprint string, and the book remembers its active blueprint. Every edit saves itself. Use Explorer, git or a backup tool on it as you like. Changes made outside the app show up at once.
 - **Import from Factorio.** *Library ▸ Import from Factorio…* starts the game on a small scenario of its own, exports your whole "My blueprints" library, and closes the game. Then you review what was found. Import never deletes or overwrites anything. When a blueprint in the game differs from yours, the two are shown side by side, zooming and panning together, and you choose; *Keep mine* is the default. Records you decline are remembered for next time. *Import from a file…* takes a text file of strings.
 - **Paste and copy.** Ctrl+V pastes a blueprint, book, or planner string from the game into the selected folder. Ctrl+C copies a blueprint, or a whole folder as a book, ready to paste into Factorio.
 - **A tree like the game's.**
-  - Each blueprint shows its icons and books show their empty slots.
+  - Everything is sorted by name, books first, and a book copied into the game comes out in that order.
+  - Each blueprint shows its icons.
   - Drag to move, Ctrl+drag to copy, F2 to rename, Delete to send to the Recycle Bin.
   - New book, New folder, View JSON and Show in Explorer are on the right-click menu.
 - **Search** the library (Ctrl+F).

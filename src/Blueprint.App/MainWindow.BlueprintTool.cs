@@ -15,7 +15,7 @@ namespace Blueprint.App;
 /// The blueprint tool (docs/blueprint-tool.md): the bar's Blueprint button (Alt+B) puts it in hand; a box over the open
 /// blueprint opens "Set up new blueprint" with the game's filters, a Shift+drag skips the window. Create puts the new
 /// blueprint in hand, unsaved, as the game leaves it in the cursor; the user keeps it by putting it in the library: a
-/// click on an empty slot (books and folders show one meanwhile; a right click opens a book or folder, §5.1).
+/// click on a book or folder (docs/sorted-library.md §4; a right click opens a book or folder, §5.1).
 /// </summary>
 public partial class MainWindow
 {
@@ -45,7 +45,7 @@ public partial class MainWindow
     }
 
     private NewBlueprintDraft? _newDraft;
-    private int _unsavedShown; // what the tree was last loaded for: 0 nothing unsaved, 1 a blueprint, 2 a planner (its Planners slot)
+    private int _unsavedShown; // what the tree was last loaded for: 0 nothing unsaved, 1 a blueprint, 2 a planner
 
     private bool DraftOpen => SetupOpen && _setup?.Kind == SetupKind.NewBlueprint && _newDraft is not null;
 
@@ -515,17 +515,17 @@ public partial class MainWindow
         ClearDraft();
         TakePrint(held);
         string name = held.Label is { } l ? $"\"{l}\"" : "The new blueprint";
-        Message($"{name} in hand, not saved yet: click an empty slot in the library to keep it (a right click opens a book or folder). " +
+        Message($"{name} in hand, not saved yet: click a book in the library to keep it (a right click opens a book). " +
                 "Q or Esc throws it away.");
     }
 
-    /// <summary>Called wherever the hand changes: the tree shows empty slots while an unsaved blueprint is held (§5).</summary>
+    /// <summary>Called wherever the hand changes: the tree shows a row for its top while something unsaved is held (docs/sorted-library.md §4).</summary>
     private void SyncUnsavedHand()
     {
         int kind = _print is { Unsaved: true } ? 1 : UnsavedPlanner ? 2 : 0;
         if (kind == _unsavedShown) return;
         _unsavedShown = kind;
-        if (kind != 0) ShowLibraryIfHidden(); // it is saved by a click on a library slot (docs/library-panel.md §1)
+        if (kind != 0) ShowLibraryIfHidden(); // it is saved by a click in the library (docs/library-panel.md §1)
         Run(RefreshLibraryAsync());
     }
 
@@ -539,12 +539,12 @@ public partial class MainWindow
 
     // ---- Saving from the hand (§5) ----
 
-    /// <summary>Saves the unsaved blueprint in hand into a folder, or into a book's slot; the hand is emptied, the canvas stays.</summary>
-    private async Task PutHeldBlueprintAsync(string folder, string? book = null, int? slot = null)
+    /// <summary>Saves the unsaved blueprint in hand into a folder or book; the hand is emptied, the canvas stays.</summary>
+    private async Task PutHeldBlueprintAsync(string folder)
     {
         if (UnsavedPlanner)
         {
-            await PutHeldPlannerAsync(folder, book, slot);
+            await PutHeldPlannerAsync(folder);
             return;
         }
         if (_print is not { Unsaved: true } held || _libraryFolder is null) return;
@@ -552,11 +552,7 @@ public partial class MainWindow
         string made;
         try
         {
-            made = await Task.Run(() =>
-            {
-                string saved = LibraryOperations.Save(holder, folder);
-                return book is not null && slot is { } index ? LibraryOperations.MoveToSlot(saved, book, index) : saved;
-            });
+            made = await Task.Run(() => LibraryOperations.Save(holder, folder));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -564,6 +560,7 @@ public partial class MainWindow
             return;
         }
         held.Unsaved = false;
+        if (Searching) _keptShown.Add(made); // shown until the search's text changes
         Take(null);
         await RefreshLibraryAsync();
         foreach (var node in AllNodes)
@@ -575,17 +572,32 @@ public partial class MainWindow
 
     private int GridStepOf(HeldBlueprint held) => held.Entities.Any(e => _prototypes?.Find(e.Name) is { PasteGrid: 2 }) ? 2 : 1;
 
-    private LibraryNode? _downSlot; // the empty slot a left button went down on
+    private LibraryNode? _downSave; // the row a left button went down on to save what is in hand
 
     /// <summary>The book or plain folder a right click opens or closes: only with an unsaved blueprint in hand (§5.1); else the menu.</summary>
     private LibraryNode? DrillRow(object? source) =>
-        UnsavedInHand && source is not null && ItemAt(source)?.DataContext is LibraryNode { IsDirectory: true, IsVirtual: false, IsEmptySlot: false } row ? row : null;
+        UnsavedInHand && source is not null && ItemAt(source)?.DataContext is LibraryNode { IsDirectory: true, IsVirtual: false, IsSaveRow: false } row ? row : null;
 
-    /// <summary>A left click (mouse-up) or Enter on an empty slot with an unsaved blueprint in hand: saved into that slot, or a folder's.</summary>
-    private bool PutIntoSlot(LibraryNode? row)
+    /// <summary>The row when a click on it saves what is in hand: a book, a folder or the top row; else null.</summary>
+    private static LibraryNode? SaveTarget(LibraryNode? row) =>
+        row is { IsVirtual: false } && (row.IsSaveRow || row.IsDirectory || row.Kind == ItemKind.Book) ? row : null;
+
+    /// <summary>
+    /// A left click (mouse-up) or Enter on a book, a folder or the top row with something unsaved in hand: saved there.
+    /// A single-file book takes nothing in, and the Planners folder only planners: said so, and the hand keeps it.
+    /// </summary>
+    private void SaveHeldInto(LibraryNode row)
     {
-        if (!UnsavedInHand || row is not { IsEmptySlot: true, Book: { } book }) return false;
-        Run(row.Slot is { } slot ? PutHeldBlueprintAsync(book, book, slot) : PutHeldBlueprintAsync(book));
-        return true;
+        if (!row.IsSaveRow && !row.IsDirectory)
+        {
+            Message($"{row.Name} is a book kept as a single file: nothing can be put in it. Click another book.");
+            return;
+        }
+        if (!UnsavedPlanner && _libraryFolder is { } root && LibraryOperations.IsInside(row.Path, Path.Combine(root, PlannersFolderName)))
+        {
+            Message($"{PlannersFolderName} is for planners: click another book for the blueprint.");
+            return;
+        }
+        Run(PutHeldBlueprintAsync(row.Book ?? row.Path));
     }
 }

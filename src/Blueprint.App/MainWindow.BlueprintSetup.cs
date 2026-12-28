@@ -1091,7 +1091,7 @@ public partial class MainWindow
     private void LibraryRow_ToolTipOpening(object sender, ToolTipEventArgs e)
     {
         if (sender is not FrameworkElement { DataContext: LibraryNode node } row) return;
-        string? description = node.IsVirtual || node.IsEmptySlot ? null
+        string? description = node.IsVirtual || node.IsSaveRow ? null
             : node.IsDirectory ? node.Description
             : _learned is { } index && index.Files.TryGetValue(node.Path, out var entry) ? entry.Description : null;
         if (string.IsNullOrWhiteSpace(description))

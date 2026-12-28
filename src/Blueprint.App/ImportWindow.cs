@@ -237,8 +237,8 @@ public sealed class ImportWindow : Window
             text.Children.Add(place);
             if (row.EqualCopyAt is { } at) text.Children.Add(Muted($"An equal copy is at {at}"));
             if (row.DeclinedBefore) text.Children.Add(Muted("Declined before"));
-            box.Checked += (_, _) => { row.Ticked = true; UpdatePlaces(); };
-            box.Unchecked += (_, _) => { row.Ticked = false; UpdatePlaces(); };
+            box.Checked += (_, _) => { row.Ticked = true; };
+            box.Unchecked += (_, _) => { row.Ticked = false; };
             var line = new DockPanel { Margin = new Thickness(8, 3, 0, 3) };
             DockPanel.SetDock(box, Dock.Left);
             line.Children.Add(box);
@@ -278,8 +278,8 @@ public sealed class ImportWindow : Window
                 string name = "collision" + group++;
                 var mine = new RadioButton { Content = "Keep mine", GroupName = name, IsChecked = !row.KeepBoth, Margin = new Thickness(0, 2, 14, 0) };
                 var both = new RadioButton { Content = "Keep both", GroupName = name, IsChecked = row.KeepBoth, Margin = new Thickness(0, 2, 0, 0) };
-                mine.Checked += (_, _) => { row.KeepBoth = false; UpdatePlaces(); };
-                both.Checked += (_, _) => { row.KeepBoth = true; UpdatePlaces(); };
+                mine.Checked += (_, _) => { row.KeepBoth = false; };
+                both.Checked += (_, _) => { row.KeepBoth = true; };
                 var choice = new StackPanel { Orientation = Orientation.Horizontal };
                 choice.Children.Add(mine);
                 choice.Children.Add(both);
@@ -321,14 +321,10 @@ public sealed class ImportWindow : Window
         return panel;
     }
 
-    /// <summary>Each new row's place and slot, worked out again as ticks change (§4.1: slots depend on what is ticked).</summary>
+    /// <summary>Each new row's place: its book, not a slot (docs/sorted-library.md §5).</summary>
     private void UpdatePlaces()
     {
-        var slots = new Dictionary<object, int>(ReferenceEqualityComparer.Instance);
-        foreach (var place in _plan.New.Select(r => r.Place).Distinct())
-            foreach (var (row, slot) in LibraryImport.SlotsFor(place, _plan.New, _plan.Collisions)) slots[row] = slot;
-        foreach (var (row, text) in _newRows)
-            text.Text = "In " + row.Place.Text + (slots.TryGetValue(row, out int s) ? $", slot {s + 1}" : "");
+        foreach (var (row, text) in _newRows) text.Text = "In " + row.Place.Text;
     }
 
     // ---- Pieces ----

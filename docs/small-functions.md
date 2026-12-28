@@ -1,5 +1,7 @@
 # Small functions: the version stamp, a pasted planner, two checks
 
+> **Changed 2026-12-28:** [sorted-library.md](sorted-library.md): a pasted planner in hand is saved by a click on a book or folder, not an empty slot (§2).
+
 Draft 1 (2026-12-26). The parity audit's gap 14, the items the user said yes to (2026-12-26): the version new blueprints are stamped with, a planner string pasted on the canvas, and two settings to test in the game first (the hub's `request_from`, the asteroid collector's `result-inventory`). **Approved by the user, 2026-12-26**; a review round was running at approval, and its fixes are folded in as amendments.
 
 ## 1. The version stamp

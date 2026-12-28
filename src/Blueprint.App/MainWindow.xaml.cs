@@ -487,7 +487,7 @@ public partial class MainWindow : Window
         try
         {
             if (SelectedNode is { } node) text = StringOf(node);
-            else if (_file is not null) text = _file.Encode();
+            else if (_file is not null) text = _file.IsBook ? BlueprintString.Encode(Library.Library.SortedForGame(_file.Root)) : _file.Encode();
             else return;
         }
         catch (Exception ex) when (ex is IOException or FormatException or System.Text.Json.JsonException or UnauthorizedAccessException)

@@ -1,5 +1,7 @@
 # Library import: spec
 
+> **Changed 2026-12-28:** [sorted-library.md](sorted-library.md): whole books compare whatever their order, repeated names pair up in order and not by slot (§3.4 step 3), nothing added lands in an empty active slot (§4.1), and the review names no slots.
+
 **Status: built and done** (the user, 2026-12-23: steps 1 to 3 committed `f6f61e8` and `6fad8e8`; the user's imports from the game stand as step 4's check). Draft 6, 2026-12-23. Round 6 found no issues. **Approved by the user, 2026-12-23.** It takes in review rounds 1 (14 issues, 6 major), 2 (9, 5 major), 3 (6, 2 major), 4 (5, 1 major) and 5 (2 minor). Not approved. Build nothing from it until an agent's review finds no issues and the user approves it.
 
 ## 1. What it is, and the user's rules

@@ -145,8 +145,7 @@
                                     <DataTrigger Binding="{Binding MatchNote}" Value="{x:Null}">
                                         <Setter TargetName="RowNote" Property="Visibility" Value="Collapsed" />
                                     </DataTrigger>
-                                    <DataTrigger Binding="{Binding IsEmptySlot}" Value="True">
-                                        <Setter TargetName="Row" Property="Opacity" Value="0.45" />
+                                    <DataTrigger Binding="{Binding IsSaveRow}" Value="True">
                                         <Setter TargetName="RowName" Property="FontStyle" Value="Italic" />
                                     </DataTrigger>
                                 </HierarchicalDataTemplate.Triggers>
@@ -172,7 +171,6 @@
                                 <MenuItem x:Name="NewPlatformItem" Header="New space platform" Click="NewPlatform_Click"
                                           ToolTip="A blueprint of the platform a starter pack makes in the game: the hub on its foundation" />
                                 <MenuItem Header="New book" Click="NewBook_Click" />
-                                <MenuItem Header="New folder" Click="NewFolder_Click" />
                                 <MenuItem Header="New deconstruction planner" Click="NewDeconstructionPlanner_Click"
                                           ToolTip="A planner with its own filters, kept in the Planners folder: a left click takes it in hand, a right click opens its settings" />
                                 <MenuItem Header="New upgrade planner" Click="NewUpgradePlanner_Click"
@@ -182,8 +180,6 @@
                                           ToolTip="Starts Factorio, has it export your blueprint library, closes it, and shows what's new: nothing is deleted or overwritten" />
                                 <MenuItem Header="Import from a file…" Click="ImportFromFile_Click"
                                           ToolTip="Blueprint strings, one a line (such as an export of the game's library), merged in: nothing is deleted or overwritten" />
-                                <Separator />
-                                <MenuItem x:Name="ShowEmptySlotsItem" Header="Show empty slots" IsCheckable="True" Click="ShowEmptySlots_Click" />
                                 <Separator />
                                 <MenuItem x:Name="ViewJsonItem" Header="View JSON" Click="ViewJson_Click" />
                             </ContextMenu>

@@ -85,7 +85,7 @@ public sealed class LibraryTests
         File.Delete(Path.Combine(dir, "A.txt"));
         File.WriteAllText(Path.Combine(dir, "C.txt"), BlueprintString.Encode(Holder("C", null)));
         var file = (JsonObject)JsonNode.Parse(File.ReadAllText(Path.Combine(dir, Library.BookFile)))!;
-        CollectionAssert.AreEqual(new[] { (0, "C.txt"), (2, "B.txt") }, Library.Slots(dir, file).ToArray());
+        CollectionAssert.AreEqual(new[] { (2, "B.txt"), (3, "C.txt") }, Library.Slots(dir, file).ToArray());
     }
 
     [TestMethod]

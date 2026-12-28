@@ -1,5 +1,7 @@
 # M2: the editor
 
+> **Changed 2026-12-28:** [sorted-library.md](sorted-library.md): the tree is in name order everywhere, a book copies out in that order, and "New folder", "Show empty slots" and swapping slots are gone.
+
 Goal (from the proposal): palette, place, rotate, mirror, move, delete, undo; export. **Done when** every sample round-trips and an edited blueprint pastes in game.
 
 The library comes first: editing needs somewhere to save. The rule from M0 and M1 holds: match the game where it matters (controls, what is kept), not its look.

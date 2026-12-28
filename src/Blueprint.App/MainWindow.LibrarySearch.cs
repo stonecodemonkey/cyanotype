@@ -130,7 +130,7 @@ public partial class MainWindow
     {
         if (node.SearchPrepared) return;
         node.SearchPrepared = true;
-        if (node.IsVirtual || node.IsEmptySlot) return;
+        if (node.IsVirtual || node.IsSaveRow) return;
         if (node.IsDirectory)
         {
             if (node.Description is { } d) node.FoldedDescription = LibrarySearch.Folded.Of(d);
@@ -147,14 +147,14 @@ public partial class MainWindow
         if (LibraryTree.ItemsSource is not IEnumerable<LibraryNode> roots) return;
         var all = roots.SelectMany(n => n.SelfAndDescendants()).ToList();
         foreach (var node in all) PrepareForSearch(node);
-        var results = LibrarySearch.Filter(_searchQuery, roots, n => n.Children, n => !n.IsEmptySlot && !n.IsVirtual,
+        var results = LibrarySearch.Filter(_searchQuery, roots, n => n.Children, n => !n.IsSaveRow && !n.IsVirtual,
             n => n.FoldedName, n => n.FoldedDescription, n => n.InnerItems, out int count);
         _filterExpanded.Clear();
         foreach (var node in all)
         {
             var r = results.GetValueOrDefault(node) ?? LibrarySearch.Result.Hidden;
             bool matched = r.State == LibrarySearch.State.Matched;
-            node.IsShown = r.State != LibrarySearch.State.Hidden;
+            node.IsShown = r.State != LibrarySearch.State.Hidden || node.IsSaveRow;
             node.MatchSpans = matched ? r.Spans : [];
             node.InnerMatches = matched ? r.Inner : [];
             node.MatchNote = !matched ? null

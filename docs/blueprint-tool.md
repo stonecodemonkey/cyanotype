@@ -1,5 +1,7 @@
 # The blueprint tool
 
+> **Changed 2026-12-28:** [sorted-library.md](sorted-library.md): no empty slots: an unsaved blueprint in hand is saved by a click on a book or folder, or on the row at the top of the tree (§5, §5.1).
+
 Draft 4 (2026-12-26), after three review rounds (round 3 found one blocking point, fixed here) and the user's answers on where a new blueprint goes. **Approved by the user, 2026-12-26.** Amended while testing: §5.1, drilling into books (the user's design); draft 5, the window's own Preview pane (§4.1, two review rounds, **approved by the user 2026-12-26**). The game session (§7) ran the same day; its answers are in §10 and written into the spec below. Item 4 of the parity audit's order, gap 10 ([parity-audit.md](parity-audit.md); Appendix 3 rows 23 and 24): the blueprint tool, which makes a new blueprint from a box drawn over the open one, with the game's include filters. The new blueprint comes into the hand, as the game's comes into the cursor, and the user saves it by putting it somewhere in the library. Components are done already (blueprint-setup §3.5).
 
 Section 1 gives the sources and sections 2 to 6 are the spec. The points that were to confirm were settled by the game session (§7, results in §10).

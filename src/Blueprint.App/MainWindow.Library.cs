@@ -31,11 +31,11 @@ public partial class MainWindow
     private DispatcherTimer? _iconTimer;
 
     // The toolbar asks whether Copy is available while the window is still being built, before the tree exists.
-    /// <summary>The selected file or folder; null when nothing is, or an empty slot is.</summary>
+    /// <summary>The selected file or folder; null when nothing is, or the save row is.</summary>
     /// A row the search hides counts as no selection (docs/library-search.md §5.2).
-    private LibraryNode? SelectedNode => LibraryTree?.SelectedItem is LibraryNode { IsEmptySlot: false, IsVirtual: false, IsShown: true } node ? node : null;
+    private LibraryNode? SelectedNode => LibraryTree?.SelectedItem is LibraryNode { IsSaveRow: false, IsVirtual: false, IsShown: true } node ? node : null;
 
-    /// <summary>The selected row, an empty slot included; null when the search hides it.</summary>
+    /// <summary>The selected row, the save row included; null when the search hides it.</summary>
     private LibraryNode? SelectedRow => LibraryTree?.SelectedItem is LibraryNode { IsShown: true } node ? node : null;
 
     private IEnumerable<LibraryNode> AllNodes =>
@@ -60,17 +60,9 @@ public partial class MainWindow
         await SetLibraryFolderAsync(folder, _options.Select ?? _settings.LastSelected);
     }
 
-    private async void ShowEmptySlots_Click(object sender, RoutedEventArgs e)
-    {
-        _settings.ShowEmptySlots = !_settings.ShowEmptySlots;
-        _settings.Save();
-        await RefreshLibraryAsync();
-    }
-
-    /// <summary>The menu follows the selection and the settings.</summary>
+    /// <summary>The menu follows the selection.</summary>
     private void LibraryMenu_Opened(object sender, RoutedEventArgs e)
     {
-        ShowEmptySlotsItem.IsChecked = _settings.ShowEmptySlots;
         AboutModItem.Visibility = AboutModSeparator.Visibility = SelectedRow is { Mod: ModRow.Mod } ? Visibility.Visible : Visibility.Collapsed;
         SetActiveItem.IsEnabled = SelectedNode is { Slot: not null, IsActive: false };
         NewPlatformItem.Visibility = _prototypes?.Starter is not null ? Visibility.Visible : Visibility.Collapsed;
@@ -173,9 +165,7 @@ public partial class MainWindow
         // the selection from the model: a row the search hides keeps it (docs/library-search.md §5.2)
         string? selected = select ?? _selectedPath ?? SelectedRow?.Path;
         if (select is not null && Searching) _keptShown.Add(select); // made or moved while searching: shown until the text changes
-        bool emptySlots = _settings.ShowEmptySlots || UnsavedInHand; // blueprint-tool §5: where the new blueprint can go
-        bool folderSlots = UnsavedInHand; // blueprint-tool §5.1: plain folders and the root get a slot too
-        var load = Task.Run(() => LibraryNode.Load(root, emptySlots, folderSlots));
+        var load = Task.Run(() => LibraryNode.Load(root));
         var learn = RefreshLearnedAsync(root); // mod-support §5.1: the whole library, read again only where it changed
         var nodes = await load;
         await learn;
@@ -187,10 +177,8 @@ public partial class MainWindow
             nodes.RemoveAt(at);
             nodes.Insert(0, planners);
         }
-        // planners only in the Planners folder: no slot for a blueprint there; one for a pasted planner (small-functions §2)
-        if (!UnsavedPlanner && nodes.FirstOrDefault(n => n.IsDirectory && SamePath(n.Path, Path.Combine(root, PlannersFolderName))) is { } plannerFolder)
-            foreach (var slot in plannerFolder.Children.Where(c => c.IsFolderSlot).ToList()) plannerFolder.Children.Remove(slot);
         if (ModsFolder() is { } mods) nodes.Insert(0, mods); // mod-support §4: first, above Planners and the folders
+        if (UnsavedInHand) nodes.Insert(0, LibraryNode.SaveAtTop(root)); // docs/sorted-library.md §4
 
         _restoring = !show;
         try
@@ -289,14 +277,9 @@ public partial class MainWindow
     {
         int token = ++_showToken;
         _shownNode = node.Path;
-        if (node.IsFolderSlot)
+        if (node.IsSaveRow)
         {
-            Message($"Click to put the blueprint in {(SamePath(node.Book!, _libraryFolder!) ? "the library" : Path.GetFileName(node.Book))}.");
-            return;
-        }
-        if (node.IsEmptySlot)
-        {
-            Message($"Slot {node.Slot + 1} of {Path.GetFileName(node.Book)} is empty: drag a blueprint here, or paste one (Ctrl+V)");
+            Message("Click or Enter keeps what is in hand at the top of the library, outside any book.");
             return;
         }
         string? path = node.Path;
@@ -374,7 +357,7 @@ public partial class MainWindow
         return true;
     }
 
-    /// <summary>A new, empty blueprint in the selected folder or book (into the empty slot selected), shown at once.</summary>
+    /// <summary>A new, empty blueprint in the selected folder or book, shown at once.</summary>
     private async void NewBlueprint_Click(object sender, RoutedEventArgs e)
     {
         if (TargetFolder is not { } folder)
@@ -420,15 +403,9 @@ public partial class MainWindow
     private async Task SaveIntoLibraryAsync(JsonObject holder, string folder)
     {
         string made;
-        var slot = SelectedRow is { IsEmptySlot: true } empty ? empty : null;
         try
         {
-            made = await Task.Run(() =>
-            {
-                string saved = LibraryOperations.Save(holder, folder);
-                // Into the empty slot selected, else the book's first free one.
-                return slot is { Book: { } book, Slot: { } index } ? LibraryOperations.MoveToSlot(saved, book, index) : saved;
-            });
+            made = await Task.Run(() => LibraryOperations.Save(holder, folder));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -439,17 +416,18 @@ public partial class MainWindow
         Message($"Saved as {Path.GetRelativePath(_libraryFolder!, made)}");
     }
 
-    /// <summary>The string for a library item: a file's own text, or a folder as a book.</summary>
+    /// <summary>The string for a library item: a file's own text; a book, or a folder as one, sorted (docs/sorted-library.md §2).</summary>
     private static string StringOf(LibraryNode node) =>
-        node.IsDirectory ? BlueprintString.Encode(Library.Library.Read(node.Path)) : File.ReadAllText(node.Path).Trim();
+        node.IsDirectory || node.Kind == ItemKind.Book
+            ? BlueprintString.Encode(Library.Library.ReadForGame(node.Path)) : File.ReadAllText(node.Path).Trim();
 
     private void LibraryTree_KeyDown(object sender, KeyEventArgs e)
     {
         if (Keyboard.Modifiers != ModifierKeys.None) return;
         switch (e.Key)
         {
-            case Key.Enter when UnsavedInHand && SelectedRow is { IsEmptySlot: true }:
-                PutIntoSlot(SelectedRow);
+            case Key.Enter when UnsavedInHand && SaveTarget(SelectedRow) is { } target:
+                SaveHeldInto(target);
                 e.Handled = true;
                 break;
             case Key.Enter when SelectedRow is { Mod: ModRow.Mod or ModRow.Building or ModRow.Missing } building:
@@ -521,7 +499,7 @@ public partial class MainWindow
         if (SelectedNode is not { } node) return;
         if (node.IsDirectory)
         {
-            int files = node.SelfAndDescendants().Count(n => !n.IsDirectory && !n.IsEmptySlot);
+            int files = node.SelfAndDescendants().Count(n => !n.IsDirectory);
             string what = node.Kind == ItemKind.Book ? "book" : "folder";
             if (MessageBox.Show(this, $"Delete the {what} \"{node.Name}\" and the {files} blueprint{(files == 1 ? "" : "s")} in it? It goes to the Recycle Bin.",
                     "Delete", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
@@ -563,19 +541,12 @@ public partial class MainWindow
         await RefreshLibraryAsync(LibraryOperations.NewBook(folder, name, _newVersion));
     }
 
-    private async void NewFolder_Click(object sender, RoutedEventArgs e)
-    {
-        if (TargetFolder is not { } folder) return;
-        if (NameDialog.Ask(this, "New folder", "Name of the folder (a plain folder, not a book):", "New folder") is not { } name) return;
-        await RefreshLibraryAsync(LibraryOperations.NewFolder(folder, name));
-    }
-
     private void ViewJson_Click(object sender, RoutedEventArgs e)
     {
         if (SelectedNode is not { } node) return;
         try
         {
-            var json = Library.Library.Read(node.Path).ToJsonString(Library.Library.IndentedOptions);
+            var json = Library.Library.ReadForGame(node.Path).ToJsonString(Library.Library.IndentedOptions);
             new JsonWindow(this, node.Name, json).Show();
         }
         catch (Exception ex) when (ex is IOException or FormatException or System.Text.Json.JsonException)
@@ -588,7 +559,7 @@ public partial class MainWindow
     {
         if (RevealMod(SelectedRow)) return;
         string? path = SelectedNode?.Path ?? SelectedRow?.Book ?? _libraryFolder;
-        // An empty slot or anything else without a file of its own: the nearest folder that exists, selected in its parent.
+        // The save row or anything else without a file of its own: the nearest folder that exists, selected in its parent.
         while (path is not null && !File.Exists(path) && !Directory.Exists(path)) path = Path.GetDirectoryName(path);
         if (path is null) return;
         Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
@@ -616,7 +587,15 @@ public partial class MainWindow
     {
         _dragStart = e.GetPosition(LibraryTree);
         var row = ItemAt(e.OriginalSource)?.DataContext as LibraryNode;
-        _downSlot = row is { IsEmptySlot: true } && !OnExpander(e.OriginalSource) ? row : null;
+        // Something unsaved in hand: a click on a book, a folder or the top row saves it there, on the button's release;
+        // the selection stays and nothing is dragged (docs/sorted-library.md §4).
+        _downSave = UnsavedInHand && !OnExpander(e.OriginalSource) ? SaveTarget(row) : null;
+        if (_downSave is not null)
+        {
+            e.Handled = true;
+            _dragNode = null;
+            return;
+        }
         // A click on a mod opens and closes it, as on a folder (its window: Enter, or About this mod on its right-click menu).
         if (row is { Mod: ModRow.Mod or ModRow.Folder or ModRow.Other or ModRow.NotInstalled } group && !OnExpander(e.OriginalSource))
         {
@@ -633,7 +612,7 @@ public partial class MainWindow
             _dragNode = null;
             return;
         }
-        _dragNode = row is { IsEmptySlot: false, IsVirtual: false } node ? node : null;
+        _dragNode = row is { IsSaveRow: false, IsVirtual: false } node ? node : null;
     }
 
     private void LibraryTree_PreviewMouseMove(object sender, MouseEventArgs e)
@@ -647,54 +626,44 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// Where a drop would go, or null when it can't: onto an empty slot, into that slot; onto a
-    /// blueprint in a book, into its slot (the two swap); onto a folder or book, inside it; else
-    /// into the folder of what it lands on. A folder can't go inside itself, nor move to where it is.
+    /// Where a drop would go, or null when it can't: onto a folder or book, inside it; else into the folder of what it
+    /// lands on. A folder can't go inside itself, nor anything move to where it is: the order is by name
+    /// (docs/sorted-library.md §4).
     /// </summary>
-    private string? DropTarget(DragEventArgs e, out string? source, out bool copy, out int? slot)
+    private string? DropTarget(DragEventArgs e, out string? source, out bool copy)
     {
         source = e.Data.GetData(DragFormat) as string;
         copy = (e.KeyStates & DragDropKeyStates.ControlKey) != 0;
-        slot = null;
         if (source is null) return null;
         var on = ItemAt(e.OriginalSource)?.DataContext as LibraryNode;
         if (on is { IsVirtual: true }) return null; // nothing can be dropped into the Mods folder
         string? target = on?.TargetFolder ?? _libraryFolder;
-        if (on is { IsDirectory: false, Slot: { } s }) slot = s;
         if (target is null) return null;
         if (on is not null && string.Equals(on.Path, source, StringComparison.OrdinalIgnoreCase)) return null;
         if (Directory.Exists(source) && LibraryOperations.IsInside(target, source)) return null;
-        if (slot is null && !copy && string.Equals(Path.GetDirectoryName(source), target, StringComparison.OrdinalIgnoreCase)) return null;
+        if (!copy && string.Equals(Path.GetDirectoryName(source), target, StringComparison.OrdinalIgnoreCase)) return null;
         return target;
     }
 
     private void LibraryTree_DragOver(object sender, DragEventArgs e)
     {
-        e.Effects = DropTarget(e, out _, out bool copy, out _) is null ? DragDropEffects.None : copy ? DragDropEffects.Copy : DragDropEffects.Move;
+        e.Effects = DropTarget(e, out _, out bool copy) is null ? DragDropEffects.None : copy ? DragDropEffects.Copy : DragDropEffects.Move;
         e.Handled = true;
     }
 
     private async void LibraryTree_Drop(object sender, DragEventArgs e)
     {
-        if (DropTarget(e, out string? source, out bool copy, out int? slot) is not { } target || source is null) return;
+        if (DropTarget(e, out string? source, out bool copy) is not { } target || source is null) return;
         e.Handled = true;
         try
         {
             FlushSave();
-            string made = (copy, slot) switch
-            {
-                (true, { } s) => LibraryOperations.CopyToSlot(source, target, s),
-                (false, { } s) => LibraryOperations.MoveToSlot(source, target, s),
-                (true, null) => LibraryOperations.Copy(source, target),
-                (false, null) => LibraryOperations.Move(source, target),
-            };
+            string made = copy ? LibraryOperations.Copy(source, target) : LibraryOperations.Move(source, target);
             if (!copy && string.Equals(_shownPath, source, StringComparison.OrdinalIgnoreCase)) _shownPath = made;
             if (!copy) EditedFileMoved(source, made);
             await RefreshLibraryAsync(made);
-            string where = LibraryOperations.SlotOf(made) is { } at
-                ? $"slot {at + 1} of {Path.GetFileName(target)}"
-                : Path.GetRelativePath(_libraryFolder!, made);
-            Message($"{(copy ? "Copied" : "Moved")} to {where}");
+            string where = SamePath(target, _libraryFolder!) ? "the top of the library" : Path.GetFileName(target);
+            Message($"{(copy ? "Copied" : "Moved")} {Path.GetFileNameWithoutExtension(made)} to {where}");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException)
         {

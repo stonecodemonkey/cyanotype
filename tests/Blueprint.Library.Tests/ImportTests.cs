@@ -159,10 +159,10 @@ public sealed class ImportTests
     }
 
     [TestMethod]
-    public void InABookMatchesBySlot()
+    public void InABookNamesThatRepeatMatchInOrder()
     {
         string book = Save(Book("B", (0, Bp("X", Entity(1, "small-lamp", 0.5, 0.5))), (1, Bp("X", Entity(1, "small-lamp", 1.5, 0.5)))));
-        // Both changed: no content match, the name occurs twice, so the slot decides.
+        // Both changed: no content match, the name occurs twice, so they pair up in order, the game's by slot.
         var plan = PlanFor(Export(Book("B", (1, Bp("X", Entity(1, "small-lamp", 9.5, 0.5))), (0, Bp("X", Entity(1, "small-lamp", 8.5, 0.5))))));
         Assert.AreEqual(2, plan.Collisions.Count);
         foreach (var c in plan.Collisions) Assert.AreEqual(c.Game.Slot, c.Mine.Slot);
@@ -195,7 +195,7 @@ public sealed class ImportTests
     [TestMethod]
     public void APlainFolderMatchesABookByItsSafeName()
     {
-        string folder = LibraryOperations.NewFolder(_root, "A B");
+        string folder = Directory.CreateDirectory(Path.Combine(_root, "A B")).FullName;
         Save(Bp("In"), folder);
         var before = Snapshot();
         var plan = PlanFor(Export(Book("A/B", (0, Bp("In")), (1, Bp("Added")))));
@@ -237,7 +237,7 @@ public sealed class ImportTests
     [TestMethod]
     public void AnEqualCopyElsewhereComesUnticked()
     {
-        string folder = LibraryOperations.NewFolder(_root, "Moved");
+        string folder = Directory.CreateDirectory(Path.Combine(_root, "Moved")).FullName;
         Save(Bp("A", Entity(1, "small-lamp", 0.5, 0.5)), folder);
         var plan = PlanFor(Export(Bp("A", Entity(1, "small-lamp", 0.5, 0.5))));
         var row = plan.New.Single();
@@ -271,6 +271,66 @@ public sealed class ImportTests
         var plan = PlanFor(Export(Book("B", (0, Bp("Zero")), (1, Bp("One")), (1, Bp("Taken")), (2, Bp("Late")))));
         LibraryImport.Apply(plan);
         CollectionAssert.AreEqual(new[] { "0:Zero.txt", "1:One.txt", "2:Late.txt", "3:Taken.txt" }, SlotNames(book));
+    }
+
+    [TestMethod]
+    public void NothingImportedTakesAnEmptyActiveSlot()
+    {
+        string book = Save(Book("B", (1, Bp("One")), (2, Bp("Two")))); // active_index 0, empty: One is shown
+        string? shown = LibraryOperations.ActiveItem(book);
+        var plan = PlanFor(Export(Book("B", (0, Bp("Zero")), (1, Bp("One")), (2, Bp("Two")), (5, Bp("Five")))));
+        LibraryImport.Apply(plan);
+        CollectionAssert.AreEqual(new[] { "1:One.txt", "2:Two.txt", "3:Zero.txt", "4:Five.txt" }, SlotNames(book));
+        Assert.AreEqual(shown, LibraryOperations.ActiveItem(book));
+    }
+
+    [TestMethod]
+    public void ABookPastedBackSortedIsUpToDate()
+    {
+        JsonObject[] own = [Bp("Zeta", Entity(1, "small-lamp", 0.5, 0.5)), Bp("Foo", Entity(1, "small-lamp", 1.5, 0.5)),
+            Bp("Foo", Entity(1, "small-lamp", 2.5, 0.5)), Book("Inner", (3, Bp("B")), (7, Bp("A")))];
+        string book = Save(Book("B", (0, own[0]), (4, own[1]), (6, own[2]), (9, own[3])));
+        var sorted = Library.ReadForGame(book);
+        var plan = PlanFor(Export(sorted));
+        Assert.AreEqual(0, plan.New.Count + plan.Collisions.Count + plan.Skipped.Count);
+        // The same book, equal elsewhere in the library whatever its order: not ticked.
+        string away = Path.Combine(Directory.CreateDirectory(Path.Combine(_root, "Away")).FullName, "B");
+        Directory.Move(book, away);
+        var row = PlanFor(Export(sorted)).New.Single();
+        Assert.IsNotNull(row.EqualCopyAt);
+        // Both of a repeated name changed since: each still pairs with its own.
+        Directory.Move(away, book);
+        foreach (var item in sorted["blueprint_book"]!["blueprints"]!.AsArray())
+            if (item!["blueprint"]?["label"]?.GetValue<string>() == "Foo") item["blueprint"]!["entities"]![0]!["direction"] = 4;
+        var pairs = PlanFor(Export(sorted)).Collisions;
+        Assert.AreEqual(2, pairs.Count);
+        foreach (var c in pairs)
+            Assert.AreEqual(c.Game.Content["entities"]![0]!["position"]!["x"]!.GetValue<double>(), c.Mine.Content!["entities"]![0]!["position"]!["x"]!.GetValue<double>());
+    }
+
+    [TestMethod]
+    public void ABookDeclinedByItsSlotsBeforeStaysDeclinedUntilTicked()
+    {
+        string export = Export(Book("B", (3, Bp("Z")), (5, Bp("A"))));
+        var record = PlanFor(export).New.Single().Record;
+        string Hash(string key) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(key)));
+        string own = ImportCompare.BookOwn(record.Content);
+        string old = Hash("S\u0002" + own + "\u0002" + string.Join("\u0003", record.Children.Select(c => c.Slot + ":" + c.Kind + "\u0002" + ImportCompare.Normal(c.Content))));
+        var declined = new HashSet<string>(StringComparer.Ordinal) { old };
+        var plan = PlanFor(export, declined);
+        Assert.IsTrue(plan.New.Single().DeclinedBefore);
+        Assert.IsFalse(plan.New.Single().Ticked);
+        plan.New.Single().Ticked = true;
+        string path = _root + "-ticked-" + LibraryImport.DeclinedFile;
+        try
+        {
+            LibraryImport.SaveDeclined(path, declined, plan);
+            Assert.AreEqual(0, LibraryImport.LoadDeclined(path).Count, "both keys are forgotten");
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     // ---- Writing ----

@@ -25,25 +25,18 @@ public sealed class LibraryNode : INotifyPropertyChanged
         Signals = kind == ItemKind.Unreadable ? [] : IconsOf(path);
     }
 
-    /// <summary>A book's empty slot, shown so a blueprint can be dropped or pasted into it.</summary>
-    private LibraryNode(string book, int slot, LibraryNode? parent)
-    {
-        // '<' can't be in a file name, so this path never names a real file.
-        Path = System.IO.Path.Combine(book, $"<empty slot {slot}>");
-        Kind = ItemKind.Folder;
-        Parent = parent;
-        Slot = slot;
-        Book = book;
-        Signals = [];
-    }
+    /// <summary>
+    /// The row at the top of the tree while something unsaved is in hand: a click on it saves at the top of the library
+    /// (docs/sorted-library.md §4). Its path names no real file: '&lt;' can't be in one.
+    /// </summary>
+    public static LibraryNode SaveAtTop(string root) => new(root);
 
-    /// <summary>A plain folder's slot, at its end while an unsaved blueprint is in hand (blueprint-tool §5.1).</summary>
-    private LibraryNode(string folder, LibraryNode? parent)
+    private LibraryNode(string root)
     {
-        Path = System.IO.Path.Combine(folder, "<empty slot>");
+        Path = System.IO.Path.Combine(root, "<save here>");
         Kind = ItemKind.Folder;
-        Parent = parent;
-        Book = folder;
+        Book = root;
+        _label = "Save at the top level";
         Signals = [];
     }
 
@@ -60,7 +53,7 @@ public sealed class LibraryNode : INotifyPropertyChanged
 
     private readonly string? _label;
 
-    /// <summary>Which Mods row it is; None for a file, folder or empty slot.</summary>
+    /// <summary>Which Mods row it is; None for a file, a folder or the save row.</summary>
     public ModRow Mod { get; }
 
     /// <summary>A row of the Mods folder, which nothing on disk backs.</summary>
@@ -147,13 +140,11 @@ public sealed class LibraryNode : INotifyPropertyChanged
     /// <summary>Its slot in its book, or null in a plain folder.</summary>
     public int? Slot { get; }
 
-    /// <summary>For an empty slot, its book; null for anything else.</summary>
+    /// <summary>For the save row, the library's folder; null for anything else.</summary>
     public string? Book { get; }
 
-    public bool IsEmptySlot => Book is not null;
-
-    /// <summary>A plain folder's slot (no slot number): what is put there goes into the folder.</summary>
-    public bool IsFolderSlot => IsEmptySlot && Slot is null;
+    /// <summary>The row that saves what is in hand at the top of the library.</summary>
+    public bool IsSaveRow => Book is not null;
 
     /// <summary>Whether it is its book's active blueprint (what the book shows, and what the game hands you).</summary>
     public bool IsActive { get; private set; }
@@ -162,7 +153,7 @@ public sealed class LibraryNode : INotifyPropertyChanged
     public ObservableCollection<LibraryNode> Children { get; } = [];
 
     /// <summary>The name shown: a folder's name, or a file's without ".txt".</summary>
-    public string Name => _label ?? (IsEmptySlot ? "Empty slot" : IsDirectory ? System.IO.Path.GetFileName(Path) : System.IO.Path.GetFileNameWithoutExtension(Path));
+    public string Name => _label ?? (IsDirectory ? System.IO.Path.GetFileName(Path) : System.IO.Path.GetFileNameWithoutExtension(Path));
 
     /// <summary>A Segoe Fluent Icons / MDL2 glyph for the kind.</summary>
     public string Glyph => Mod switch
@@ -170,7 +161,7 @@ public sealed class LibraryNode : INotifyPropertyChanged
         ModRow.Folder or ModRow.Mod or ModRow.Other => "\uEA86", // puzzle piece
         ModRow.Building => "\uE713",                          // gear
         ModRow.NotInstalled or ModRow.Missing => "\uE7BA",   // warning
-        _ => IsEmptySlot ? "\uE739" : KindGlyph,               // an empty square
+        _ => IsSaveRow ? "\uE74E" : KindGlyph,                 // save
     };
 
     private string KindGlyph => Kind switch
@@ -266,8 +257,7 @@ public sealed class LibraryNode : INotifyPropertyChanged
         _ => FileToolTip,
     };
 
-    private string FileToolTip => IsFolderSlot ? "Click to put what is in hand in this folder"
-        : IsEmptySlot ? $"Slot {Slot + 1}: drag or paste a blueprint here" : Kind switch
+    private string FileToolTip => IsSaveRow ? "Click to keep what is in hand here, outside any book" : Kind switch
     {
         ItemKind.Unreadable => "Not a blueprint string: " + Path,
         _ => IsActive ? Path + "\nActive blueprint of its book" : Path,
@@ -301,50 +291,42 @@ public sealed class LibraryNode : INotifyPropertyChanged
     public string? TargetFolder => IsVirtual ? null : Book ?? (IsDirectory ? Path : System.IO.Path.GetDirectoryName(Path)!);
 
     /// <summary>
-    /// The tree under a folder: its children in the library's order (books by slot), and theirs.
-    /// With <paramref name="emptySlots"/>, a book also shows its empty slots: the gaps, and one
-    /// after the last; with <paramref name="folderSlots"/>, a plain folder (the root too) one slot at its end
-    /// (blueprint-tool §5.1). Safe off the UI thread.
+    /// The tree under a folder: its children in the library's order, by name (docs/sorted-library.md §1), and theirs.
+    /// Safe off the UI thread.
     /// </summary>
-    public static List<LibraryNode> Load(string folder, bool emptySlots, bool folderSlots = false, LibraryNode? parent = null)
+    public static List<LibraryNode> Load(string folder, LibraryNode? parent = null)
     {
         var result = new List<LibraryNode>();
-        IReadOnlyList<(int? Slot, string Path)> children;
+        IReadOnlyList<string> children;
+        var slots = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         bool book = LibraryOperations.IsBook(folder);
         try
         {
-            var bookFile = book ? LibraryOperations.ReadBookFile(folder) : null;
-            // the search reads a book folder's description (docs/library-search.md §3.1)
-            if (parent is not null && bookFile?["book"]?["description"] is System.Text.Json.Nodes.JsonValue d
-                && d.GetValueKind() == System.Text.Json.JsonValueKind.String) parent.Description = d.GetValue<string>();
-            children = book
-                ? Library.Library.Slots(folder, bookFile!)
-                    .Select(s => ((int?)s.Index, System.IO.Path.Combine(folder, s.Name))).ToList()
-                : Library.Library.Children(folder).Select(p => ((int?)null, p)).ToList();
+            children = Library.Library.Children(folder).ToList();
+            if (book)
+            {
+                var bookFile = LibraryOperations.ReadBookFile(folder);
+                // the search reads a book folder's description (docs/library-search.md §3.1)
+                if (parent is not null && bookFile["book"]?["description"] is System.Text.Json.Nodes.JsonValue d
+                    && d.GetValueKind() == System.Text.Json.JsonValueKind.String) parent.Description = d.GetValue<string>();
+                foreach (var (index, name) in Library.Library.Slots(folder, bookFile)) slots[name] = index;
+            }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             return result;
         }
         string? active = book ? LibraryOperations.ActiveItem(folder) : null;
-        int next = 0;
-        foreach (var (slot, path) in children)
+        foreach (var path in children)
         {
-            if (emptySlots && slot is { } s)
-            {
-                for (; next < s; next++) result.Add(new LibraryNode(folder, next, parent));
-                next = s + 1;
-            }
-            var node = new LibraryNode(path, LibraryOperations.KindOf(path), parent, slot)
+            var node = new LibraryNode(path, LibraryOperations.KindOf(path), parent, slots.TryGetValue(System.IO.Path.GetFileName(path), out int slot) ? slot : null)
             {
                 IsActive = string.Equals(path, active, StringComparison.OrdinalIgnoreCase),
             };
             if (node.IsDirectory)
-                foreach (var child in Load(path, emptySlots, folderSlots, node)) node.Children.Add(child);
+                foreach (var child in Load(path, node)) node.Children.Add(child);
             result.Add(node);
         }
-        if (emptySlots && book) result.Add(new LibraryNode(folder, next, parent));
-        else if (folderSlots && !book) result.Add(new LibraryNode(folder, parent));
         return result;
     }
 

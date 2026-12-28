@@ -58,9 +58,9 @@ public sealed class GameRecord
     public bool IsBook => Kind == "blueprint_book";
     public string Name => LibraryImport.DisplayName(Kind, Label);
 
-    private string? _slotted, _ordered;
-    internal string SlottedKey => _slotted ??= LibraryImport.SlottedKey(this);
-    internal string OrderedKey => _ordered ??= LibraryImport.OrderedKey(this);
+    private string? _bookKey, _looseKey;
+    internal string BookKey => _bookKey ??= LibraryImport.BookKey(this);
+    internal string LooseKey => _looseKey ??= LibraryImport.LooseKey(this);
 }
 
 /// <summary>A place records go into: the library's top folder, a matched book, or a matched plain folder.</summary>
@@ -261,8 +261,10 @@ public static class LibraryImport
                 if (value is JsonValue v && v.TryGetValue(out string? name)
                     && !File.Exists(System.IO.Path.Combine(path, name)) && !Directory.Exists(System.IO.Path.Combine(path, name)))
                     book.MissingSlots.Add(name);
-        foreach (var (index, name) in Library.Slots(path, file))
-            book.Children.Add(ReadItem(System.IO.Path.Combine(path, name), index));
+        // in the tree's order: items of one name pair up with the game's in it (docs/sorted-library.md §5)
+        var at = Library.Slots(path, file).ToDictionary(s => s.Name, s => s.Index, StringComparer.OrdinalIgnoreCase);
+        foreach (var child in Library.Children(path))
+            book.Children.Add(ReadItem(child, at.TryGetValue(System.IO.Path.GetFileName(child), out int index) ? index : null));
         return book;
     }
 
@@ -271,11 +273,11 @@ public static class LibraryImport
     internal static string KeyOf(LibItem item)
     {
         if (item.Unreadable is not null) return "unreadable\u0002" + item.Path;
-        if (item.IsPlainFolder) return "O\u0002" + string.Join("\u0003", item.Children.Select(c => c.Key));
-        if (item.IsBookFile) return SlottedKey(BookRecord(item.Content!));
+        if (item.IsPlainFolder) return "O\u0002" + Joined(item.Children.Select(c => c.Key));
+        if (item.IsBookFile) return BookKey(BookRecord(item.Content!));
         if (item.IsBook)
             return "S\u0002" + ImportCompare.BookOwn(item.BookFile!["book"] as JsonObject ?? new JsonObject()) + "\u0002"
-                + string.Join("\u0003", item.Children.Select(c => c.Slot + ":" + c.Key));
+                + Joined(item.Children.Select(c => c.Key));
         return item.Kind + "\u0002" + ImportCompare.Normal(item.Content!);
     }
 
@@ -285,13 +287,21 @@ public static class LibraryImport
         return Record(new JsonObject { ["blueprint_book"] = content.DeepClone() }, null, ref order);
     }
 
-    internal static string SlottedKey(GameRecord record) => record.IsBook
-        ? "S\u0002" + ImportCompare.BookOwn(record.Content) + "\u0002" + string.Join("\u0003", record.Children.Select(c => c.Slot + ":" + c.SlottedKey))
+    internal static string BookKey(GameRecord record) => record.IsBook
+        ? "S\u0002" + ImportCompare.BookOwn(record.Content) + "\u0002" + Joined(record.Children.Select(c => c.BookKey))
         : record.Kind + "\u0002" + ImportCompare.Normal(record.Content);
 
-    internal static string OrderedKey(GameRecord record) => record.IsBook
-        ? "O\u0002" + string.Join("\u0003", record.Children.Select(c => c.SlottedKey))
-        : SlottedKey(record);
+    internal static string LooseKey(GameRecord record) => record.IsBook
+        ? "O\u0002" + Joined(record.Children.Select(c => c.BookKey))
+        : BookKey(record);
+
+    /// <summary>A book's contents as one key, whatever their order: slots don't count (docs/sorted-library.md §5).</summary>
+    private static string Joined(IEnumerable<string> keys) => string.Join("\u0003", keys.Order(StringComparer.Ordinal));
+
+    /// <summary>The key records were declined by before books were compared whatever their order: a book's contents by slot.</summary>
+    internal static string OldKey(GameRecord record) => record.IsBook
+        ? "S\u0002" + ImportCompare.BookOwn(record.Content) + "\u0002" + string.Join("\u0003", record.Children.Select(c => c.Slot + ":" + OldKey(c)))
+        : record.BookKey;
 
     /// <summary>What a declined record is remembered by: a hash of its normalised content.</summary>
     private static string Hash(string key) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
@@ -361,7 +371,7 @@ public static class LibraryImport
         }
 
         private static bool Same(GameRecord record, LibItem item) =>
-            !record.IsBook && JsonNode.DeepEquals(record.Content, item.Content) || record.SlottedKey == item.Key;
+            !record.IsBook && JsonNode.DeepEquals(record.Content, item.Content) || record.BookKey == item.Key;
 
         public void Match(ImportPlace place, LibItem folder, IReadOnlyList<GameRecord> records)
         {
@@ -369,7 +379,7 @@ public static class LibraryImport
             var pairs = new List<(GameRecord Record, LibItem Item)>();
             var unmatched = records.ToList();
 
-            // 1. Content first: equal blueprints and planners are up to date (books are paired by 2 to 4 only).
+            // 1. Content first: equal blueprints and planners are up to date (books are paired by 2 and 3 only).
             foreach (var record in records)
             {
                 if (record.IsBook) continue;
@@ -389,20 +399,14 @@ public static class LibraryImport
                 Pair(record, candidates[0]);
             }
 
-            // 3. By slot, in a book.
-            if (place.HasSlots)
-                foreach (var record in unmatched.ToList())
-                    if (record.Slot is { } slot && left.FirstOrDefault(i => i.Slot == slot && Matches(record, i)) is { } hit)
-                        Pair(record, hit);
-
-            // 4. By order.
+            // 3. By order: the game's by slot, the library's as the tree shows them (docs/sorted-library.md §5).
             foreach (var record in unmatched.ToList())
                 if (left.FirstOrDefault(i => Matches(record, i)) is { } hit)
                     Pair(record, hit);
 
             foreach (var (record, item) in pairs) Paired(place, record, item);
 
-            // 5. What is left is new.
+            // 4. What is left is new.
             foreach (var record in unmatched)
             {
                 if (record.IsBook && folder.Children.FirstOrDefault(i => i.Unreadable is not null && Directory.Exists(i.Path)
@@ -411,15 +415,15 @@ public static class LibraryImport
                     plan.Skipped.Add(new SkippedRow(record.Name, place.Text, $"library book unreadable: \"{blocked.FileName}\" can't be compared, so this book isn't added beside it"));
                     continue;
                 }
-                string key = record.SlottedKey;
+                string key = record.BookKey;
                 string? copy = null;
-                foreach (var k in record.IsBook ? new[] { record.SlottedKey, record.OrderedKey } : [key])
+                foreach (var k in record.IsBook ? new[] { record.BookKey, record.LooseKey } : [key])
                     if (_index.TryGetValue(k, out var hits) && hits.FirstOrDefault(h => !string.Equals(h.Folder, folder.Path, StringComparison.OrdinalIgnoreCase)) is { Where: { } w })
                     {
                         copy = w;
                         break;
                     }
-                bool wasDeclined = declined.Contains(Hash(key));
+                bool wasDeclined = declined.Contains(Hash(key)) || declined.Contains(Hash(OldKey(record)));
                 plan.New.Add(new NewRow
                 {
                     Record = record, Place = place, Key = key, EqualCopyAt = copy, DeclinedBefore = wasDeclined,
@@ -450,7 +454,7 @@ public static class LibraryImport
             }
             if (item.IsBookFile)
             {
-                if (record.SlottedKey == item.Key) plan.UpToDate++;
+                if (record.BookKey == item.Key) plan.UpToDate++;
                 else plan.Skipped.Add(new SkippedRow(record.Name, place.Text, $"the library's book \"{item.FileName}\" is a single file, so nothing can be added into it"));
                 return;
             }
@@ -502,15 +506,18 @@ public static class LibraryImport
         var taken = new HashSet<int>(place.UsedSlots);
         var newRows = news.Where(r => r.Ticked && r.Place == place).OrderBy(r => r.Record.Order).ToList();
         var later = new List<object>();
+        // The active number names an empty slot: nothing added may land there (docs/sorted-library.md §1).
+        int active = Library.ActiveIndex(place.Book!.BookFile!);
+        bool after = taken.Count > 0 && !taken.Contains(active);
         foreach (var row in newRows)
-            if (row.Record.Slot is { } slot && !taken.Contains(slot))
+            if (!after && row.Record.Slot is { } slot && !taken.Contains(slot))
             {
                 taken.Add(slot);
                 result[row] = slot;
             }
             else later.Add(row);
         later.AddRange(keepBoth.Where(c => c.KeepBoth && !c.IsBookOwn && c.Place == place).OrderBy(c => c.Game.Order));
-        int next = taken.Count == 0 ? 0 : taken.Max() + 1;
+        int next = taken.Count == 0 ? 0 : (after ? Math.Max(taken.Max(), active) : taken.Max()) + 1;
         foreach (var row in later) result[row] = next++;
         return result;
     }
@@ -563,6 +570,7 @@ public static class LibraryImport
             {
                 var file = JsonNode.Parse(File.ReadAllText(bookPath)) as JsonObject ?? new JsonObject();
                 if (file["slots"] is not JsonObject slotsJson) file["slots"] = slotsJson = new JsonObject();
+                LibraryOperations.WriteShownSlots(place.Folder, file, named.Select(n => n.Name).ToList());
                 foreach (var (slot, name) in named) slotsJson[slot.ToString()] = name;
                 Library.WriteAllTextSafely(bookPath, file.ToJsonString(Library.IndentedOptions));
             }
@@ -674,6 +682,7 @@ public static class LibraryImport
     {
         foreach (var row in plan.New)
         {
+            declined.Remove(Hash(OldKey(row.Record)));
             if (row.Ticked) declined.Remove(Hash(row.Key));
             else declined.Add(Hash(row.Key));
         }
