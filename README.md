@@ -34,7 +34,7 @@ Features were checked by building the result in Factorio and comparing the two, 
   - Everything is sorted by name, books first, and a book copied into the game comes out in that order.
   - Each blueprint shows its icons.
   - Drag to move, Ctrl+drag to copy, F2 to rename, Delete to send to the Recycle Bin.
-  - New book, New folder, View JSON and Show in Explorer are on the right-click menu.
+  - New book, View JSON and Show in Explorer are on the right-click menu.
 - **Search** the library (Ctrl+F).
 - **Planners** live in the library too. Deconstruction and upgrade planners sit in a Planners folder and work like quickbar slots: click to take one, right-click to set it up.
 - **Hide the library** (Ctrl+L) for a full-width canvas. **Close the blueprint** (Ctrl+W).
@@ -147,7 +147,7 @@ Click a building with an empty hand to open its window, laid out as the game's.
 
 ## Install
 
-1. **Download** `Cyanotype-1.0.1-win-x64.zip` from [Releases](https://github.com/stonecodemonkey/cyanotype/releases).
+1. **Download** `Cyanotype-1.0.2-win-x64.zip` from [Releases](https://github.com/stonecodemonkey/cyanotype/releases).
 2. **Unzip it** anywhere, for example in `C:\Games\Cyanotype`.
 3. **Run** `Cyanotype.exe`. There's no installer and nothing else to install: .NET is inside the exe.
 
