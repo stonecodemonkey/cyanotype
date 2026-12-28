@@ -24,6 +24,8 @@
                 <MenuItem x:Name="CloseBlueprintItem" Header="Close blueprint" InputGestureText="Ctrl+W" Click="CloseBlueprint_Click"
                           ToolTip="Close the blueprint on the canvas; nothing is lost: edits are saved as they are made" />
                 <Separator />
+                <MenuItem Header="New book at the top level" Click="NewTopBook_Click"
+                          ToolTip="A new book beside your other top-level books, whatever is selected in the library" />
                 <MenuItem Header="Library folder…" Click="ChooseLibrary_Click" ToolTip="Choose the folder your blueprint library lives in" />
                 <Separator />
                 <MenuItem Header="Import from Factorio…" Click="ImportFromFactorio_Click" FontWeight="SemiBold"

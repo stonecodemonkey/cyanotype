@@ -78,6 +78,14 @@ public partial class MainWindow
         if (!LibraryShown) SetLibraryShown(true);
     }
 
+    /// <summary>Nothing selected in the library; its expanded rows and scroll position stay.</summary>
+    private void ClearLibrarySelection()
+    {
+        if (_selectedModel is { } selected) selected.IsSelected = false;
+        _selectedPath = null;
+        _selectedModel = null;
+    }
+
     private void HideLibrary_Click(object sender, RoutedEventArgs e) => SetLibraryShown(false);
     private void ShowLibrary_Click(object sender, RoutedEventArgs e) => SetLibraryShown(true);
     private void LibraryStrip_MouseUp(object sender, MouseButtonEventArgs e) => SetLibraryShown(true);
@@ -155,9 +163,7 @@ public partial class MainWindow
         CommandManager.InvalidateRequerySuggested();
         UpdateGhost();
         // 6. nothing selected in the library, and nothing opened at the next start
-        if (_selectedModel is { } selected) selected.IsSelected = false;
-        _selectedPath = null;
-        _selectedModel = null;
+        ClearLibrarySelection();
         if (save && _settings.LastSelected is not null)
         {
             _settings.LastSelected = null;

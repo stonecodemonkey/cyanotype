@@ -29,6 +29,11 @@ Draft 3 (2026-12-28; reviewed two rounds, the last clean but for two lines, fold
 - **"New folder" is removed** from the library's menu. Books go inside books, as in the game.
 - **Plain folders keep working**, those there now and those made in Explorer: shown, opened, renamed, deleted, dropped into, and copied out as a book, as now.
 
+**Where a new book goes** (added 2026-12-28, the user: "How can I put one in the root"). New book, New blueprint, New space platform and Paste go into the selected book, or beside the selected blueprint.
+- **A right click on the empty space** below the rows selects nothing, so they go at the top level. The open blueprint stays open.
+- **The name box's title says where:** "New book in Gleba", "New book at the top level". The same for a blueprint and a platform.
+- **Library ▸ New book at the top level** (the window's menu bar) makes one there whatever is selected.
+
 ## 4. Empty slots go
 
 - **"Show empty slots" is removed**, with its setting (an old `settings.json` that has it still loads).

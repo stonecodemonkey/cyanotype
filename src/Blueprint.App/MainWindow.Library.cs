@@ -334,6 +334,10 @@ public partial class MainWindow
     /// <summary>The folder a paste or new item goes into: the selected folder, the selected file's folder, or the root.</summary>
     private string? TargetFolder => SelectedRow?.TargetFolder ?? _libraryFolder;
 
+    /// <summary>Where something new goes, for the name box's title: "in Gleba", or "at the top level" (docs/sorted-library.md §3).</summary>
+    private string PlaceName(string folder) =>
+        _libraryFolder is { } root && SamePath(folder, root) ? "at the top level" : $"in {Path.GetFileName(folder)}";
+
     /// <summary>Saves a pasted string into the library and selects it. False when there is no library.</summary>
     private async Task<bool> PasteIntoLibraryAsync(string text)
     {
@@ -365,7 +369,7 @@ public partial class MainWindow
             Message("Choose a library folder first.");
             return;
         }
-        if (NameDialog.Ask(this, "New blueprint", "Name of the blueprint:", "New blueprint") is not { } name) return;
+        if (NameDialog.Ask(this, $"New blueprint {PlaceName(folder)}", "Name of the blueprint:", "New blueprint") is not { } name) return;
         await SaveIntoLibraryAsync(Format.Blueprint.CreateFile(name, _newVersion).Root, folder);
     }
 
@@ -378,7 +382,7 @@ public partial class MainWindow
             Message("Choose a library folder first.");
             return;
         }
-        if (NameDialog.Ask(this, "New space platform", "Name of the platform:", "New platform") is not { } name) return;
+        if (NameDialog.Ask(this, $"New space platform {PlaceName(folder)}", "Name of the platform:", "New platform") is not { } name) return;
         var file = Format.Blueprint.CreateFile(name, _newVersion);
         var blueprint = file.Blueprints[0].Blueprint;
         // As the game's starter pack writes its hub (m4-design-space §6 B3): two sections, the second inactive;
@@ -534,11 +538,38 @@ public partial class MainWindow
         await RefreshLibraryAsync(next, show: true);
     }
 
-    private async void NewBook_Click(object sender, RoutedEventArgs e)
+    private void NewBook_Click(object sender, RoutedEventArgs e)
     {
-        if (TargetFolder is not { } folder) return;
-        if (NameDialog.Ask(this, "New book", "Name of the book:", "New book") is not { } name) return;
-        await RefreshLibraryAsync(LibraryOperations.NewBook(folder, name, _newVersion));
+        if (TargetFolder is { } folder) Run(NewBookAsync(folder));
+    }
+
+    /// <summary>The Library menu's New book at the top level: in the library's folder, whatever is selected (docs/sorted-library.md §3).</summary>
+    private void NewTopBook_Click(object sender, RoutedEventArgs e)
+    {
+        if (_libraryFolder is not { } root)
+        {
+            Message("Choose a library folder first.");
+            return;
+        }
+        ShowLibraryIfHidden();
+        Run(NewBookAsync(root));
+    }
+
+    private async Task NewBookAsync(string folder)
+    {
+        if (NameDialog.Ask(this, $"New book {PlaceName(folder)}", "Name of the book:", "New book") is not { } name) return;
+        string made;
+        try
+        {
+            made = LibraryOperations.NewBook(folder, name, _newVersion);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Message($"Couldn't make the book: {e.Message}");
+            return;
+        }
+        await RefreshLibraryAsync(made);
+        Message($"New book {Path.GetFileName(made)} {PlaceName(folder)}");
     }
 
     private void ViewJson_Click(object sender, RoutedEventArgs e)
@@ -565,7 +596,10 @@ public partial class MainWindow
         Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
     }
 
-    /// <summary>A right click selects what it is on, so the menu acts on that.</summary>
+    /// <summary>
+    /// A right click selects what it is on, so the menu acts on that. On the empty space below the rows it selects
+    /// nothing, so the menu acts on the top level (docs/sorted-library.md §3); the open blueprint stays open.
+    /// </summary>
     private void LibraryTree_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (DrillRow(e.OriginalSource) is not null) return; // opened on the button's release, the selection kept (blueprint-tool §5.1)
@@ -573,6 +607,11 @@ public partial class MainWindow
         {
             item.IsSelected = true;
             item.Focus();
+        }
+        else if (e.OriginalSource is not DependencyObject d || FindParent<System.Windows.Controls.Primitives.ScrollBar>(d) is null)
+        {
+            Canvas.Focus(); // first: a tree row given the focus back when the menu closes would select itself again
+            ClearLibrarySelection();
         }
     }
 
