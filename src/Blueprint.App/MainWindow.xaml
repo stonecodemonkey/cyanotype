@@ -32,6 +32,10 @@
                           ToolTip="Starts Factorio, has it export your blueprint library, closes it, and shows what's new: nothing is deleted or overwritten" />
                 <MenuItem Header="Import from a file…" Click="ImportFromFile_Click"
                           ToolTip="Blueprint strings, one a line (such as an export of the game's library), merged in: nothing is deleted or overwritten" />
+                <Separator />
+                <!-- docs/world-export.md §3: whose names the lists offer; filled as the menu opens. -->
+                <MenuItem x:Name="WorldMenu" Header="Your world"
+                          ToolTip="The save whose stations, groups and interrupts are offered in the lists, from the World export mod" />
             </MenuItem>
             <!-- docs/theme.md §7: the theme, at once; greyed while a panel built in code is open. -->
             <MenuItem Header="View" SubmenuOpened="ViewMenu_Opened">

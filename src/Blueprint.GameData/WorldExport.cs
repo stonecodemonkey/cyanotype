@@ -58,6 +58,21 @@ public sealed class WorldSave
 
     public IReadOnlyList<WorldLogisticGroup> LogisticGroups { get; private set; } = [];
 
+    /// <summary>What a list or menu calls it: its name, or "Unnamed" with its ID.</summary>
+    public string Title => Name ?? (Id is null ? "Unnamed" : $"Unnamed ({Id})");
+
+    /// <summary>"Main base, exported 2 days ago" (§2).</summary>
+    public string Label(DateTime utcNow) => $"{Title}, exported {Ago(utcNow - Exported)}";
+
+    private static string Ago(TimeSpan age)
+    {
+        static string Of(double n, string unit) => (int)n == 1 ? $"1 {unit} ago" : $"{(int)n} {unit}s ago";
+        return age.TotalMinutes < 1 ? "just now"
+            : age.TotalHours < 1 ? Of(age.TotalMinutes, "minute")
+            : age.TotalDays < 1 ? Of(age.TotalHours, "hour")
+            : Of(age.TotalDays, "day");
+    }
+
     /// <summary>
     /// A new copy of a train group's schedule: its records, <c>group</c> and interrupts; null for a name the save
     /// hasn't. An interrupt <paramref name="mine"/> knows (the blueprint's own) is taken from there, else the save's

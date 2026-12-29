@@ -149,12 +149,32 @@ public partial class MainWindow
             else if (e.Key == System.Windows.Input.Key.Escape) { box.Text = name; System.Windows.Input.Keyboard.Focus(this); e.Handled = true; }
         };
         box.LostKeyboardFocus += (_, _) => Commit();
-        var pencil = new TextBlock { Text = "\uE70F", FontFamily = new FontFamily("Segoe MDL2 Assets"), Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        // The pencil opens the list of names (docs/world-export.md §2). It takes no focus, so a click on it doesn't end
+        // the typing by itself; what was typed is kept first, which rebuilds the window, so the list opens after that,
+        // at the pencil there is then.
+        var pencil = new Button { Style = (Style)FindResource("PaletteTitleButton"), Content = "\uE70F", ToolTip = "Choose a station name", Margin = new Thickness(6, 0, 0, 0) };
+        System.Windows.Automation.AutomationProperties.SetName(pencil, "Choose a station name");
+        pencil.Click += (_, _) =>
+        {
+            Commit();
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, () =>
+            {
+                if (_stopPencil is { IsLoaded: true } at)
+                    OpenStopPicker(at, "Station name", "Name the stop as typed", picked =>
+                    {
+                        if (SettingsEntity is { } stop && picked != Str(stop.Json["station"])) Change($"Named the train stop {picked}", e => e.Json["station"] = picked);
+                    });
+            });
+        };
+        _stopPencil = pencil;
         DockPanel.SetDock(pencil, Dock.Right);
         row.Children.Add(pencil);
         row.Children.Add(box);
         return row;
     }
+
+    /// <summary>The open train stop window's pencil.</summary>
+    private Button? _stopPencil;
 
     /// <summary>Enable train limit (<c>manual_trains_limit</c>, absent for none) and Priority (<c>priority</c>, 50 when absent).</summary>
     private void TrainStopSections(StackPanel column, BlueprintEntity entity)

@@ -50,6 +50,14 @@ public sealed class Settings
     /// <summary>The surface picked for a blueprint file ("nauvis", "space-platform", ...), by its path; the rest are worked out.</summary>
     public Dictionary<string, string> Surfaces { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Whose names the lists offer (docs/world-export.md §3): null for the last exported, "none", or "save" for the one below.</summary>
+    public string? World { get; set; }
+
+    /// <summary>With <see cref="World"/> "save": that save's ID and name, as its export has them.</summary>
+    public string? WorldId { get; set; }
+
+    public string? WorldName { get; set; }
+
     public static string FilePath { get; } = AppPaths.In("settings.json");
 
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };

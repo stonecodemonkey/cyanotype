@@ -256,6 +256,21 @@ public sealed class WorldExportTests
         Assert.IsNull(WorldExport.Choose([], WorldChoice.Last));
     }
 
+    [TestMethod]
+    [DataRow(0, "just now")]
+    [DataRow(-90, "just now")] // a clock set back
+    [DataRow(1, "1 minute ago")]
+    [DataRow(59, "59 minutes ago")]
+    [DataRow(60, "1 hour ago")]
+    [DataRow(1439, "23 hours ago")]
+    [DataRow(1440, "1 day ago")]
+    [DataRow(4000, "2 days ago")]
+    public void TheLineSaysHowOldTheExportIs(int minutes, string ago)
+    {
+        Assert.AreEqual($"Test world, exported {ago}", Parse("\"train_stops\":[]").Label(Noon.AddMinutes(minutes)));
+        Assert.AreEqual($"Unnamed (w-1), exported {ago}", WorldSave.Parse(Export(name: "null"), "a.json", Noon)!.Label(Noon.AddMinutes(minutes)));
+    }
+
     /// <summary>The exports on this machine, if any: nothing in them is left out. Only counts are shown, never names.</summary>
     [TestMethod]
     public void TheExportsOnThisMachineAreReadWhole()

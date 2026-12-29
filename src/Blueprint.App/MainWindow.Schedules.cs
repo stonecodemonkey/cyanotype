@@ -599,17 +599,25 @@ public partial class MainWindow
     /// </summary>
     private void OpenStationPicker(FrameworkElement anchor, ScheduleOwner owner, string title, Action<string> pick)
     {
-        if (owner.Kind == ScheduleKind.Platform)
-        {
-            OpenPlacePicker(anchor, title, pick);
-            return;
-        }
+        if (owner.Kind == ScheduleKind.Platform) OpenPlacePicker(anchor, title, pick);
+        else OpenStopPicker(anchor, title, "Add the name typed", pick);
+    }
+
+    /// <summary>
+    /// The list of train stops' names: the blueprint's, then the save's (docs/world-export.md §2), then the rest of the
+    /// library's, each name once. Also behind a train stop's own pencil.
+    /// </summary>
+    private void OpenStopPicker(FrameworkElement anchor, string title, string enterTip, Action<string> pick)
+    {
         var names = StopNames().OrderBy(p => p.Key, StringComparer.CurrentCultureIgnoreCase).ToList();
         var mine = names.Select(p => p.Key).ToHashSet(StringComparer.Ordinal);
+        var world = CurrentWorld();
+        var worldNames = (world?.Stations ?? []).Where(n => !mine.Contains(n)).Order(StringComparer.CurrentCultureIgnoreCase).ToList();
+        mine.UnionWith(worldNames);
         var library = Learned.StationNames().Where(n => !mine.Contains(n)).Order(StringComparer.CurrentCultureIgnoreCase).ToList();
         var popup = new Popup { PlacementTarget = anchor, Placement = PlacementMode.Right, StaysOpen = false, AllowsTransparency = true, HorizontalOffset = 8 };
         var box = new TextBox { Width = 240, VerticalContentAlignment = VerticalAlignment.Center };
-        var enter = new Button { Style = (Style)FindResource("PaletteCheck"), Content = "\uE751", Margin = new Thickness(6, 0, 0, 0), ToolTip = "Add the name typed" };
+        var enter = new Button { Style = (Style)FindResource("PaletteCheck"), Content = "\uE751", Margin = new Thickness(6, 0, 0, 0), ToolTip = enterTip };
         void Take(string name)
         {
             if (name.Length == 0) return;
@@ -625,11 +633,14 @@ public partial class MainWindow
             foreach (var (name, count) in names)
                 if (filter.Length == 0 || name.Contains(filter, StringComparison.CurrentCultureIgnoreCase))
                     list.Children.Add(ListRow(name, count > 1 ? count : null, false, () => Take(name)));
+            var theirs = worldNames.Where(n => filter.Length == 0 || n.Contains(filter, StringComparison.CurrentCultureIgnoreCase)).ToList();
+            if (theirs.Count > 0) list.Children.Add(WorldLine(world!));
+            foreach (var name in theirs) list.Children.Add(ListRow(name, null, false, () => Take(name)));
             var others = library.Where(n => filter.Length == 0 || n.Contains(filter, StringComparison.CurrentCultureIgnoreCase)).ToList();
             if (others.Count > 0 && list.Children.Count > 0) list.Children.Add(LibraryRule());
             foreach (var name in others) list.Children.Add(ListRow(name, null, false, () => Take(name)));
             if (list.Children.Count == 0)
-                list.Children.Add(new TextBlock { Text = names.Count == 0 && library.Count == 0 ? "This blueprint has no train stops: type a name." : "No stop matches.", Margin = new Thickness(8, 6, 8, 6), Foreground = (Brush)FindResource("MutedForegroundBrush") });
+                list.Children.Add(new TextBlock { Text = mine.Count == 0 && library.Count == 0 ? "This blueprint has no train stops: type a name." : "No stop matches.", Margin = new Thickness(8, 6, 8, 6), Foreground = (Brush)FindResource("MutedForegroundBrush") });
         }
         box.TextChanged += (_, _) => Fill();
         Fill();
