@@ -109,6 +109,7 @@ A floating window "Add station", over the canvas, dragged by its title bar, with
 
 **Which names.** The game lists the stops on the map; a blueprint holds only its own. The designer lists:
 - the stops in this blueprint, with their counts, first;
+- then the stations of the user's save, under a line naming it, with the World export mod ([world-export.md](world-export.md) §2, 2026-12-29);
 - then the station names in the rest of the user's library, in the same sort, without counts, under a thin rule. This is new work for the library index: `LibraryIndex` learns today only fields per prototype, and will also learn every train stop's `station` (§11, step 5).
 
 **Difference from the game:** a name field along the top, as Add interrupt has (`train-add-interrupt.png`), with Enter, for a station in none of them. It also filters the list as the search does. A name typed is added as typed, rich text included.
@@ -211,6 +212,7 @@ A floating window "Add interrupt" with search and close: a name field (with the 
 
 **Which interrupts are known.** In the game, interrupts belong to the force and are shared by name: every train with "Refuel" runs the same one. A blueprint carries a copy in each schedule. The designer knows:
 - the interrupts in this blueprint's schedules of the same kind (trains with trains, platforms with platforms), first;
+- then, for trains, the user's save's ([world-export.md](world-export.md) §2);
 - then those in the rest of the user's library, of the same kind (new work for the library index, §11 step 5), under a thin rule.
 
 **One name, two definitions** (blueprints edited by hand, or copies that drifted): the list offers the first found, in `schedules`' order within this blueprint and in the library tree's order outside it; each schedule shows its own copy; Save (§7.2) makes them all the saved one.
@@ -232,7 +234,7 @@ Edits in the window change a draft; **Save interrupt** writes the draft as one s
 
 The pencil by the header's group name opens "Change train group", floating, with search and close: a name field with Enter, then "[No group assigned]" and the groups, each with its count of trains, as the shot shows.
 
-- **Which groups:** those named by this blueprint's schedules, each counted in trains (§3.1: a train counts once, in the group of the schedule it shows); "[No group assigned]" first, counting this blueprint's trains with no group, those with no schedule included; then the groups in the rest of the library, without counts, under a thin rule (new work for the library index).
+- **Which groups:** those named by this blueprint's schedules, each counted in trains (§3.1: a train counts once, in the group of the schedule it shows); "[No group assigned]" first, counting this blueprint's trains with no group, those with no schedule included; then the user's save's, without counts ([world-export.md](world-export.md) §2; a pick brings the group's schedule and interrupts); then the groups in the rest of the library, without counts, under a thin rule (new work for the library index). Typing filters the list.
 - **Picking a group** sets this schedule's `group`. If another schedule in this blueprint has that group, this schedule takes the first such schedule's records and interrupts (in `schedules`' order), as a train joining a group takes the group's schedule in the game, by the copy rule below, so its own temporary records stay. A group known only from the library has no schedule here to take: picking it sets the name only (§10). **"[No group assigned]"** removes `group` and keeps the records and interrupts.
 - **Enter with a new name** sets `group` to it, keeping the records; Enter with the name of a group listed picks that group. **Ctrl+Enter** (the game's "Hold Control while submitting to rename the entire group", `group-rename-tooltip.png`) renames the group in every schedule of this blueprint that has it.
 - **Two schedules with one group but different contents** (drifted copies): each shows its own until one of them is edited; that edit is then written to all of them, making them the edited one.
@@ -266,13 +268,13 @@ As M4 6a's `SettingsPaste` (m4-design-step6), extended with what E1 found (`copy
 
 ## 10. Differences from the game
 
-- Add station lists the blueprint's stops, then the library's names, and has a name field (§5.1): a blueprint is not a map.
-- Interrupts and groups known are the blueprint's, then the library's (§7.1, §8).
+- Add station lists the blueprint's stops, then the user's save's ([world-export.md](world-export.md)), then the library's names, and has a name field (§5.1): a blueprint is not a map.
+- Interrupts and groups known are the blueprint's, then the user's save's, then the library's (§7.1, §8).
 - Shared interrupts and groups are kept in step inside one blueprint only.
 - Live state is shown still (§2); a station with no path is not marked ⊗, only a station with no stop in the blueprint is written in red (§4).
 - A platform's Add station offers every place in the game data, reached or not (§5.2).
 - A group known only from the library sets its name with no schedule to take (§8).
-- An interrupt name known only from the library is not refused: Enter with it takes the library's copy (§7.1); the game, knowing only the force's interrupts, would make a new one.
+- An interrupt name known only from the user's save or the library is not refused: Enter with it takes that copy, the save's first (§7.1); the game, knowing only the force's interrupts, would make a new one.
 - Drifted copies of a group or an interrupt are made one again by the next edit or save (§7.1, §8).
 
 ## 11. To confirm, and order of work
