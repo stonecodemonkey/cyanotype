@@ -4,7 +4,6 @@ Wishes noted along the way, not yet scheduled. Each gets a spec before it is bui
 
 ## Open
 
-- **A beacon's area of effect** (the user, 2026-12-29; next, spec: [beacon-area.md](beacon-area.md)): while a beacon is in hand, or the cursor is over a placed one, show the area it reaches and highlight the buildings it affects. To settle in the spec, from the game: how it draws the area and the highlight, which buildings count (those that take beacon effects), and whether hovering over a machine marks the beacons that reach it. Poles' supply areas are already drawn this way (`MainWindow.Poles.cs`) and are the place to start.
 - **Release what the names need**: the World export mod first or together with the next Cyanotype version ([world-export.md](world-export.md)); until then nobody else has a file for it to read.
 - **Mark what the save hasn't unlocked** (the user, 2026-12-25): recipes, buildings and quality levels in the palette and the recipe picker. The World export mod's file has them. To settle in its spec: marked or hidden, recipes the file leaves out on purpose, and what an old export should mark ([world-export.md](world-export.md) §8).
 - **Looks and alt mode** (the user, 2026-12-26: the parity audit's cosmetic items were to go in the release after 1.0.0; 1.0.1 and 1.0.2 went out without them; [parity-audit.md](parity-audit.md), gaps 11 and 12 and "Still to check"): the looks of gap 11 (agricultural tower's crane, asteroid collector's arms, display panel's icon and text, fusion reactor's links, roboport base patch, pump glass and fluid, loaders' and linked belts' structure); alt mode's pump and fluid arrows, blacklist mark, alt mode on a blueprint in hand, multi-layer icons, train stop names, loader, wagon and lane-splitter filters; the combinator operator symbols at rest; the rocket silo's arms at rest on an idle or ghost building; when the big drill uses `wet_mining_graphics_set`; the lane splitter's look; rich text in library labels.
@@ -22,3 +21,4 @@ From [release-plan.md](release-plan.md) §6, none scheduled: a GitHub Actions wo
 - Hide the library, close the blueprint ([library-panel.md](library-panel.md)), 2026-12-26.
 - Drag to lay track (m5-plan §4 A3, "A drag on open ground"), 2026-12-26.
 - Names from your world: stations, train groups, interrupts and logistic groups from the save ([world-export.md](world-export.md)), 2026-12-29.
+- A beacon's area of effect, and poles' areas under the buildings ([beacon-area.md](beacon-area.md)), 2026-12-29.

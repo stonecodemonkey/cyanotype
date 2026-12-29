@@ -1,7 +1,7 @@
 # A beacon's area of effect
 
 Draft 4, 2026-12-29. **Approved by the user, 2026-12-29**, corrected from the game's own pictures (§4), with poles' areas
-moved under the buildings.
+moved under the buildings. **Done: built and tested by the user, 2026-12-29.**
 
 The wish (the user, 2026-12-29): with a beacon in hand, or the cursor over a placed one, show the area it reaches and
 highlight the buildings it affects.
@@ -120,6 +120,8 @@ the session with the user that draft 3 planned.
 
 **Speed.** Each move of the mouse goes once through the buildings, as it does now with a pole in hand. No scene is laid
 out again. Measured on the 4,695-entity platform before it is called done: no more than a pole in hand costs there.
+Measured (`--ghost-bench`, medians, a move of the mouse and its drawing): a pole 4.0 and 6.4 ms, a beacon 2.9 and 6.0; with
+200 beacons added, a pole 3.7 and 5.8, a beacon 2.9 and 9.3.
 
 ## 6. Steps
 

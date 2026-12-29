@@ -465,6 +465,7 @@ public partial class MainWindow
             CursorItem.Visibility = Visibility.Visible;
             MoveCursorItem();
         }
+        UpdateCursorBoxes(); // a beacon's area shows only with nothing on the cursor
     }
 
     private void MoveCursorItem()

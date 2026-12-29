@@ -84,6 +84,12 @@ public sealed record EntityInfo(string Name, string Type, Box CollisionBox, IRea
     /// coordinates as the game does (m5-plan C4). Only the train stop: other prototypes that set them already land right.
     /// </summary>
     public (double Width, double Height)? HandFootprint => Tiles is { } t ? (t.Width, t.Height) : null;
+
+    /// <summary>A beacon's reach; null for anything else.</summary>
+    public BeaconReach? Reach { get; init; }
+
+    /// <summary>Whether beacons affect it (<see cref="BeaconAreas"/>).</summary>
+    public bool TakesBeacons { get; init; }
 }
 
 /// <summary>
@@ -666,7 +672,11 @@ public sealed class Prototypes
                     p.TryGetProperty("support_range", out var range) && range.ValueKind == JsonValueKind.Number ? range.GetDouble() : 0,
                     SelectionPriorityOf(type.Name, p),
                     placeable ? VehicleArt.Read(type.Name, p, raw) : null,
-                    placeable && type.Name == "beacon" ? BeaconArt.Read(p) : null));
+                    placeable && type.Name == "beacon" ? BeaconArt.Read(p) : null)
+                {
+                    Reach = BeaconAreas.ReadReach(type.Name, p),
+                    TakesBeacons = BeaconAreas.ReadTakes(type.Name, p),
+                });
             }
         }
         var tileColors = new Dictionary<string, (byte, byte, byte)>(StringComparer.Ordinal);

@@ -13,7 +13,7 @@ namespace Blueprint.App;
 /// And an inserter's marks, as the game shows them: over an inserter with an empty hand, a yellow
 /// bar where it picks up and a yellow triangle where it drops; with an inserter in hand, the same,
 /// and a white box round each building it reaches; with any other building in hand, a white box
-/// round each inserter that would reach it, with its marks.
+/// round each inserter that would reach it, with its marks. And beacons' areas (MainWindow.Beacons.cs).
 /// </summary>
 public partial class MainWindow
 {
@@ -21,11 +21,13 @@ public partial class MainWindow
     {
         var boxes = new List<(Rect, CursorBox, double)>();
         var marks = new List<(double, double, SpriteLayer)>();
+        var areas = new List<(Rect, int)>();
         if (DraftOpen)
         {
             // "Set up new blueprint": the main canvas keeps only the box; the boxes are in the Preview pane (blueprint-tool §4.1).
             Canvas.CursorBoxes = boxes;
             Canvas.Marks = marks;
+            Canvas.Areas = areas;
             return;
         }
         if (_history is not null && _prototypes is not null && Canvas.Scene is { } scene && _mouseWorld is { } world)
@@ -70,6 +72,7 @@ public partial class MainWindow
                     if (art.TryGetValue(refused ? "not_allowed" : "regular", out var box)) boxes.Add((scene.Items[index].Select, box, scene.Items[index].SelectAngle));
                     if (!mining && _prototypes.Find(entity.Name)?.Inserter is { } inserter) AddInserterMarks(entity, inserter, scene, null, marks);
                     if (!mining) AddCombinatorArrow(entity, marks);
+                    if (!mining) AddBeaconHover(entity, scene, areas, boxes);
                 }
             }
             else if (Canvas.Ghost?.Supply is { } supply && art.TryGetValue("electricity", out var blue))
@@ -87,11 +90,13 @@ public partial class MainWindow
             {
                 AddReach(held, heldInfo, scene, boxes, marks);
                 AddCombinatorArrow(held, marks);
+                AddBeaconHand(held, heldInfo, scene, Canvas.Ghost?.Replaced, areas, boxes);
             }
         }
         if (_refused is { } flash && _prototypes?.CursorBoxes.TryGetValue("not_allowed", out var red) == true) boxes.Add((flash.Box, red, 0.0));
         Canvas.CursorBoxes = boxes;
         Canvas.Marks = marks;
+        Canvas.Areas = areas;
     }
 
     /// <summary>The white boxes and marks for a building in hand: what an inserter in hand reaches, and the inserters that reach it.</summary>

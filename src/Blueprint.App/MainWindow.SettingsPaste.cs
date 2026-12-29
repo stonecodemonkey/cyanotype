@@ -46,6 +46,7 @@ public partial class MainWindow
             ? (owner.Kind, new ScheduleDraft(_history.Blueprint.Json, owner.Numbers).Schedule?.DeepClone() as JsonObject)
             : null;
         ShowCopied(entity.Name);
+        UpdateCursorBoxes(); // a beacon's area goes: there is something on the cursor now
         Message($"Copied {Pretty(entity.Name)}'s settings: Shift+click a building to paste them, or Shift+drag across several. Q or Esc puts them away.");
         return true;
     }
@@ -61,6 +62,7 @@ public partial class MainWindow
             CursorItem.Source = null;
             CursorItem.Visibility = Visibility.Collapsed;
         }
+        UpdateCursorBoxes();
     }
 
     /// <summary>The source's picture by the cursor, as the game shows what it copied.</summary>

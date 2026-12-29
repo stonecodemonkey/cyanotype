@@ -216,6 +216,22 @@ public sealed class BlueprintCanvas : FrameworkElement
     private (Rect Footprint, double Progress)? _mining;
 
     /// <summary>
+    /// The areas of beacons to draw on the ground, in world tiles, in the game's yellow; Layers: how many times over (the
+    /// hand's own is drawn twice). Areas that overlap get stronger there, as in the game.
+    /// </summary>
+    public IReadOnlyList<(Rect Box, int Layers)> Areas
+    {
+        get => _areas;
+        set
+        {
+            if (_areas.Count == 0 && value.Count == 0) return;
+            _areas = value;
+            InvalidateVisual();
+        }
+    }
+    private IReadOnlyList<(Rect Box, int Layers)> _areas = [];
+
+    /// <summary>
     /// The game's cursor boxes to draw, in world tiles: yellow round what is under the cursor, red
     /// where it can't be acted on, blue round what a pole in hand would power, ...
     /// </summary>
@@ -573,6 +589,7 @@ public sealed class BlueprintCanvas : FrameworkElement
         if (sprites)
             foreach (var tile in scene.Tiles)
                 DrawEdges(dc, tile.Over, view);
+        DrawAreas(dc, view);
 
         // Where sprites aren't drawn, track is its centre line, as on the game's map, under the trains and buildings.
         if (!sprites && scene.RailLines is { } railLines) dc.DrawGeometry(null, RailLinePen(s), railLines);
@@ -858,12 +875,34 @@ public sealed class BlueprintCanvas : FrameworkElement
         if (done > 0) dc.DrawRectangle(MiningBarFill, null, new Rect(bar.X, bar.Y, bar.Width * done, bar.Height));
     }
 
+    /// <summary>
+    /// What beacons reach and poles power, on the ground, under every building and its shadow, as the game draws them:
+    /// beacons' areas, then a pole in hand's own over the placed poles'.
+    /// </summary>
+    private void DrawAreas(DrawingContext dc, Rect view)
+    {
+        foreach (var (box, layers) in _areas)
+            if (box.IntersectsWith(view))
+                for (int k = 0; k < layers; k++) dc.DrawRectangle(BeaconAreaBrush, null, box);
+        if (_ghost?.PlacedSupply is { Count: > 0 } areas)
+        {
+            // One shape, so where areas overlap the tint stays even.
+            var union = new GeometryGroup { FillRule = FillRule.Nonzero };
+            foreach (var area in areas) union.Children.Add(new RectangleGeometry(area));
+            union.Freeze();
+            dc.DrawGeometry(PlacedSupplyBrush, null, union);
+        }
+        if (_ghost?.Supply is { } supply) dc.DrawRectangle(SupplyBrush, SupplyPen, supply);
+    }
+
     private static readonly Brush SelectionFill = Frozen(new SolidColorBrush(Color.FromArgb(24, 255, 255, 255)));
     private static readonly Brush BlockedBrush = Frozen(new SolidColorBrush(Color.FromArgb(110, 230, 40, 40)));
     private static readonly Pen TileGhostPen = Frozen(new Pen(Frozen(new SolidColorBrush(Color.FromArgb(120, 255, 255, 255))), 0.04));
     private static readonly Brush MarkBrush = Frozen(new SolidColorBrush(Color.FromArgb(150, 230, 40, 40)));
     private static readonly Pen MarkPen = Frozen(new Pen(Frozen(new SolidColorBrush(Color.FromArgb(230, 255, 70, 70))), 0.06));
     private static readonly Brush WarningBrush = Frozen(new SolidColorBrush(Color.FromArgb(100, 240, 170, 20)));
+    // The game's own picture for it (radius_visualisation_picture, one plain colour), at the strength measured in its window.
+    private static readonly Brush BeaconAreaBrush = Frozen(new SolidColorBrush(Color.FromArgb(68, 217, 192, 55)));
     private static readonly Brush SupplyBrush = Frozen(new SolidColorBrush(Color.FromArgb(40, 70, 160, 255)));
     private static readonly Pen SupplyPen = Frozen(new Pen(Frozen(new SolidColorBrush(Color.FromArgb(110, 90, 180, 255))), 0.04));
     private static readonly Pen[] GhostWirePens =
@@ -888,15 +927,6 @@ public sealed class BlueprintCanvas : FrameworkElement
     private void DrawGhost(DrawingContext dc, bool sprites, double devicePixelsPerTile, bool far)
     {
         if (_ghost is not { } ghost) return;
-        if (ghost.PlacedSupply is { Count: > 0 } areas)
-        {
-            // One shape, so where areas overlap the tint stays even.
-            var union = new GeometryGroup { FillRule = FillRule.Nonzero };
-            foreach (var area in areas) union.Children.Add(new RectangleGeometry(area));
-            union.Freeze();
-            dc.DrawGeometry(PlacedSupplyBrush, null, union);
-        }
-        if (ghost.Supply is { } supply) dc.DrawRectangle(SupplyBrush, SupplyPen, supply);
         if (ghost.Tiles is { Count: > 0 } tiles)
         {
             var fill = new SolidColorBrush(Color.FromArgb(150, ghost.TileColor.R, ghost.TileColor.G, ghost.TileColor.B));
