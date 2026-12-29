@@ -378,7 +378,7 @@ public partial class MainWindow : Window
 
     private FactorioInstall? FindInstall()
     {
-        if (_options.InstallPath is { } given && FactorioInstall.IsInstall(given)) return new FactorioInstall(given);
+        if (_options.InstallPath is { } given && FactorioInstall.IsInstall(given)) return new FactorioInstall(given, GameCheck.UserDataOf(given));
         if (FactorioInstall.Find() is { } found) return found;
 
         MessageBox.Show(this, "Factorio wasn't found in your Steam libraries. Choose the folder Factorio is installed in "
@@ -387,7 +387,7 @@ public partial class MainWindow : Window
         var dialog = new OpenFolderDialog { Title = "Choose the Factorio folder" };
         while (dialog.ShowDialog(this) == true)
         {
-            if (FactorioInstall.IsInstall(dialog.FolderName)) return new FactorioInstall(dialog.FolderName);
+            if (FactorioInstall.IsInstall(dialog.FolderName)) return new FactorioInstall(dialog.FolderName, GameCheck.UserDataOf(dialog.FolderName));
             MessageBox.Show(this, "That folder has no data\\base folder in it.", "Cyanotype");
         }
         return null;
