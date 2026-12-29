@@ -1,6 +1,7 @@
 # A beacon's area of effect
 
-Draft 3, 2026-12-29 (reviewed two rounds, no issues left). **Approved by the user, 2026-12-29.** Nothing is built yet.
+Draft 4, 2026-12-29. **Approved by the user, 2026-12-29**, corrected from the game's own pictures (§4), with poles' areas
+moved under the buildings.
 
 The wish (the user, 2026-12-29): with a beacon in hand, or the cursor over a placed one, show the area it reaches and
 highlight the buildings it affects.
@@ -9,20 +10,17 @@ highlight the buildings it affects.
 
 | The cursor | What shows |
 |---|---|
-| A beacon in hand | Its area where it would stand; the areas of the beacons already placed, fainter; a box round each building it would affect |
-| Over a placed beacon, empty hand | Its area; a box round each building it affects, besides the yellow box it has now |
-| Over a building that takes beacon effects, empty hand | A box round each beacon that reaches it, besides its own yellow box; no area |
-| Anything else in hand or on the cursor (a wire, a module or other item, copied settings), a planner or a copy tool, mining, "Set up new blueprint" open | As now |
+| A beacon in hand | Its area where it would stand; the areas of the beacons already placed; a white box round each building it would affect |
+| A building that takes beacon effects in hand | The areas of the beacons already placed; no boxes for them |
+| Over a placed beacon, empty hand | Its area; a white box round each building it affects, besides the yellow box it has now |
+| Over anything else, anything else in hand or on the cursor (a wire, a module or other item, copied settings), a planner or a copy tool, mining, "Set up new blueprint" open | As now |
 
 It only shows. Nothing is written to the blueprint, there is no setting, and nothing stays once the cursor moves off.
-The area shows whether or not the beacon can stand there, as a pole's does.
+The areas show whether or not what is in hand can stand there. "Empty hand" means nothing at all on the cursor. An
+inserter's marks show with a wire or a module on it too; these don't.
 
-"Empty hand" means nothing at all on the cursor. An inserter's marks show with a wire or a module on it too; these don't.
-
-The first two rows are the wish, and the game's changelog supports it (0.16.5: "Fixed beacon would not highlight labs
-that are in range of its effects"). The third is proposed and less certain: 0.17.0 says buildings "affected by beacons
-now only show effect sources/receivers that have an effect", and 2.1.13 speaks of machines that "show potential
-beacons", but the locale has tooltip lines by that name, so this may be tooltip text and no boxes. §4 settles it.
+The first and third rows are the wish. The second is the game's own and was not in draft 3. Draft 3 also had boxes round
+the beacons when the cursor is over a machine: the game draws none (its tooltip counts the beacons), so that is gone.
 
 ## 2. Which buildings, and how far: measured
 
@@ -65,35 +63,32 @@ missing, from 0 to 64), and the total is kept between 0 and 64. Checked at uncom
 - A mod's machine that refuses the module's category or its effects, beside a beacon that holds one. The rule means "in
   reach, and takes beacon effects", so the designer shows it whatever the beacon holds.
 
-## 3. How it looks: proposed
+## 3. How it looks: the game's
 
-- **The area** covers the beacon's own tiles and its reach, 9 by 9 for the game's beacon: the tiles that count, so the
-  picture and the boxes agree. It is drawn as a pole's area is, a see-through fill with a thin edge, in the yellow of
-  the game's own picture for it (`radius_visualisation_picture`, a plain 217, 192, 55; a pole's is blue).
-- **Placed beacons' areas**, with one in hand, are one shape in a fainter fill, so overlaps don't darken, as poles' are.
-- **The boxes** are the game's blue "electricity" cursor boxes, which a pole in hand already uses. The dump names no
-  box for beacons, so this is a guess until §4.
-- **Zoomed out**, areas and boxes show at every zoom, as poles' do.
-- **Depth:** over the buildings and under the cursor boxes, where a pole's area is drawn now. The game may differ: its
-  changelog for 0.9.0 says areas are "displayed under the entities". If it still does so, the user chooses: beacons
-  under the buildings with poles moved to match, or both left over them.
+- **The area** is the beacon's collision box grown by its reach: 8.4 by 8.4 tiles for the game's beacon, a little inside
+  the 9 by 9 whole tiles. It is the same rectangle the rule in §2 uses.
+- **Its colour** is the game's yellow (217, 192, 55) at 27% opacity, with no edge. Areas that overlap get stronger where
+  they do. With a beacon in hand, its own area is drawn at twice that strength (two layers of it).
+- **Depth:** on the ground, under every building and its shadow.
+- **The boxes** are the game's white cursor boxes, which an inserter in hand already uses here.
+- **Zoomed out**, areas and boxes show at every zoom.
+- **Poles** (approved by the user): the game draws a pole's area on the ground too, while the designer draws it over the
+  buildings. Poles' areas move under the buildings with these; their colour and edge stay as they are.
 
-## 4. What only the game can show
+## 4. What the game draws: seen
 
-The API doesn't say what the game draws. One prepared session (`tools/beacon-area-session`, about five minutes, a panel
-with one question at a time, answers recorded by the script) asks:
+`tools/beacon-area-look` ran the game unattended (2026-12-29) and pictured its window, with the building under the cursor
+chosen by script and the hand where the mouse was. The pictures are in `game-reference\beacon`. They took the place of
+the session with the user that draft 3 planned.
 
-1. The cursor over a beacon with modules: is its area shown, how large, with an edge or not, over or under the buildings?
-   Which buildings get a box, in what colour?
-2. The same for an empty beacon. The changelog's "that have an effect" may leave boxes out here.
-3. The cursor over an assembling machine 2 in reach of two beacons, one of them empty: do the beacons get
-   boxes on the map? Separately, does the tooltip list them?
-4. A beacon in hand near machines and other beacons: the boxes, and the other beacons' areas.
-5. An assembling machine 2 in hand near a beacon: does anything show on the map, or in the tooltip?
-
-It comes before any drawing code. Where the game differs from §1 or §3, the game wins and this page is corrected
-(except the depth, which the user chooses, §3). Any
-change to what §1 shows goes back to the user first.
+| Case | The game shows |
+|---|---|
+| Over a beacon with modules | Its area; white boxes on the electric furnace, the lab and the assembling machine 2 in reach; none on the assembling machine 1, stone furnace, inserter and beacon in reach, or on the assembling machine 2 just outside |
+| Over an empty beacon | The same |
+| Over an assembling machine 2 between two beacons | Its yellow box only; the tooltip says "Beacons: ×2", the empty one counted |
+| Beacon in hand | Its area, every placed beacon's area, a white box on the machine in reach, also while it can't stand there |
+| Assembling machine 2, lab, electric mining drill or pumpjack in hand | Every placed beacon's area |
+| Assembling machine 1, stone furnace, inserter, medium electric pole or speed module in hand | No beacon's area |
 
 ## 5. How it is built
 
@@ -103,35 +98,35 @@ change to what §1 shows goes back to the user first.
 - `EntityInfo.TakesBeacons`: §2's "which buildings". It is read on its own, since `MachineRules.AllowedEffects` counts a
   missing list as every effect for crafting machines. That is a separate question (which modules fit) and stays.
 - `QualityInfo.BeaconReachBonus`, and `MachineSettings.BeaconReachAt(reach, quality)`, beside `PoleAt`.
-- `BeaconAreas`: two pure functions, so the rule is tested without a window: whether a beacon's box at a reach affects a
-  building's box, by their collision boxes as they are; and the area to draw, which first rounds the beacon's box out to
-  whole tiles. The rounding goes in GameData, since `Scene.Footprint` is in Render, which GameData can't use.
+- `BeaconAreas`: two pure functions, so the rule is tested without a window: a beacon's area (its collision box grown by
+  its reach), and whether an area affects a building's collision box. What is drawn is that same area.
 
 **App** (`Blueprint.App`, a new `MainWindow.Beacons.cs`)
 
-- `UpdateCursorBoxes` adds the boxes: a branch for a beacon in hand beside the pole's, and the hover rows of §1 beside
-  the inserter's marks. That place also runs with a wire tool, an item or copied settings on the cursor, so the hover rows
-  ask for none of the three (`_tool`, `_cursorItem`, `_copied`). `CopySettingsAt`, `DropCopied` and
+- `UpdateCursorBoxes` adds the areas and boxes: branches for a beacon and for a building that takes beacon effects in
+  hand beside the pole's, and the hover row of §1 beside
+  the inserter's marks. That place also runs with a wire tool, an item or copied settings on the cursor, so the hover row
+  asks for none of the three (`_tool`, `_cursorItem`, `_copied`). `CopySettingsAt`, `DropCopied` and
   `SetCursorItem` must then call `UpdateCursorBoxes` after the change, or the area stays until the mouse moves. A building that isn't in the game data, or has none of §2's kinds, is passed over.
 - With a beacon in hand, a building it would replace or clear away gets no box, and a beacon it would replace shows no
   area.
 
 **Drawing** (`Blueprint.Render`)
 
-- `Ghost` draws areas only for the hand, and only in blue. The canvas gets `Areas`, a list of rectangles with a kind
-  (this beacon's, or placed ones'), drawn at the same depth and set with the cursor boxes, and cleared wherever
-  they are: `UpdateCursorBoxes` returns early while "Set up new blueprint" is open, and must clear the areas there too.
-  Poles stay as they are, unless §3's depth changes.
+- The canvas gets `Areas`, a list of rectangles, each with its number of layers, drawn after the ground's tiles and before
+  tracks, footprints, shadows and buildings, at every zoom. They are set with the cursor boxes and cleared wherever those
+  are: `UpdateCursorBoxes` returns early while "Set up new blueprint" is open, and must clear the areas there too.
+- `Ghost`'s `Supply` and `PlacedSupply` are drawn at that same place instead of with the hand.
 
 **Speed.** Each move of the mouse goes once through the buildings, as it does now with a pole in hand. No scene is laid
 out again. Measured on the 4,695-entity platform before it is called done: no more than a pole in hand costs there.
 
 ## 6. Steps
 
-1. The game session (§4), and this page corrected from it.
+1. What the game draws (§4), and this page corrected from it: done.
 2. The data and the rule, with tests.
-3. The drawing: a beacon in hand, then the hover rows.
-4. The check: a designer screenshot beside the game's for each case of the session, and the user's own try. It includes
+3. The drawing: the areas on the ground, a beacon in hand, a machine in hand, then the hover row.
+4. The check: a designer screenshot beside the game's for each case of §4, and the user's own try. It includes
    Shift+right-click on a beacon without moving the mouse: its area goes.
 
 **Tests**
@@ -148,6 +143,8 @@ out again. Measured on the 4,695-entity platform before it is called done: no mo
 ## 7. Left out
 
 - A blueprint in hand shows no beacon areas, as it shows no pole areas now.
-- A placed pole under the cursor still shows no area. The game may show one; that would be its own small change.
+- A placed pole under the cursor still shows no area. Whether the game shows one wasn't
+  looked at; that would be its own small change.
+- The tooltip's count of beacons over a machine.
 - How strong the effect is: speed bonuses, and what each further beacon adds.
 - The module icons the game shows over a beacon under the cursor in alt mode.
