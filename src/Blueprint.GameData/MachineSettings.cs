@@ -116,6 +116,9 @@ public sealed record QualityInfo(string Name, int Level, IconLayer? Icon, double
     public int GridWidthBonus { get; init; }
 
     public int GridHeightBonus { get; init; }
+
+    /// <summary>What a beacon's reach grows by at this quality, where its prototype lets it (<c>beacon_supply_area_distance_bonus</c>; its level by default, 0 to 64).</summary>
+    public double BeaconReachBonus { get; init; }
 }
 
 /// <summary>A tab of a recipe picker: an item group's icon and its rows (subgroups) of recipe names.</summary>
@@ -231,6 +234,11 @@ public sealed class MachineSettings
     public PoleInfo PoleAt(PoleInfo pole, string quality) => Quality(quality) is { } q
         ? pole with { Reach = pole.Reach + q.PoleReachBonus, SupplyArea = pole.SupplyArea > 0 ? pole.SupplyArea + q.PoleSupplyBonus : 0 }
         : pole;
+
+    /// <summary>A beacon's reach at a quality, in tiles: the same at every quality unless its prototype says it grows.</summary>
+    public double BeaconReachAt(BeaconReach reach, string quality) => reach.GrowsWithQuality && Quality(quality) is { } q
+        ? Math.Clamp(reach.Distance + q.BeaconReachBonus, 0, BeaconAreas.MaxReach)
+        : reach.Distance;
 
     /// <summary>Whether a machine can make a recipe: they share a category (as <c>set_recipe</c> agrees, parameters aside).</summary>
     /// <summary>A recipe's ingredient amounts, in its order (an ingredient with none counts 1).</summary>
@@ -444,6 +452,7 @@ public sealed class MachineSettings
                     FluidWagonCapacity = Bonus("fluid_wagon_capacity_multiplier", multiplier),
                     GridWidthBonus = (int)Bonus("equipment_grid_width_bonus", level),
                     GridHeightBonus = (int)Bonus("equipment_grid_height_bonus", level),
+                    BeaconReachBonus = Bonus("beacon_supply_area_distance_bonus", Math.Clamp(level, 0, BeaconAreas.MaxReach)),
                 });
             }
         settings.Qualities = qualities.OrderBy(q => q.Level).ThenBy(q => q.Name, StringComparer.Ordinal).ToList();

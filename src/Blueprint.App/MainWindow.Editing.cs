@@ -36,14 +36,14 @@ public partial class MainWindow
         else SetAltMode(_settings.AltMode);
         Canvas.WorldMouseMove += world =>
         {
-            if (_options.Hand is not null && _options.Screenshot is not null) return; // a dev shot: the cursor is where --mouse says
+            if ((_options.Hand is not null || _options.Mouse is not null) && _options.Screenshot is not null) return; // a dev shot: the cursor is where --mouse says
             _mouseWorld = world;
             UpdateGhost();
             ShowProblemUnder(world);
         };
         Canvas.MouseLeave += (_, _) =>
         {
-            if (_options.Hand is not null && _options.Screenshot is not null) return;
+            if ((_options.Hand is not null || _options.Mouse is not null) && _options.Screenshot is not null) return;
             _mouseWorld = null;
             UpdateGhost();
         };

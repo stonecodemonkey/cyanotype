@@ -18,6 +18,7 @@
 /// (the blueprint is then also saved as JSON next to the PNG); --mouse X,Y leaves the cursor there, its ghost drawn;
 /// --key G, R or ShiftR, between the clicks, presses that key with the hand (G the rail layer, R and Shift+R turning).
 /// --turn turns the hand once (R) before the clicks.
+/// --mouse X,Y without --hand (with --screenshot) leaves the cursor there with an empty hand; --key Copy copies the settings there.
 /// </summary>
 public sealed record StartupOptions
 {

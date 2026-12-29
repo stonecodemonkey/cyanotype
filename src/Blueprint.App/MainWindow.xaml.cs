@@ -208,6 +208,16 @@ public partial class MainWindow : Window
                 File.WriteAllText(Path.ChangeExtension(path, ".json"), _history.Blueprint.Json.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
             _mouseWorld = _options.Mouse;
             UpdateGhost();
+        }
+        else if (_options.Mouse is { } hover)
+        {
+            // The cursor over the canvas with an empty hand; --key Copy then copies the settings there, the cursor still.
+            _mouseWorld = hover;
+            UpdateGhost();
+            if (_options.Steps.Contains("Copy")) CopySettingsAt(hover);
+        }
+        if (_options.Hand is not null || _options.Mouse is not null)
+        {
             if (_options.GhostBench > 0 && _options.Mouse is { } from)
             {
                 var lines = new List<string>();
