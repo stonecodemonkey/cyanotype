@@ -224,6 +224,10 @@ public partial class MainWindow
 
     private string ImportFrom(string item) => _prototypes?.Settings.Item(item)?.ImportFrom ?? "nauvis";
 
+    /// <summary>The blueprint's buildings that share this one's logistic groups: roboports' are apart from all others'.</summary>
+    private List<BlueprintEntity> SharingGroups(BlueprintEntity entity) =>
+        _history is null ? [] : LogisticGroups.SharedWith(_prototypes, _history.Blueprint.Entities, entity);
+
     /// <summary>
     /// One step of undo on a section's requests: the edit to this section, then, for a grouped one, its requests
     /// copied to every other section in the blueprint with that name (a group is shared within one blueprint).
@@ -232,7 +236,7 @@ public partial class MainWindow
     {
         if (_history is null) return;
         string? group = Requests.Read(entity.Json).FirstOrDefault(s => s.Position == position)?.Group;
-        var others = group is null ? [] : _history.Blueprint.Entities.Where(e => e.Json != entity.Json && Requests.InGroup([e.Json], group).Any()).ToList();
+        var others = group is null ? [] : SharingGroups(entity).Where(e => e.Json != entity.Json && Requests.InGroup([e.Json], group).Any()).ToList();
         var change = new ChangeEntities(description, [entity, .. others], KeepVehicleKeys(e =>
         {
             if (e.Json == entity.Json) edit(e.Json);
@@ -519,8 +523,12 @@ public partial class MainWindow
     private void OpenGroupWindow(FrameworkElement anchor, BlueprintEntity entity, RequestSection section)
     {
         if (_history is null) return;
-        var all = _history.Blueprint.Entities.Select(e => e.Json).ToList();
+        var all = SharingGroups(entity).Select(e => e.Json).ToList();
         var groups = Requests.Groups(all);
+        // The save's groups of this building's kind, not in this blueprint (docs/world-export.md §2).
+        var world = CurrentWorld();
+        var worlds = (world?.LogisticGroups ?? []).Where(g => g.Roboport == LogisticGroups.IsRoboport(_prototypes, entity) && !groups.Any(m => m.Name == g.Name))
+            .DistinctBy(g => g.Name).OrderBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
         var popup = new Popup { PlacementTarget = anchor, Placement = PlacementMode.Right, StaysOpen = false, AllowsTransparency = true, HorizontalOffset = 8 };
 
         var name = new TextBox { Text = section.Group ?? "", Width = 190, VerticalContentAlignment = VerticalAlignment.Center };
@@ -531,14 +539,12 @@ public partial class MainWindow
         void Join(string? group, double multiplier)
         {
             popup.IsOpen = false;
-            var source = string.IsNullOrEmpty(group) ? default
-                : Requests.InGroup(all, group).FirstOrDefault(s => !(s.Entity == entity.Json && s.Position == section.Position));
-            var filters = source.Entity is null ? null : Requests.FiltersOf(source.Entity, source.Position)?.DeepClone() as JsonArray;
+            var filters = Requests.JoinFilters(all, entity.Json, section.Position, group, worlds.FirstOrDefault(g => g.Name == group)?.Filters);
             Change(entity, string.IsNullOrEmpty(group) ? $"Took a section of {Pretty(entity.Name)} out of its group" : $"Put a section of {Pretty(entity.Name)} in {group}", e =>
             {
                 if (Requests.Sections(e.Json) is null) Requests.AddSection(e.Json);
                 Requests.SetGroup(e.Json, section.Position, string.IsNullOrEmpty(group) ? null : group, multiplier);
-                if (source.Entity is not null) Requests.SetFilters(e.Json, section.Position, filters);
+                if (filters is not null) Requests.SetFilters(e.Json, section.Position, filters);
             });
         }
         enter.Click += (_, _) => Join(name.Text.Trim(), Multiplier());
@@ -578,19 +584,30 @@ public partial class MainWindow
             row.MouseLeave += (_, _) => row.Background = Brushes.Transparent;
             return new Border { BorderBrush = (Brush)FindResource("NormalBorderBrush"), BorderThickness = new Thickness(0, 0, 0, 1), Child = row };
         }
-        list.Children.Add(Row("[No group assigned]", null, () => Join(null, section.Multiplier), null));
-        foreach (var (group, count) in groups)
-            list.Children.Add(Row(group, count, () => Join(group, Multiplier()), () =>
+        void Delete(string group)
+        {
+            popup.IsOpen = false;
+            var holders = SharingGroups(entity).Where(e => Requests.InGroup([e.Json], group).Any()).ToList();
+            var change = new ChangeEntities($"Deleted the group {group}", holders, e =>
             {
-                popup.IsOpen = false;
-                var holders = _history.Blueprint.Entities.Where(e => Requests.InGroup([e.Json], group).Any()).ToList();
-                var change = new ChangeEntities($"Deleted the group {group}", holders, e =>
-                {
-                    foreach (var (_, at) in Requests.InGroup([e.Json], group).ToList())
-                        Requests.SetGroup(e.Json, at, null, Requests.Read(e.Json)[at].Multiplier);
-                });
-                if (!change.IsEmpty) _history.Apply(change);
-            }));
+                foreach (var (_, at) in Requests.InGroup([e.Json], group).ToList())
+                    Requests.SetGroup(e.Json, at, null, Requests.Read(e.Json)[at].Multiplier);
+            });
+            if (!change.IsEmpty) _history.Apply(change);
+        }
+        void Fill(string filter)
+        {
+            list.Children.Clear();
+            bool Shown(string text) => filter.Length == 0 || text.Contains(filter, StringComparison.CurrentCultureIgnoreCase);
+            list.Children.Add(Row("[No group assigned]", null, () => Join(null, section.Multiplier), null));
+            foreach (var (group, count) in groups.Where(g => Shown(g.Name)))
+                list.Children.Add(Row(group, count, () => Join(group, Multiplier()), () => Delete(group)));
+            var theirs = worlds.Where(g => Shown(g.Name)).ToList();
+            if (theirs.Count > 0) list.Children.Add(WorldLine(world!));
+            foreach (var group in theirs) list.Children.Add(Row(group.Name, null, () => Join(group.Name, Multiplier()), null));
+        }
+        Fill(""); // the box starts with the group's own name, so only typing filters
+        name.TextChanged += (_, _) => Fill(name.Text.Trim());
 
         var title = new DockPanel { Margin = new Thickness(8, 6, 6, 0) };
         var close = new Button { Style = (Style)FindResource("PaletteTitleButton"), Content = "\uE711", ToolTip = "Close" };
