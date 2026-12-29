@@ -25,7 +25,7 @@ By the user, 2026-12-29.
 | --- | --- | --- |
 | D1 | Which comes first in the lists, your world or your library? The backlog says the library. | **Your world.** The blueprint goes into that save. When both have a name, only the first copy is offered, and the world's is the one in use there. |
 | D2 | Which save, when there are several files? | **The one exported last,** with a menu to choose another or none (§3). |
-| D3 | Mark what the save hasn't unlocked in the palette and the recipe picker? | **Later, with its own spec** (§8). The names are useful without it. |
+| D3 | Mark what the save hasn't unlocked in the palette and the recipe picker? | **No** (the user, 2026-12-29; first answered "later", §8). The names are useful without it. |
 
 ## 2. What you see
 
@@ -151,7 +151,7 @@ Each step ends with the tests passing, and with a "your turn" list where there i
 
 ## 8. Not in this plan
 
-- **Marking what the save hasn't unlocked** (recipes, buildings, qualities). The file has the data: 331 recipes and 5 quality levels in Main base. It needs its own spec: marked or hidden, how to treat recipes the file leaves out on purpose, and what an old export should mark.
+- **Marking what the save hasn't unlocked** (recipes, buildings, qualities): dropped by the user, 2026-12-29. It is not what the designer is for: it designs freely, whatever a save has unlocked.
 - **Learning logistic groups from the library.** The window offers only this blueprint's today, and the world covers the need.
 - **Planets and platform names.** Add station already offers every place, and nothing in a blueprint names a platform.
 - **Platforms' interrupts.** The mod would have to export them first.
