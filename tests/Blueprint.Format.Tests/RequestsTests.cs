@@ -172,4 +172,30 @@ public sealed class RequestsTests
         // The second section stays inactive, as the starter pack wrote it.
         Assert.IsFalse(Requests.Read(e)[1].Active);
     }
+
+    // ---- Joining a group (docs/world-export.md §2) ----
+
+    private static JsonObject InKit(string item) => Json(
+        """{"name":"requester-chest","request_filters":{"sections":[{"index":1,"filters":[{"index":1,"name":"ITEM","count":1}],"group":"kit"}]}}""".Replace("ITEM", item));
+
+    [TestMethod]
+    public void JoiningAGroupTakesTheBlueprintsRequestsBeforeTheSaves()
+    {
+        var save = JsonNode.Parse("""[{"index":1,"name":"steel-plate","count":9}]""")!.AsArray();
+        var (other, mine) = (InKit("coal"), Json("""{"name":"requester-chest"}"""));
+        Assert.AreEqual("coal", Requests.JoinFilters([other, mine], mine, 0, "kit", save)![0]!["name"]!.GetValue<string>());
+        Assert.AreEqual(save.ToJsonString(), Requests.JoinFilters([mine], mine, 0, "kit", save)!.ToJsonString());
+        Assert.AreNotSame(save, Requests.JoinFilters([mine], mine, 0, "kit", save));
+        // An empty group clears the section's requests; a new one, or none, keeps them.
+        Assert.IsEmpty(Requests.JoinFilters([mine], mine, 0, "kit", [])!);
+        Assert.IsNull(Requests.JoinFilters([mine], mine, 0, "new"));
+        Assert.IsNull(Requests.JoinFilters([mine], mine, 0, null, save));
+    }
+
+    [TestMethod]
+    public void NamingTheGroupASectionIsInAlreadyTakesNothingFromTheSave()
+    {
+        var mine = InKit("coal");
+        Assert.IsNull(Requests.JoinFilters([mine], mine, 0, "kit", JsonNode.Parse("""[{"index":1,"name":"steel-plate","count":9}]""")!.AsArray()));
+    }
 }

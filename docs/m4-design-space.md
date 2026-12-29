@@ -94,7 +94,7 @@ In the game a group is shared across the save: editing it changes every section 
 - Editing a grouped section's filters (adding, changing or clearing a slot) writes the same change to every section in the same blueprint with that group name, as one step of undo.
 - Other blueprints in the library are not touched.
 - **Renaming a group** with the pencil to a new name renames that section only.
-- **Choosing an existing group:** the pencil's box lists the group names already in the blueprint. Choosing one, or typing its exact name, copies that group's filters into the section, as the game does.
+- **Choosing an existing group:** the pencil's box lists the group names already in the blueprint, then the user's save's ([world-export.md](world-export.md) §2). Choosing one, or typing its exact name, copies that group's filters into the section, as the game does.
 - **One set of names:** request sections and the constant combinator's sections share the names, as the game's logistic groups do.
 - **Different contents under one name:** a blueprint can come in with two sections of the same name holding different filters (copied from different saves). The designer shows each as it is. The first edit to either one makes them the same.
 

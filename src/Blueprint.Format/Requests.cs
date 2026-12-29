@@ -275,7 +275,25 @@ public static class Requests
     public static JsonArray? FiltersOf(JsonObject entity, int position) =>
         Sections(entity) is { } a && position >= 0 && position < a.Count && a[position] is JsonObject s ? s["filters"] as JsonArray : null;
 
-    /// <summary>Every section of the given buildings with that group name, in building order, then section order.</summary>
+    /// <summary>
+    /// The requests a section takes on joining a group (docs/world-export.md §2): those of the first other section of
+    /// the given buildings with that name, else <paramref name="outside"/> (the group in the user's save). Empty clears
+    /// the section's. Null keeps them: a new group, or one it is already in and alone in, so that Enter on an unchanged
+    /// name takes nothing from the save. The buildings must be of the group's kind, see <see cref="InGroup"/>.
+    /// </summary>
+    public static JsonArray? JoinFilters(IEnumerable<JsonObject> entities, JsonObject entity, int position, string? group, JsonArray? outside = null)
+    {
+        if (string.IsNullOrEmpty(group)) return null;
+        var source = InGroup(entities, group).FirstOrDefault(s => !(s.Entity == entity && s.Position == position));
+        if (source.Entity is not null) return FiltersOf(source.Entity, source.Position)?.DeepClone() as JsonArray ?? [];
+        bool already = Sections(entity) is { } own && position >= 0 && position < own.Count && own[position] is JsonObject s && Str(s["group"]) == group;
+        return already ? null : outside?.DeepClone() as JsonArray;
+    }
+
+    /// <summary>
+    /// Every section of the given buildings with that group name, in building order, then section order. The game keeps
+    /// roboports' groups apart from all others', so the caller gives buildings of one kind only.
+    /// </summary>
     public static IEnumerable<(JsonObject Entity, int Position)> InGroup(IEnumerable<JsonObject> entities, string group)
     {
         foreach (var e in entities)
@@ -284,7 +302,7 @@ public static class Requests
                     if (sections[i] is JsonObject s && Str(s["group"]) == group) yield return (e, i);
     }
 
-    /// <summary>The group names among the buildings, each with the number of sections that have it, in first-seen order.</summary>
+    /// <summary>The group names among the buildings (of one kind, as <see cref="InGroup"/>), each with the number of sections that have it, in first-seen order.</summary>
     public static IReadOnlyList<(string Name, int Count)> Groups(IEnumerable<JsonObject> entities)
     {
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);

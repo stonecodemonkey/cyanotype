@@ -6,6 +6,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using Blueprint.Format;
+using Blueprint.GameData;
 
 namespace Blueprint.App;
 
@@ -53,6 +54,15 @@ public partial class MainWindow
         return known.OrderBy(p => p.Key, StringComparer.CurrentCultureIgnoreCase).Select(p => (p.Key, p.Value)).ToList();
     }
 
+    /// <summary>The save's interrupts not in this blueprint (docs/world-export.md §2); the export holds only trains'.</summary>
+    private List<(string Name, JsonObject Interrupt)> WorldInterrupts(ScheduleKind kind, WorldSave? world)
+    {
+        if (world is null || kind != ScheduleKind.Train) return [];
+        var mine = KnownInterrupts(kind).Select(k => k.Name).ToHashSet(StringComparer.Ordinal);
+        return world.Interrupts.Where(i => !mine.Contains(i.Key))
+            .OrderBy(i => i.Key, StringComparer.CurrentCultureIgnoreCase).Select(i => (i.Key, i.Value)).ToList();
+    }
+
     /// <summary>The rest of the library's interrupts of a kind, not in this blueprint, the first found of each name (§7.1).</summary>
     private List<(string Name, JsonObject Interrupt)> LibraryInterrupts(ScheduleKind kind)
     {
@@ -81,7 +91,9 @@ public partial class MainWindow
         var present = (new ScheduleDraft(_history.Blueprint.Json, owner.Numbers).Schedule is { } s ? ScheduleEdits.List(s, ScheduleEdits.Interrupts) : [])
             .Select(ScheduleEdits.Name).OfType<string>().ToHashSet(StringComparer.Ordinal);
         var known = KnownInterrupts(owner.Kind);
-        var library = LibraryInterrupts(owner.Kind);
+        var world = CurrentWorld();
+        var worlds = WorldInterrupts(owner.Kind, world);
+        var library = LibraryInterrupts(owner.Kind).Where(l => !worlds.Any(w => w.Name == l.Name)).ToList();
         var popup = new Popup { PlacementTarget = anchor, Placement = PlacementMode.Right, StaysOpen = false, AllowsTransparency = true, HorizontalOffset = 8 };
         var box = new TextBox { Width = 240, VerticalContentAlignment = VerticalAlignment.Center };
         var enter = new Button { Style = (Style)FindResource("PaletteCheck"), Content = "\uE751", Margin = new Thickness(6, 0, 0, 0), ToolTip = "Add a new interrupt of this name" };
@@ -99,8 +111,8 @@ public partial class MainWindow
         void New()
         {
             string name = box.Text.Trim();
-            // A name only the library knows is a pick of the library's copy (§7.1).
-            if (library.FirstOrDefault(l => l.Name == name) is { Interrupt: { } copy } && !present.Contains(name))
+            // A name only the save or the library knows is a pick of its copy, the save's first (§7.1, world-export §2).
+            if (worlds.Concat(library).FirstOrDefault(l => l.Name == name) is { Interrupt: { } copy } && !present.Contains(name))
             {
                 Pick(name, copy);
                 return;
@@ -126,6 +138,9 @@ public partial class MainWindow
                 list.Children.Add(ListRow(name, null, false, () => Pick(name, interrupt)));
             foreach (var (name, _) in shown.Where(k => present.Contains(k.Name)))
                 list.Children.Add(ListRow(name, null, true, () => Say(Words("gui-interrupts", "already-used", "This interrupt is already present in the schedule."))));
+            var theirs = worlds.Where(k => filter.Length == 0 || k.Name.Contains(filter, StringComparison.CurrentCultureIgnoreCase)).ToList();
+            if (theirs.Count > 0) list.Children.Add(WorldLine(world!));
+            foreach (var (name, interrupt) in theirs) list.Children.Add(ListRow(name, null, false, () => Pick(name, interrupt)));
             var others = library.Where(k => filter.Length == 0 || k.Name.Contains(filter, StringComparison.CurrentCultureIgnoreCase)).ToList();
             if (others.Count > 0 && list.Children.Count > 0) list.Children.Add(LibraryRule());
             foreach (var (name, interrupt) in others) list.Children.Add(ListRow(name, null, false, () => Pick(name, interrupt)));
@@ -381,7 +396,8 @@ public partial class MainWindow
 
     /// <summary>
     /// Change train group (§8): a name field with Enter (Control+Enter renames the whole group), "[No group assigned]"
-    /// and the blueprint's groups, each with its count of trains.
+    /// and the blueprint's groups, each with its count of trains; then the save's (docs/world-export.md §2) and the rest
+    /// of the library's. Typing filters the list.
     /// </summary>
     private void OpenGroupPicker(FrameworkElement anchor, ScheduleOwner owner, string? current)
     {
@@ -402,27 +418,31 @@ public partial class MainWindow
             else SetTrainGroup(owner, name.Length == 0 ? null : name);
         }
         enter.Click += (_, _) => Submit();
+        // The save's groups bring their schedule; the rest of the library's only their name, there is no schedule here to take (§8).
+        var world = CurrentWorld();
+        var worlds = (world?.TrainGroups ?? []).Where(g => !groups.ContainsKey(g)).Order(StringComparer.Ordinal).ToList();
+        var library = Learned.GroupNames().Where(g => !groups.ContainsKey(g) && !worlds.Contains(g)).Order(StringComparer.Ordinal).ToList();
         var list = new StackPanel();
-        list.Children.Add(ListRow(Words("gui-train", "empty-train-group", "[No group assigned]"), groups.GetValueOrDefault(""), false, () =>
+        void Fill(string filter)
         {
-            popup.IsOpen = false;
-            SetTrainGroup(owner, null);
-        }));
-        foreach (var (group, count) in groups.Where(g => g.Key.Length > 0).OrderBy(g => g.Key, StringComparer.Ordinal))
-            list.Children.Add(ListRow(group, count, false, () =>
+            list.Children.Clear();
+            bool Shown(string name) => filter.Length == 0 || name.Contains(filter, StringComparison.CurrentCultureIgnoreCase);
+            void Add(string label, int? count, string? group) => list.Children.Add(ListRow(label, count, false, () =>
             {
                 popup.IsOpen = false;
                 SetTrainGroup(owner, group);
             }));
-        // The rest of the library's groups, without counts: a pick sets the name only, there is no schedule here to take (§8).
-        var others = Learned.GroupNames().Where(g => !groups.ContainsKey(g)).Order(StringComparer.Ordinal).ToList();
-        if (others.Count > 0) list.Children.Add(LibraryRule());
-        foreach (var group in others)
-            list.Children.Add(ListRow(group, null, false, () =>
-            {
-                popup.IsOpen = false;
-                SetTrainGroup(owner, group);
-            }));
+            Add(Words("gui-train", "empty-train-group", "[No group assigned]"), groups.GetValueOrDefault(""), null);
+            foreach (var (group, count) in groups.Where(g => g.Key.Length > 0 && Shown(g.Key)).OrderBy(g => g.Key, StringComparer.Ordinal)) Add(group, count, group);
+            var theirs = worlds.Where(Shown).ToList();
+            if (theirs.Count > 0) list.Children.Add(WorldLine(world!));
+            foreach (var group in theirs) Add(group, null, group);
+            var others = library.Where(Shown).ToList();
+            if (others.Count > 0) list.Children.Add(LibraryRule());
+            foreach (var group in others) Add(group, null, group);
+        }
+        Fill(""); // the box starts with the group's own name, so only typing filters
+        box.TextChanged += (_, _) => Fill(box.Text.Trim());
         var top = new DockPanel { Margin = new Thickness(8, 8, 8, 6) };
         top.Children.Add(Docked(enter, Dock.Right));
         top.Children.Add(box);
@@ -442,17 +462,16 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// Puts the train in a group (§8): it takes the schedule of the first other train in that group, keeping its own
-    /// temporary records; null takes it out, keeping its records.
+    /// Puts the train in a group (§8): it takes the schedule of the first other train in that group, else the group's in
+    /// the save (its interrupts this blueprint's own where it has the name), keeping its own temporary records; null
+    /// takes it out, keeping its records.
     /// </summary>
     private void SetTrainGroup(ScheduleOwner owner, string? group) =>
         EditSchedules(owner, group is null ? "Took the train out of its group" : $"Put the train in the group {group}", (draft, mine) =>
         {
-            if (group is not null && draft.All.OfType<JsonObject>()
-                    .Select(e => e["schedule"]).OfType<JsonObject>()
-                    .FirstOrDefault(s => !ReferenceEquals(s, mine) && ScheduleEdits.Group(s) == group) is { } source)
-                ScheduleEdits.CopyShared(source, mine);
-            ScheduleEdits.SetGroup(mine, group);
+            var known = KnownInterrupts(ScheduleKind.Train);
+            var outside = group is null ? null : CurrentWorld()?.Schedule(group, name => known.FirstOrDefault(k => k.Name == name).Interrupt);
+            ScheduleEdits.JoinGroup(draft.All.OfType<JsonObject>().Select(e => e["schedule"]).OfType<JsonObject>(), mine, group, outside);
         });
 
     /// <summary>Control+Enter (§8): the group renamed in every schedule of this blueprint that has it.</summary>

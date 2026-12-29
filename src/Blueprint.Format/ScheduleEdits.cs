@@ -341,6 +341,22 @@ public static class ScheduleEdits
     }
 
     /// <summary>
+    /// Puts <paramref name="mine"/> in a group (§8): it takes the records and interrupts of the first other of the
+    /// blueprint's <paramref name="schedules"/> in that group, else of <paramref name="outside"/> (the group in the
+    /// user's save, docs/world-export.md §2), else keeps its own; its temporary records stay. One already in the group
+    /// and alone in it is the blueprint's own copy, and stays as it is. A null group takes it out, keeping its records.
+    /// </summary>
+    public static void JoinGroup(IEnumerable<JsonObject> schedules, JsonObject mine, string? group, JsonObject? outside = null)
+    {
+        if (group is not null)
+        {
+            var source = schedules.FirstOrDefault(s => !ReferenceEquals(s, mine) && Group(s) == group) ?? (Group(mine) == group ? null : outside);
+            if (source is not null) CopyShared(source, mine);
+        }
+        SetGroup(mine, group);
+    }
+
+    /// <summary>
     /// The copy rule (§8): <paramref name="to"/> takes <paramref name="from"/>'s records that are not temporary and its
     /// interrupts; its own temporary records keep their places, clamped to its new length.
     /// </summary>

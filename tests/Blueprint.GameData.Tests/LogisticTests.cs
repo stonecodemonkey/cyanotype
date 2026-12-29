@@ -1,3 +1,6 @@
+using System.Text.Json.Nodes;
+using Blueprint.Format;
+
 namespace Blueprint.GameData.Tests;
 
 /// <summary>What the logistic windows read from the game data (m4-design §4.7, §5.5, §5.6).</summary>
@@ -130,5 +133,18 @@ public sealed class LogisticTests
         Assert.IsTrue(settings.Item("logistic-robot")!.Robot);
         Assert.IsFalse(settings.Item("repair-pack")!.Robot);
         Assert.AreEqual(50, settings.Item("construction-robot")!.StackSize);
+    }
+
+    /// <summary>A chest's group and a roboport's of one name are two groups (docs/world-export.md §5).</summary>
+    [TestMethod]
+    public void RoboportsKeepTheirGroupsApart()
+    {
+        static BlueprintEntity Holder(string name) => new((JsonObject)JsonNode.Parse(
+            """{"name":"NAME","request_filters":{"sections":[{"index":1,"filters":[{"index":1,"name":"pipe","count":1}],"group":"Mall"}]}}""".Replace("NAME", name))!);
+        var (chest, buffer, hub, port, combinator) = (Holder("requester-chest"), Holder("buffer-chest"), Holder("space-platform-hub"), Holder("roboport"), Holder("constant-combinator"));
+        BlueprintEntity[] all = [chest, port, buffer, hub, combinator];
+        CollectionAssert.AreEqual(new[] { chest, buffer, hub, combinator }, LogisticGroups.SharedWith(Load(), all, chest));
+        CollectionAssert.AreEqual(new[] { port }, LogisticGroups.SharedWith(Load(), all, port));
+        Assert.AreEqual(("Mall", 1), Requests.Groups(LogisticGroups.SharedWith(Load(), all, port).Select(e => e.Json)).Single());
     }
 }

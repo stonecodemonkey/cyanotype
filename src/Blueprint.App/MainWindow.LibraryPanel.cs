@@ -117,7 +117,12 @@ public partial class MainWindow
 
     // ---- Close the blueprint (§2) ----
 
-    private void LibraryTopMenu_Opened(object sender, RoutedEventArgs e) => CloseBlueprintItem.IsEnabled = _blueprint is not null;
+    private void LibraryTopMenu_Opened(object sender, RoutedEventArgs e)
+    {
+        if (!ReferenceEquals(e.OriginalSource, sender)) return; // a submenu's own opening bubbles up here
+        CloseBlueprintItem.IsEnabled = _blueprint is not null;
+        FillWorldMenu();
+    }
 
     private void CloseBlueprint_Click(object sender, RoutedEventArgs e) => CloseBlueprint();
 

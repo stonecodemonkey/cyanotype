@@ -198,4 +198,58 @@ public sealed class ScheduleEditsTests
         ScheduleEdits.SetRequestItem(condition, null, null);
         Assert.IsNull(condition["condition"]);
     }
+
+    // ---- Joining a group (§8; docs/world-export.md §2) ----
+
+    private static JsonObject Going(string station, string? group = null)
+    {
+        var s = new JsonObject();
+        ScheduleEdits.AddRecord(s, ScheduleEdits.Records, station);
+        ScheduleEdits.SetGroup(s, group);
+        return s;
+    }
+
+    private static string? FirstStop(JsonObject s) => ScheduleEdits.List(s, ScheduleEdits.Records)[0]["station"]!.GetValue<string>();
+
+    [TestMethod]
+    public void JoiningAGroupTakesTheBlueprintsCopyBeforeTheSaves()
+    {
+        var (mine, other, save) = (Going("Mine"), Going("Other", "Iron"), Going("Save", "Iron"));
+        ScheduleEdits.JoinGroup([mine, other], mine, "Iron", save);
+        Assert.AreEqual("Other", FirstStop(mine));
+        Assert.AreEqual("Iron", ScheduleEdits.Group(mine));
+    }
+
+    [TestMethod]
+    public void JoiningAGroupOnlyTheSaveHasBringsItsSchedule()
+    {
+        var mine = Going("Mine", "Copper");
+        var temporary = ScheduleEdits.AddRecord(mine, ScheduleEdits.Records, "For now");
+        temporary["temporary"] = true;
+        var save = Going("Save", "Iron");
+        ScheduleEdits.AddInterrupt(save, ScheduleEdits.NewInterrupt("Refuel"));
+        ScheduleEdits.JoinGroup([mine], mine, "Iron", save);
+        Assert.AreEqual("""{"records":[{"station":"Save"},{"station":"For now","temporary":true}],"group":"Iron","interrupts":[{"name":"Refuel","inside_interrupt":false}]}""",
+            mine.ToJsonString());
+    }
+
+    [TestMethod]
+    public void NamingTheGroupATrainIsInAlreadyChangesNothing()
+    {
+        // Change train group opens with the group's name in its box, so Enter there must not take the save's schedule.
+        var mine = Going("Mine", "Iron");
+        ScheduleEdits.JoinGroup([mine], mine, "Iron", Going("Save", "Iron"));
+        Assert.AreEqual("Mine", FirstStop(mine));
+    }
+
+    [TestMethod]
+    public void AGroupNobodyKnowsKeepsTheTrainsOwnStops()
+    {
+        var mine = Going("Mine");
+        ScheduleEdits.JoinGroup([mine], mine, "New");
+        Assert.AreEqual("Mine", FirstStop(mine));
+        Assert.AreEqual("New", ScheduleEdits.Group(mine));
+        ScheduleEdits.JoinGroup([mine], mine, null, Going("Save"));
+        Assert.AreEqual("""{"records":[{"station":"Mine"}]}""", mine.ToJsonString());
+    }
 }
