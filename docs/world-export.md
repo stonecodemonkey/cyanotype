@@ -4,7 +4,7 @@ Draft 3 (2026-12-29): D1 to D3 are decided (§1), the game check is done (§6), 
 
 **Goal:** when you name a station, pick a train group, add an interrupt or choose a logistic group, Cyanotype offers the ones in your save, so you no longer type them by hand.
 
-**The mod exists:** World export (`C:\My\factorio\mods\world-export`). Its toolbar button writes `script-output\world-export\<save>.json`. The mod's `docs/export-format.md` describes the file. The mod is not released yet.
+**The mod exists:** World export (`C:\My\factorio\mods\world-export`). Its toolbar button writes `script-output\world-export\<save>.json`. The mod's `docs/export-format.md` describes the file. Released as 1.0.0 on 2026-12-29: [mod portal](https://mods.factorio.com/mod/world-export), [source](https://github.com/stonecodemonkey/factorio-world-export).
 
 **Why it is worth it,** from the user's Main base export and blueprint library:
 
@@ -156,4 +156,4 @@ Each step ends with the tests passing, and with a "your turn" list where there i
 - **Planets and platform names.** Add station already offers every place, and nothing in a blueprint names a platform.
 - **Platforms' interrupts.** The mod would have to export them first.
 
-**Order of release:** the mod first, or at the same time. Until it is out, other people have no file for Cyanotype to read, and the menu line would point them to a mod they can't get.
+**Order of release:** the mod first, or at the same time (done: both on 2026-12-29, Cyanotype as 1.1.0). Until it is out, other people have no file for Cyanotype to read, and the menu line would point them to a mod they can't get.
