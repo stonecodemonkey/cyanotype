@@ -93,7 +93,9 @@ public partial class MainWindow
             {
                 Scene? scene = null;
                 Part("Scene.Build", () => scene = Scene.Build(_history.Blueprint, _prototypes, Canvas.Scene?.Tiles, _surface?.Platform));
-                Part("Canvas.Scene =", () => Canvas.Scene = scene);
+                Part("ShowScene", () => ShowScene(scene, _history.Blueprint)); // the overextended pipelines with it, and what of it is theirs:
+                Part("  buildings' reach (again)", () => Blueprint.GameData.PipeNetworks.Overextended(_history.Blueprint.Entities, _prototypes!, () => Blueprint.GameData.PipeNetworks.None));
+                Part("  networks measured (again)", () => Blueprint.GameData.PipeNetworks.Overextended(_history.Blueprint.Entities, _prototypes!, () => scene!.Networks));
                 Part("ShowCounts", () => ShowCounts(_history.Blueprint, scene!));
                 Part("  ReadTileMasks (uncached)", () => ReadTileMasks(_history.Blueprint));
                 Part("  LooseFoundation (uncached)", () => LooseFoundation(_history.Blueprint));
@@ -132,6 +134,15 @@ public partial class MainWindow
                     Time($"view drawn, zoom {zoom}, largest shown", () => { }, Redraw);
                 }
                 Canvas.Network = null;
+                if (Canvas.Overextended is { Count: > 0 } over)
+                    foreach (int zoom in new[] { 48, 16, 4 })
+                    {
+                        Canvas.CenterOn(new Point(middleOf.X, middleOf.Y), zoom);
+                        Canvas.Overextended = [];
+                        Time($"view drawn, zoom {zoom}, overextended off", () => { }, Redraw);
+                        Canvas.Overextended = over;
+                        Time($"view drawn, zoom {zoom}, overextended on", () => { }, Redraw);
+                    }
                 Canvas.CenterOn(new Point(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2), 16);
             }
         }

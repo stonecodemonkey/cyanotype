@@ -220,3 +220,18 @@ library, whose edits then cost what they do now. Budgets, measured with `--time-
 - Fluid through mining drills (§2).
 - Refusing the edit: the game doesn't.
 - Marking a stored blueprint in the library's tree.
+
+## 9. As built, 2026-12-30, tested by the user
+
+`PipeNetwork.Extent`, `Limit` and `Marks`, and `PipeNetworks.Overextended` (GameData); `OverextendedPipeline` and
+`BlueprintCanvas.DrawNetworks` (Render); `ShowScene`, which sets the canvas's scene everywhere, and the notice
+(`MainWindow.PipeNetwork.cs`).
+
+- **Against the game's answers** (`PipelineExtentTests`): every row of §2's table that says an extent, and the marks on
+  straight rows, are the same.
+- **Against the game's pictures:** 46, 47, 50 and 55 side by side: lines, dashes, corners, arrows and the mark are the same,
+  but for the boiler's icons in alt mode, which it has none of without a recipe ([backlog.md](backlog.md)).
+- **An entry's picture and plain line are made when first drawn,** and the plain line joins straight runs into one stroke.
+- **Speed** (`--time-edits`, with Factorio running beside it): within the limit, 0.7 ms an edit for 4,929 buildings. Past it,
+  with 4,965 buildings, 1,965 of them one pipeline: 10 to 12 ms an edit, so about at the budget of 10 or a little over;
+  drawing it, about 3 ms a frame close up and nothing that can be measured zoomed out.

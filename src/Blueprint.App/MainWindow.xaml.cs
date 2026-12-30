@@ -475,7 +475,7 @@ public partial class MainWindow : Window
         ShowGridCell(blueprint);
         UseSurface(blueprint, _shownPath);
         var scene = Scene.Build(blueprint, _prototypes, platform: _surface?.Platform);
-        Canvas.Scene = scene;
+        ShowScene(scene, blueprint);
         Canvas.UpdateLayout();
         Canvas.FitToView();
         ShowCounts(blueprint, scene);

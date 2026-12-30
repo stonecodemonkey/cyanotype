@@ -160,7 +160,7 @@ public partial class MainWindow
         if (_history is null) return;
         var scene = Scene.Build(_history.Blueprint, _prototypes, _tilesChanged ? null : Canvas.Scene?.Tiles, _surface?.Platform);
         _tilesChanged = false;
-        Canvas.Scene = scene;
+        ShowScene(scene, _history.Blueprint);
         ShowCounts(_history.Blueprint, scene);
         UpdateGhost();
     }

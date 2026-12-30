@@ -13,6 +13,34 @@ public partial class MainWindow
     /// <summary>What the network shown was worked out from: while it stays the same, so does the picture.</summary>
     private (Scene Scene, IReadOnlyList<PipeNetwork> Networks, int Boxed)? _networkShown;
 
+    /// <summary>
+    /// Shows a scene, with the overextended pipelines in it (docs/pipeline-extent.md) and the status bar's notice of them.
+    /// <paramref name="blueprint"/>: the one it was laid out from, which on opening another isn't yet the one being edited.
+    /// </summary>
+    private void ShowScene(Scene? scene, Format.Blueprint? blueprint)
+    {
+        Canvas.Scene = scene;
+        Canvas.OverextendedMark = _prototypes?.PipelineDisabled;
+        Canvas.Overextended = scene is null || blueprint is null || _prototypes is null ? [] : OverextendedPipeline.In(scene, blueprint.Entities, _prototypes);
+        var marks = Canvas.Overextended.SelectMany(p => p.Network.Marks).ToList();
+        if (!marks.SequenceEqual(_overextendedMarks)) _nextMark = 0;
+        _overextendedMarks = marks;
+        OverextendedText.Text = PipeStatus.Notice(Canvas.Overextended.Count) ?? "";
+        OverextendedItem.Visibility = OverextendedSeparator.Visibility = marks.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>The overextended pipelines' marks, one pipeline after another, and which the notice's next click goes to.</summary>
+    private List<(double X, double Y)> _overextendedMarks = [];
+    private int _nextMark;
+
+    private void OverextendedItem_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (_overextendedMarks.Count == 0) return;
+        var (x, y) = _overextendedMarks[_nextMark % _overextendedMarks.Count];
+        _nextMark = (_nextMark + 1) % _overextendedMarks.Count;
+        Canvas.CenterOn(new Point(x, y), Canvas.Scale);
+    }
+
     private void ShowNetwork(int? building)
     {
         // Nothing at all on the cursor: no wire, item or copied settings (as a beacon's area).

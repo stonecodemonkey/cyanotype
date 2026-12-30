@@ -195,9 +195,9 @@ public sealed class PipeNetworkTests
     public void TheStatusBarNamesTheFluidAndCountsWhatIsJoined()
     {
         Assert.IsNull(Status(0, Pipe(0.5, 0.5)));
-        Assert.AreEqual("Pipeline: no known fluid, 3 pipes", Status(0, [.. Row(0, 2, 0.5)]));
-        Assert.AreEqual("Pipeline: no known fluid, 1 pipe, 1 tank", Status(0, Pipe(0.5, -0.5), At("storage-tank", 1.5, 1.5)));
-        Assert.AreEqual("Pipeline: steam, 2 machines", Status(0, At("steam-engine", 1.5, 2.5), At("steam-engine", 1.5, 7.5)));
+        Assert.AreEqual("Pipeline: no known fluid, 3 pipes, extent 3/320", Status(0, [.. Row(0, 2, 0.5)]));
+        Assert.AreEqual("Pipeline: no known fluid, 1 pipe, 1 tank, extent 4/320", Status(0, Pipe(0.5, -0.5), At("storage-tank", 1.5, 1.5)));
+        Assert.AreEqual("Pipeline: steam, 2 machines, extent 10/320", Status(0, At("steam-engine", 1.5, 2.5), At("steam-engine", 1.5, 7.5)));
         Assert.AreEqual("Pipeline: electrolyte and holmium solution meet, 4 pipes, 1 machine", Status(0, [.. Case()]));
         // A boiler with a pipe at its steam and one at its water; then a pump, whose two sides nothing names.
         Assert.AreEqual("Pipelines: water, steam", Status(0, At("boiler", 1.5, 1), Pipe(-0.5, 1.5), Pipe(1.5, -0.5)));

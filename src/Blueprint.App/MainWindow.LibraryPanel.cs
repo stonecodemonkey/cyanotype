@@ -158,7 +158,7 @@ public partial class MainWindow
         _surface = null;
         _showToken++;
         // 5. the canvas and the status bar
-        Canvas.Scene = null;
+        ShowScene(null, null);
         Canvas.GridCell = null;
         Canvas.Problems = [];
         BlueprintHeader.Visibility = Visibility.Collapsed;

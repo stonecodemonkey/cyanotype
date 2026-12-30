@@ -65,6 +65,11 @@
             <Separator x:Name="RailLayerSeparator" Visibility="Collapsed" />
             <StatusBarItem x:Name="PipelineItem" Visibility="Collapsed"><TextBlock x:Name="PipelineText" /></StatusBarItem>
             <Separator x:Name="PipelineSeparator" Visibility="Collapsed" />
+            <StatusBarItem x:Name="OverextendedItem" Visibility="Collapsed" Cursor="Hand" MouseLeftButtonUp="OverextendedItem_Click"
+                           ToolTip="A pipeline this long carries nothing in the game. A pump between its two red marks mends it. Click to go from mark to mark.">
+                <TextBlock x:Name="OverextendedText" Foreground="{DynamicResource ErrorBrush}" />
+            </StatusBarItem>
+            <Separator x:Name="OverextendedSeparator" Visibility="Collapsed" />
             <StatusBarItem><TextBlock x:Name="MessageText" /></StatusBarItem>
         </StatusBar>
         <Grid>
