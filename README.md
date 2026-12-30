@@ -79,6 +79,8 @@ Features were checked by building the result in Factorio and comparing the two, 
   - a pole drag follows the cursor at full reach;
   - supply areas and wire ghosts are shown.
 - **Beacons** show the area they reach, with a box round each building they affect, in hand and under the cursor.
+- **Pipe networks.** Point at a pipe or a machine and every pipeline joined to it shows in its fluid's colour, with mixed fluids marked in red. The status bar names the fluid and gives the pipeline's extent.
+- **Overextended pipelines**, past the game's 320 tiles, are always marked in red, as in the game.
 - **Rails:**
   - the rail planner, with curves, as in the game: click an arrowhead on the track and plan from it;
   - a drag on open ground lays track like belts;
@@ -149,7 +151,7 @@ Click a building with an empty hand to open its window, laid out as the game's.
 
 ## Install
 
-1. **Download** `Cyanotype-1.1.0-win-x64.zip` from [Releases](https://github.com/stonecodemonkey/cyanotype/releases).
+1. **Download** `Cyanotype-1.2.0-win-x64.zip` from [Releases](https://github.com/stonecodemonkey/cyanotype/releases).
 2. **Unzip it** anywhere, for example in `C:\Games\Cyanotype`.
 3. **Run** `Cyanotype.exe`. There's no installer and nothing else to install: .NET is inside the exe.
 
