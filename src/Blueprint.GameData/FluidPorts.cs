@@ -15,6 +15,7 @@ namespace Blueprint.GameData;
 /// <param name="AlwaysCovers">The pipe end is drawn even when something joins it (<c>always_draw_covers</c>).</param>
 /// <param name="Flow">Its fluid box's <c>production_type</c>: 'i' input, 'o' output, else ' '.</param>
 /// <param name="Rank">Which input (or output) box of the building it belongs to, from 0, in the prototype's order.</param>
+/// <param name="Boxes">How many input (or output) boxes the building has, which its recipe's fluids are shared among.</param>
 /// <param name="Categories">Its <c>connection_category</c>: it joins only a connection sharing one (fusion plasma
 /// doesn't join a pipe); null for the game's default, "default". Heat connections are "heat" (see <see cref="Heat"/>).</param>
 /// <param name="Joined">Drawn on its own tile when something joins it (a reactor's <c>connection_patches_connected</c>,
@@ -23,9 +24,43 @@ namespace Blueprint.GameData;
 public sealed record FluidPort(double X, double Y, int Direction, IReadOnlyList<(double X, double Y)>? Positions,
     IReadOnlyList<SpriteLayer>[]? Covers, IReadOnlyList<SpriteLayer>[]? Picture, IReadOnlyList<SpriteLayer>[]? MirroredPicture,
     bool AlwaysCovers, char Flow = ' ', int Rank = 0, IReadOnlyList<string>? Categories = null,
-    IReadOnlyList<SpriteLayer>? Joined = null, IReadOnlyList<SpriteLayer>? Unjoined = null)
+    IReadOnlyList<SpriteLayer>? Joined = null, IReadOnlyList<SpriteLayer>? Unjoined = null, int Boxes = 1)
 {
     private static readonly string[] Default = ["default"];
+
+    /// <summary>
+    /// The way fluid goes through the connection itself (<c>flow_direction</c>), which pipe networks go by
+    /// (docs/pipe-network.md §2). Not <see cref="Flow"/>: a steam engine's box is an input, and steam still passes through it.
+    /// </summary>
+    public PipeFlow FlowDirection { get; init; }
+
+    /// <summary>The only fluid its box takes (<c>filter</c>: a boiler's water); null for any.</summary>
+    public string? Filter { get; init; }
+
+    /// <summary>Which of the building's fluid boxes it belongs to, from 0.</summary>
+    public int Box { get; init; }
+
+    /// <summary>The game draws no arrow at it (<c>hide_connection_info</c>: a pipe's, a tank's, a pump's input).</summary>
+    public bool HidesInfo { get; init; }
+
+    /// <summary>
+    /// A building's fluid connections where it stands: the tile each is on (from its centre's), the way it
+    /// points, the connection, and whether it is open (<see cref="Opens"/>: a crafting machine's
+    /// recipe opens some). A machine with no connections without a fluid recipe has only the open ones;
+    /// a chemical plant or refinery keeps the rest, closed, and still draws their pipe ends, as the game does.
+    /// </summary>
+    public static IEnumerable<(int X, int Y, int Way, FluidPort Port, bool Open)> Placed(Format.BlueprintEntity e, EntityInfo info, Prototypes prototypes)
+    {
+        if (info.Ports is not { } ports) yield break;
+        var recipe = prototypes.FluidsOf(e.Json["recipe"]?.ToString());
+        foreach (var port in ports)
+        {
+            bool open = port.Opens(info.PortsNeedFluidRecipe, recipe);
+            if (!open && info.PortsNeedFluidRecipe) continue;
+            var (x, y, way) = port.Place(e.Direction, e.Mirror);
+            yield return ((int)Math.Floor(e.X + x), (int)Math.Floor(e.Y + y), way, port, open);
+        }
+    }
 
     /// <summary>The category of heat connections: they join only each other, never a fluid connection.</summary>
     public const string Heat = "heat";
@@ -58,7 +93,9 @@ public sealed record FluidPort(double X, double Y, int Direction, IReadOnlyList<
     /// Where the connection is for a building at its own direction (16-way) and mirror: the tile's
     /// centre from the building's centre, and the way it points (0 to 3: north, east, south, west).
     /// Mirrored, the building is flipped over the axis it faces along, so what faced east faces west;
-    /// then it turns with the building.
+    /// then it turns with the building. A connection placed by direction (the pumpjack's) takes its tile for the
+    /// way the building faces and flips it over that same axis (checked in the game, 2026-12-29, every
+    /// building facing each way, mirrored, and flipped with H and V).
     /// </summary>
     public (double X, double Y, int Way) Place(int direction, bool mirror)
     {
@@ -68,6 +105,11 @@ public sealed record FluidPort(double X, double Y, int Direction, IReadOnlyList<
         if (Positions is { Count: 4 } byDirection)
         {
             (x, y) = byDirection[turn];
+            if (mirror)
+            {
+                (x, y) = turn % 2 == 0 ? (-x, y) : (x, -y);
+                if (way % 2 == 1) way = (way + 2) % 4;
+            }
             return (x, y, (way + turn) % 4);
         }
         if (mirror)
@@ -102,8 +144,11 @@ public sealed record FluidPort(double X, double Y, int Direction, IReadOnlyList<
 
         var ports = new List<FluidPort>();
         int inputs = 0, outputs = 0;
+        int number = -1;
         foreach (var box in boxes)
         {
+            number++;
+            string? filter = box.TryGetProperty("filter", out var ft) && ft.ValueKind == JsonValueKind.String && ft.GetString() is { Length: > 0 } fluid ? fluid : null;
             string production = box.TryGetProperty("production_type", out var pt) && pt.ValueKind == JsonValueKind.String ? pt.GetString()! : "";
             char flow = production switch { "input" => 'i', "output" => 'o', _ => ' ' };
             int rank = flow == 'i' ? inputs++ : flow == 'o' ? outputs++ : 0;
@@ -128,7 +173,14 @@ public sealed record FluidPort(double X, double Y, int Direction, IReadOnlyList<
                 }
                 else if (c.TryGetProperty("position", out var p)) (x, y) = Vector(p);
                 else continue;
-                ports.Add(new FluidPort(x, y, direction, positions, covers, picture, mirrored, always, flow, rank, CategoriesOf(c)));
+                ports.Add(new FluidPort(x, y, direction, positions, covers, picture, mirrored, always, flow, rank, CategoriesOf(c),
+                    Boxes: Math.Max(1, boxes.Count(b => b.TryGetProperty("production_type", out var t) && t.ValueKind == JsonValueKind.String && t.GetString() == production)))
+                {
+                    FlowDirection = FlowOf(c),
+                    Filter = filter,
+                    Box = number,
+                    HidesInfo = c.TryGetProperty("hide_connection_info", out var hide) && hide.ValueKind == JsonValueKind.True,
+                });
             }
         }
         // Heat connections: a heat pipe's, reactor's or heat interface's buffer, a heat exchanger's energy source.
@@ -186,6 +238,26 @@ public sealed record FluidPort(double X, double Y, int Direction, IReadOnlyList<
         return reach;
     }
 
+    private static PipeFlow FlowOf(JsonElement connection) =>
+        connection.TryGetProperty("flow_direction", out var f) && f.ValueKind == JsonValueKind.String
+            ? f.GetString() switch { "input" => PipeFlow.In, "output" => PipeFlow.Out, _ => PipeFlow.Both } : PipeFlow.Both;
+
+    /// <summary>
+    /// A pipe to ground's connection to its other end; null for a building without one. Kept apart from
+    /// <see cref="EntityInfo.Ports"/>, where every connection is to the next tile.
+    /// </summary>
+    public static FluidUnderground? ReadUnderground(JsonElement prototype)
+    {
+        if (!prototype.TryGetProperty("fluid_box", out var box) || box.ValueKind != JsonValueKind.Object
+            || !box.TryGetProperty("pipe_connections", out var connections) || connections.ValueKind != JsonValueKind.Array) return null;
+        foreach (var c in connections.EnumerateArray())
+            if (c.ValueKind == JsonValueKind.Object && c.TryGetProperty("connection_type", out var kind) && kind.ValueKind == JsonValueKind.String
+                && kind.GetString() == "underground")
+                return new FluidUnderground(c.TryGetProperty("direction", out var d) && d.ValueKind == JsonValueKind.Number ? d.GetInt32() : 0,
+                    UndergroundReach(prototype), CategoriesOf(c) ?? Default);
+        return null;
+    }
+
     private static IReadOnlyList<string>? CategoriesOf(JsonElement connection)
     {
         if (!connection.TryGetProperty("connection_category", out var c)) return null;
@@ -203,7 +275,7 @@ public sealed record FluidPort(double X, double Y, int Direction, IReadOnlyList<
     }
 
     /// <summary>A Sprite4Way read for each way; null when missing or empty (the foundry's placeholder pipe picture).</summary>
-    private static IReadOnlyList<SpriteLayer>[]? FourWays(JsonElement box, string key)
+    internal static IReadOnlyList<SpriteLayer>[]? FourWays(JsonElement box, string key)
     {
         if (!box.TryGetProperty(key, out var picture) || picture.ValueKind != JsonValueKind.Object) return null;
         var result = new IReadOnlyList<SpriteLayer>[4];
@@ -219,6 +291,21 @@ public sealed record FluidPort(double X, double Y, int Direction, IReadOnlyList<
     }
 }
 
+/// <summary>The way fluid goes through a connection, seen from its building.</summary>
+public enum PipeFlow { Both, In, Out }
+
+/// <summary>
+/// A pipe to ground's connection to its other end, for one facing north.
+/// </summary>
+/// <param name="Direction">The way its line runs from it (8, south).</param>
+/// <param name="Reach">How far the other end may be, in tiles.</param>
+/// <param name="Categories">It joins only one sharing a category.</param>
+public sealed record FluidUnderground(int Direction, int Reach, IReadOnlyList<string> Categories)
+{
+    /// <summary>The way its line runs, for a pipe to ground facing <paramref name="direction"/> (0 to 3: north, east, south, west).</summary>
+    public int Way(int direction) => (Direction / 4 + SpriteReader.Direction4(direction)) % 4;
+}
+
 /// <summary>
 /// The fluids a recipe takes and makes: how many of each, and the boxes they name
 /// (<c>fluidbox_index</c>, from 1 among a machine's inputs or outputs); empty when they name none.
@@ -230,11 +317,13 @@ public sealed record RecipeFluids(int Inputs, int Outputs, IReadOnlySet<int> Inp
 {
     /// <summary>
     /// The fluid a machine's input (or output) box takes with this recipe, as the game's alt mode shows it
-    /// (checked in game, 2026-12-19): the fluid naming the box; else, with none named, the box's place among
-    /// the fluids, starting over when the boxes outnumber them (plastic shows petroleum gas on both of a
-    /// chemical plant's inputs; sulfur water on the first, petroleum gas on the second). Null for none.
+    /// (checked in game, 2026-12-19 and 2026-12-29): the fluid naming the box; else, with none named, the fluids
+    /// share the boxes out in order, each fluid's boxes together and the first fluids taking those left over
+    /// (plastic shows petroleum gas on both of a chemical plant's inputs; sulfur in a cryogenic plant water on
+    /// the first two, petroleum gas on the third; five boxes and three fluids go 2, 2, 1). Null for none.
     /// </summary>
-    public string? FluidFor(char flow, int rank)
+    /// <param name="boxes">How many boxes of that kind the machine has (<see cref="FluidPort.Boxes"/>).</param>
+    public string? FluidFor(char flow, int rank, int boxes)
     {
         var fluids = flow == 'i' ? InputFluids : flow == 'o' ? OutputFluids : null;
         if (fluids is not { Count: > 0 }) return null;
@@ -244,6 +333,6 @@ public sealed record RecipeFluids(int Inputs, int Outputs, IReadOnlySet<int> Inp
             if (box == rank + 1) return name;
             named |= box > 0;
         }
-        return named ? null : fluids[rank % fluids.Count].Name;
+        return named ? null : boxes > fluids.Count ? fluids[rank * fluids.Count / boxes].Name : rank < fluids.Count ? fluids[rank].Name : null;
     }
 }

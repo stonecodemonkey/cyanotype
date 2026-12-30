@@ -13,8 +13,10 @@ namespace Blueprint.Render;
 /// <param name="Angle">The sprite's turn, clockwise in degrees.</param>
 /// <param name="Text">A filter's comparator, drawn upright in white with a dark edge, <paramref name="Size"/> tall
 /// (docs/quality-filters.md section 5).</param>
+/// <param name="Port">The fluid connection it is for, by its tile and the way it points: a pipe network under the cursor
+/// draws its own arrow there (docs/pipe-network.md section 4).</param>
 public readonly record struct AltMark(double X, double Y, double Size, IconLayer? Icon, SpriteLayer? Sprite, double Angle = 0, bool Shadow = false,
-    string? Text = null)
+    string? Text = null, (int X, int Y, int Way)? Port = null)
 {
     /// <summary>The halo reaches this share of an icon's side past each edge (30 of a 64 px icon's pixels, rounded up).</summary>
     public const double HaloReach = 0.5;
@@ -101,13 +103,14 @@ internal static class AltMarks
         foreach (var port in ports)
         {
             if (port.Flow is not ('i' or 'o') || !port.Opens(info.PortsNeedFluidRecipe, fluids)) continue;
-            if (fluids.FluidFor(port.Flow, port.Rank) is not { } fluid) continue;
+            if (fluids.FluidFor(port.Flow, port.Rank, port.Boxes) is not { } fluid) continue;
             var (px, py, way) = port.Place(e.Direction, e.Mirror);
             var (dx, dy) = way switch { 0 => (0, -1), 1 => (1, 0), 2 => (0, 1), _ => (-1, 0) };
+            var at = ((int)Math.Floor(e.X + px), (int)Math.Floor(e.Y + py), way);
             if (prototypes.FluidArrow is { } arrow)
-                marks.Add(new AltMark(e.X + px + dx * 0.5, e.Y + py + dy * 0.5, AltIcons.FluidArrow, null, arrow, way * 90 + (port.Flow == 'i' ? 180 : 0)));
+                marks.Add(new AltMark(e.X + px + dx * 0.5, e.Y + py + dy * 0.5, AltIcons.FluidArrow, null, arrow, way * 90 + (port.Flow == 'i' ? 180 : 0), Port: at));
             if (prototypes.SignalIcon("fluid", fluid) is { } icon)
-                marks.Add(new AltMark(e.X + px, e.Y + py, AltIcons.FluidIcon, icon, null, Shadow: true));
+                marks.Add(new AltMark(e.X + px, e.Y + py, AltIcons.FluidIcon, icon, null, Shadow: true, Port: at));
         }
     }
 

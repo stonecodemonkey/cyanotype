@@ -25,9 +25,16 @@ public sealed class PipeArt
             var layers = new List<SpriteLayer>();
             SpriteReader.Read(picture, 0, layers);
             if (layers.Count > 0) pieces[name] = layers;
+            foreach (string kind in new[] { Network, BadNetwork })
+                if (pictures.TryGetProperty(name + kind, out var line) && SpriteReader.ReadLayer(line, 0) is { } layer) pieces[name + kind] = [layer];
         }
         return pieces.Count > 0 ? new PipeArt(pieces) : null;
     }
+
+    private const string Network = "_visualization", BadNetwork = "_disabled_visualization";
+
+    /// <summary>The line along a pipe of that shape in a network under the cursor, white, for tinting; <paramref name="bad"/>: with crosses. Null for none.</summary>
+    public SpriteLayer? Line(string name, bool bad) => this[name + (bad ? BadNetwork : Network)] is [var layer, ..] ? layer : null;
 
     /// <summary>
     /// A heat pipe's pictures (<c>connection_sprites</c>): the same shapes under the heat pipe's own names

@@ -231,6 +231,20 @@ public sealed class BlueprintCanvas : FrameworkElement
     }
     private IReadOnlyList<(Rect Box, int Layers)> _areas = [];
 
+    /// <summary>The pipe networks under the cursor (docs/pipe-network.md), drawn over buildings and wires, under alt mode's icons; null for none.</summary>
+    public NetworkPicture? Network
+    {
+        get => _network;
+        set
+        {
+            if (ReferenceEquals(_network, value)) return;
+            _network = value;
+            InvalidateVisual();
+        }
+    }
+
+    private NetworkPicture? _network;
+
     /// <summary>
     /// The game's cursor boxes to draw, in world tiles: yellow round what is under the cursor, red
     /// where it can't be acted on, blue round what a pole in hand would power, ...
@@ -606,6 +620,7 @@ public sealed class BlueprintCanvas : FrameworkElement
                 if (scene.Items[i].Vehicle) DrawMinimap(dc, scene.Items[i]);
             DrawProblems(dc, view);
             DrawGhost(dc, sprites: false, devicePixelsPerTile: 0, far: true);
+            DrawNetwork(dc, view, s * VisualTreeHelper.GetDpi(this).DpiScaleX);
             DrawTools(dc);
             dc.Pop();
             LastImageCount = 0;
@@ -694,6 +709,7 @@ public sealed class BlueprintCanvas : FrameworkElement
         foreach (var wire in scene.Wires) dc.DrawGeometry(null, WireShadowPen, wire.Shadows);
         foreach (var wire in scene.Wires) dc.DrawGeometry(null, WirePens[(int)wire.Color], wire.Wires);
 
+        DrawNetwork(dc, view, devicePixelsPerTile);
         if (_altMode && _icons is not null) images += DrawAlt(dc, items, devicePixelsPerTile);
 
         DrawTools(dc);
@@ -716,7 +732,7 @@ public sealed class BlueprintCanvas : FrameworkElement
         int images = 0;
         foreach (int i in _visible)
             foreach (var mark in items[i].Alt ?? [])
-                if (mark is { Shadow: true, Icon: { } icon } && _icons!.Shadow(icon) is { } shadow)
+                if (mark is { Shadow: true, Icon: { } icon } && !Replaced(mark) && _icons!.Shadow(icon) is { } shadow)
                 {
                     double side = mark.Size * (1 + 2 * AltMark.HaloReach);
                     dc.DrawImage(shadow, new Rect(mark.X - side / 2, mark.Y - side / 2, side, side));
@@ -725,6 +741,7 @@ public sealed class BlueprintCanvas : FrameworkElement
         foreach (int i in _visible)
             foreach (var mark in items[i].Alt ?? [])
             {
+                if (Replaced(mark)) continue;
                 if (mark.Icon is { } icon)
                 {
                     if (_icons!.Get(icon, mark.Size * devicePixelsPerTile) is { } image)
@@ -768,6 +785,41 @@ public sealed class BlueprintCanvas : FrameworkElement
             }
         }
         return images;
+    }
+
+    /// <summary>The pipe network under the cursor draws its own arrow, or fluid icon, at this mark's connection.</summary>
+    private bool Replaced(in AltMark mark) => _network is not null && mark.Port is { } port
+        && (mark.Icon is null ? _network.Arrows : _network.IconsAt).Contains(port);
+
+    /// <summary>The pipe networks under the cursor: lines, boxes, drops and arrows, then the icons where fluids meet. Drawn in world tiles.</summary>
+    private void DrawNetwork(DrawingContext dc, Rect view, double devicePixelsPerTile)
+    {
+        if (_network is not { } network) return;
+        var near = view;
+        near.Inflate(1, 1);
+        foreach (var (from, to, color) in network.Lines)
+        {
+            var pen = new Pen(new SolidColorBrush(Color.FromRgb((byte)(color.R * 255), (byte)(color.G * 255), (byte)(color.B * 255))), NetworkPicture.LineWidth);
+            pen.Freeze();
+            dc.DrawLine(pen, from, to);
+        }
+        foreach (var (box, art, angle) in network.Boxes)
+        {
+            if (!near.IntersectsWith(box)) continue;
+            if (angle != 0) dc.PushTransform(new RotateTransform(angle, box.X + box.Width / 2, box.Y + box.Height / 2));
+            DrawCursorBox(dc, box, art);
+            if (angle != 0) dc.Pop();
+        }
+        foreach (var (x, y, layer) in network.Sprites)
+            if (near.Contains(x, y) && _sprites?.Get(layer) is { } image) DrawLayer(dc, image, x, y, layer);
+        foreach (var mark in network.Icons)
+        {
+            if (!near.Contains(mark.X, mark.Y) || mark.Icon is not { } icon || _icons is null) continue;
+            double side = mark.Size * (1 + 2 * AltMark.HaloReach);
+            if (_icons.Shadow(icon) is { } shadow) dc.DrawImage(shadow, new Rect(mark.X - side / 2, mark.Y - side / 2, side, side));
+            if (_icons.Get(icon, mark.Size * devicePixelsPerTile) is { } picture)
+                dc.DrawImage(picture, new Rect(mark.X - mark.Size / 2, mark.Y - mark.Size / 2, mark.Size, mark.Size));
+        }
     }
 
     /// <summary>Buildings refused or not buildable yet, tinted. Drawn in world tiles.</summary>

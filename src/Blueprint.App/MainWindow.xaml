@@ -63,6 +63,8 @@
             <Separator x:Name="FrameSeparator" Visibility="Collapsed" />
             <StatusBarItem x:Name="RailLayerItem" Visibility="Collapsed"><TextBlock x:Name="RailLayerText" /></StatusBarItem>
             <Separator x:Name="RailLayerSeparator" Visibility="Collapsed" />
+            <StatusBarItem x:Name="PipelineItem" Visibility="Collapsed"><TextBlock x:Name="PipelineText" /></StatusBarItem>
+            <Separator x:Name="PipelineSeparator" Visibility="Collapsed" />
             <StatusBarItem><TextBlock x:Name="MessageText" /></StatusBarItem>
         </StatusBar>
         <Grid>

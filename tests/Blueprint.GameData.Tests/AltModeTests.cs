@@ -72,16 +72,25 @@ public sealed class AltModeTests
         var p = Load();
         // Plastic takes one fluid: both of a chemical plant's inputs show it.
         var plastic = p.FluidsOf("plastic-bar")!;
-        Assert.AreEqual("petroleum-gas", plastic.FluidFor('i', 0));
-        Assert.AreEqual("petroleum-gas", plastic.FluidFor('i', 1));
-        Assert.IsNull(plastic.FluidFor('o', 0));
+        Assert.AreEqual("petroleum-gas", plastic.FluidFor('i', 0, 2));
+        Assert.AreEqual("petroleum-gas", plastic.FluidFor('i', 1, 2));
+        Assert.IsNull(plastic.FluidFor('o', 0, 2));
         // Sulfur: water on the first input, petroleum gas on the second.
         var sulfur = p.FluidsOf("sulfur")!;
-        Assert.AreEqual("water", sulfur.FluidFor('i', 0));
-        Assert.AreEqual("petroleum-gas", sulfur.FluidFor('i', 1));
+        Assert.AreEqual("water", sulfur.FluidFor('i', 0, 2));
+        Assert.AreEqual("petroleum-gas", sulfur.FluidFor('i', 1, 2));
+        // In a cryogenic plant's three inputs the first fluid takes two, side by side; the plant says it has three.
+        Assert.AreEqual("water water petroleum-gas", string.Join(" ", p.Find("cryogenic-plant")!.Ports!.Where(x => x.Flow == 'i').Select(x => sulfur.FluidFor('i', x.Rank, x.Boxes))));
+        // Five boxes, measured with a machine made for it (tools/pipe-network-probe): 3 and 2; 2, 2 and 1; 2, 1, 1 and 1.
+        foreach (string shares in (string[])["00000", "00011", "00112", "00123", "01234"])
+        {
+            int count = shares[^1] - '0' + 1;
+            var made = new RecipeFluids(count, 0, new HashSet<int>(), new HashSet<int>(), [.. Enumerable.Range(0, count).Select(k => (k.ToString(), 0))]);
+            Assert.AreEqual(shares, string.Concat(Enumerable.Range(0, 5).Select(r => made.FluidFor('i', r, 5))));
+        }
         // Basic oil processing names its boxes: crude oil into the refinery's second input only.
         var basic = p.FluidsOf("basic-oil-processing")!;
-        Assert.IsNull(basic.FluidFor('i', 0));
-        Assert.AreEqual("crude-oil", basic.FluidFor('i', 1));
+        Assert.IsNull(basic.FluidFor('i', 0, 2));
+        Assert.AreEqual("crude-oil", basic.FluidFor('i', 1, 2));
     }
 }
