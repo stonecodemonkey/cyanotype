@@ -167,6 +167,15 @@ public sealed class Scene
     /// <summary>The pipes by tile (pipes and infinity pipes), for working out pipe shapes.</summary>
     public IReadOnlyDictionary<(int X, int Y), PipeAt> Pipes { get; private init; } = new Dictionary<(int X, int Y), PipeAt>();
 
+    /// <summary>Fusion reactors' connections to their neighbours, for working out their ends (<see cref="ReactorLinks"/>).</summary>
+    public IReadOnlyDictionary<(long X, long Y, int Way), ReactorLinks.Link> ReactorEnds { get; private init; } = new Dictionary<(long X, long Y, int Way), ReactorLinks.Link>();
+
+    private static void AddReactorEnds(Dictionary<(long X, long Y, int Way), ReactorLinks.Link> into, Format.BlueprintEntity e, Prototypes? prototypes)
+    {
+        if (prototypes?.Find(e.Name)?.Links is not { } links) return;
+        foreach (var (key, link) in links.Placed(e.X, e.Y, e.Direction)) into[key] = link;
+    }
+
     private Lazy<PipeNetworks> _networks = new(() => PipeNetworks.None);
 
     /// <summary>The pipe networks (docs/pipe-network.md), worked out the first time they are asked for.</summary>
@@ -443,8 +452,10 @@ public sealed class Scene
         var pipes = new Dictionary<(int X, int Y), PipeAt>();
         var walls = new Dictionary<(int X, int Y), WallAt>();
         var railEnds = new Dictionary<(long, long, bool), int>();
+        var reactorEnds = new Dictionary<(long X, long Y, int Way), ReactorLinks.Link>();
         for (int i = 0; i < entities.Count; i++)
         {
+            AddReactorEnds(reactorEnds, entities[i], prototypes);
             AddPorts(ports, entities[i], prototypes);
             AddPipe(pipes, i, entities[i], prototypes);
             AddWall(walls, i, entities[i], prototypes);
@@ -485,7 +496,8 @@ public sealed class Scene
         var straightAt = StraightAt(entities, prototypes);
         for (int i = 0; i < items.Length; i++)
             items[i] = Layout(entities[i], prototypes, onPlatform, circuitWired.Contains(entities[i].EntityNumber), at, ports.Contains, pipeAt, wallAt,
-                facings.TryGetValue(entities[i].EntityNumber, out int picture) ? picture : null, railAt, track, signalTurn, straightAt, below);
+                facings.TryGetValue(entities[i].EntityNumber, out int picture) ? picture : null, railAt, track, signalTurn, straightAt, below,
+                reactorEnds.GetValueOrDefault);
         Mark?.Invoke("layout");
         AddConnections(items, entities, prototypes, onPlatform);
         AddBeltReaders(items, entities, prototypes, circuitWired, at);
@@ -500,6 +512,7 @@ public sealed class Scene
             Conveyors = conveyors,
             Ports = ports,
             Pipes = pipes,
+            ReactorEnds = reactorEnds,
             Walls = walls,
             RailEnds = railEnds,
             SignalSpots = signalSpots,
@@ -786,6 +799,11 @@ public sealed class Scene
         Func<int, int, WallAt?> wallAt = (x, y) => handWalls.TryGetValue((x, y), out var h) ? h
             : placedWalls is not null && placedWalls.TryGetValue((x, y), out var p) ? p : null;
 
+        var handEnds = new Dictionary<(long X, long Y, int Way), ReactorLinks.Link>();
+        foreach (var e in entities) AddReactorEnds(handEnds, e, prototypes);
+        var placedEnds = scene?.ReactorEnds;
+        Func<(long X, long Y, int Way), ReactorLinks.Link?> reactorEnd = key => handEnds.GetValueOrDefault(key) ?? placedEnds?.GetValueOrDefault(key);
+
         var handRails = new Dictionary<(long, long, bool), int>();
         for (int k = 0; k < entities.Count; k++) AddRailEnds(handRails, entities[k], prototypes);
         var placedRails = scene?.RailEnds;
@@ -801,7 +819,7 @@ public sealed class Scene
         var parts = new List<GhostPart>();
         foreach (var e in entities)
         {
-            var it = Layout(e, prototypes, platform, wired: false, at, joined, pipeAt, wallAt, railEnds: railAt, track: track, signalTurn: signalTurn);
+            var it = Layout(e, prototypes, platform, wired: false, at, joined, pipeAt, wallAt, railEnds: railAt, track: track, signalTurn: signalTurn, reactorEnd: reactorEnd);
             // Elevated track and signals on it show their box where they are drawn, 3 tiles up.
             double up = RailOf(e, prototypes?.Find(e.Name)) is { Elevated: true } || IsElevated(e) ? Rails.ElevatedHeight : 0;
             parts.Add(new GhostPart(it.PosX, it.PosY, it.Sprites, it.Icon, it.IconSize, new Rect(it.X, it.Y - up, it.W, it.H), it.Facing, QualityIcon: it.QualityIcon,
@@ -854,7 +872,7 @@ public sealed class Scene
                 var e = blueprint.Entities[i];
                 if (prototypes.Find(e.Name) is not { Ports: not null }) continue;
                 wired ??= CircuitWired(blueprint);
-                var again = Layout(e, prototypes, platform, wired.Contains(e.EntityNumber), at, joined, pipeAt, wallAt);
+                var again = Layout(e, prototypes, platform, wired.Contains(e.EntityNumber), at, joined, pipeAt, wallAt, reactorEnd: reactorEnd);
                 ref readonly var it = ref scene.Items[i];
                 if (again.Sprites is null || it.Sprites is { } now && now.SequenceEqual(again.Sprites)) continue;
                 parts.Add(new GhostPart(it.PosX, it.PosY, again.Sprites, null, 0, new Rect(it.X, it.Y, it.W, it.H), Solid: true));
@@ -890,7 +908,8 @@ public sealed class Scene
         Func<int, int, Conveyor?>? conveyors = null, Func<(int X, int Y, int Way, string Category), bool>? joined = null,
         Func<int, int, EntityInfo?>? pipes = null, Func<int, int, WallAt?>? walls = null, int? picture = null,
         Func<RailEnd, int>? railEnds = null, TrainTrack? track = null, Func<double, double, int, int?>? signalTurn = null,
-        Func<double, double, bool, RailPiece?>? straightAt = null, ISet<Format.BlueprintEntity>? below = null)
+        Func<double, double, bool, RailPiece?>? straightAt = null, ISet<Format.BlueprintEntity>? below = null,
+        Func<(long X, long Y, int Way), ReactorLinks.Link?>? reactorEnd = null)
     {
         EntityInfo? info = prototypes?.Find(e.Name);
         int dir4 = picture ?? SpriteReader.Direction4(e.Direction); // a pole's picture follows its wires
@@ -933,6 +952,19 @@ public sealed class Scene
         if (info?.Type == "train-stop" && item.Sprites is { } stop && ColorOf(e) is { } stopColour)
             item.Sprites = stop.Select(l => l.Overlay ? l with { Tint = stopColour } : l).ToList();
         if (info is not null && ConveyorSprites(e, info, conveyors ?? ((_, _) => null)) is { } pieces) item.Sprites = pieces;
+        if (info?.Links is { } links && item.Sprites is not null)
+            item.Sprites = [.. item.Sprites, .. links.Layers(e.X, e.Y, e.Direction, reactorEnd ?? (_ => null))];
+        if (info?.InputArms?[dir4] is { } arms && item.Sprites is not null && joined is not null)
+        {
+            int input = 0;
+            foreach (var (x, y, way, port, _) in FluidPort.Placed(e, info, prototypes!))
+            {
+                if (port.Flow != 'i') continue;
+                var (sx, sy) = FluidPort.Step(way);
+                if (input < arms.Length && Joins(joined, x + sx, y + sy, (way + 2) % 4, port)) item.Sprites = [.. item.Sprites, .. arms[input]];
+                input++;
+            }
+        }
         if (info?.Pipe is not null && PipeSprites(e, info, joined ?? (_ => false), pipes ?? ((_, _) => null)) is { } pipe) item.Sprites = pipe;
         if (info is { Wall: not null } or { Gate: not null } && WallSprites(e, info, walls ?? ((_, _) => null), straightAt) is { } wallLayers)
             // a wired wall shows its circuit connector, as the game draws it (the stage C check's Safe Crossing)

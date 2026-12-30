@@ -29,7 +29,7 @@ Asked by the user (2026-12-25), after M5: has the designer reached parity with t
 
 ### D. Looks
 
-11. **Next release (the user, 2026-12-26: cosmetics; [backlog.md](backlog.md)).** Agricultural tower without its crane; asteroid collector without its arms; display panel blank (the game draws its icon and text); fusion reactor's links to neighbours; roboport `base_patch`; pump `glass_pictures`/`fluid_animation`; loaders' and linked belts' structure (hidden types).
+11. **Next release (the user, 2026-12-26: cosmetics; [backlog.md](backlog.md)).** Agricultural tower without its crane; asteroid collector without its arms; display panel blank (the game draws its icon and text); ~~fusion reactor's links to neighbours~~ (done 2026-12-29); roboport `base_patch`; pump `glass_pictures`/`fluid_animation`; loaders' and linked belts' structure (hidden types).
 12. **Next release (the user, 2026-12-26: cosmetics; [backlog.md](backlog.md)).** Alt mode leftovers (m4-plan): pump and fluid arrows, the blacklist mark, alt mode on a blueprint in hand, multi-layer icons, train stop names, loader, wagon and lane-splitter filters.
 
 ### E. Low impact
@@ -67,7 +67,7 @@ Read-only audit, 2026-12-25, branch `m0-speed-spike` at `8e01b52`. Sources: the 
 | status | types |
 |---|---|
 | done (sprites as the game's, game's place rules, turn/flip checked in game) | 64 |
-| partial (drawn, but a visible part of the game's look is missing, or one rule is off) | 8: agricultural-tower, asteroid-collector, fusion-reactor, display-panel, cargo-bay (unloading bay), roboport, lane-splitter (unknown look), arithmetic/decider symbols (unknown) |
+| partial (drawn, but a visible part of the game's look is missing, or one rule is off) | 8 (7 since 2026-12-29: fusion-reactor done): agricultural-tower, asteroid-collector, fusion-reactor, display-panel, cargo-bay (unloading bay), roboport, lane-splitter (unknown look), arithmetic/decider symbols (unknown) |
 | generic (icon + box only) | 5: car, spider-vehicle, loader (incl. loader-1x1), linked-belt, plant |
 | out of scope / correct to exclude | robots (construction, logistic, combat): never in blueprints, excluded (`NotInBlueprints`, `SpecialTypes`); the crash-site wrecks are `not-blueprintable` |
 | unknown | plant (whether blueprints can hold planted trees; m4-design §4 says it is still to check); combinator operator symbols at rest |
@@ -152,7 +152,7 @@ Draw / place / turn+flip / alt: D = done, P = partial, G = generic icon+box, M =
 3. **Agricultural tower without its crane.** `crane.parts` is not drawn. Common on Gleba.
 4. **Asteroid collector without its arms.** `below_arm_pictures`, `below_ground_pictures`, `arm_head_*` and `arm_link` are not drawn. Common on every platform.
 5. **Display panel doesn't show its chosen icon or text in the world.** The game draws them; in the designer the panel looks blank.
-6. **Fusion reactor's connection graphics (plasma links to generators and reactors) not drawn.** `connections_graphics` and `direction_to_connections_graphics` are never read. Late game.
+6. **Fusion reactor's connection graphics (plasma links to generators and reactors) not drawn.** `connections_graphics` and `direction_to_connections_graphics` are never read. Late game. **Fixed 2026-12-29** (`ReactorLinks`): the links are part of the body, so the reactor had holes; a generator's arms (`fluid_input_graphics`) too, drawn where an input is joined.
 7. **Train stop names**: the game's station name label isn't drawn (alt). Unknown whether it's wanted in the designer.
 8. **Alt-mode leftovers** (m4-plan step 1 "not yet", still open): pump and fluid arrows, the filter blacklist mark, alt on a blueprint in hand, multi-layer icons. Not found: loader and wagon filters in alt, lane-splitter alt, requester requests (unknown whether the game shows these on ghosts).
 9. **Roboport `base_patch`, pump `glass_pictures`/`fluid_animation`**: minor missing layers.
