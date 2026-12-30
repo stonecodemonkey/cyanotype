@@ -85,7 +85,7 @@ public static class EntityGraphics
         Add(["picture_set"], "land-mine");
         Add(["graphics_set.picture", "graphics_set.animation"], "cargo-landing-pad", "space-platform-hub", "cargo-bay");
         Add(["graphics_set.structure"], "fusion-reactor");
-        Add(["graphics_set.{dir}_graphics_set.animation"], "fusion-generator");
+        Add(["graphics_set.{dir}_graphics_set.animation"], "fusion-generator"); // its inputs' arms: ReadInputs
         Add(["shadow_sprite", "door_back_sprite", "door_front_sprite", "base_day_sprite", "base_front_sprite"], "rocket-silo");
         return t;
     }
@@ -164,6 +164,28 @@ public static class EntityGraphics
         copy["graphics_set"] = System.Text.Json.Nodes.JsonNode.Parse(flipped.GetRawText());
         using var doc = JsonDocument.Parse(copy.ToJsonString());
         return Read(type, doc.RootElement.Clone());
+    }
+
+    /// <summary>
+    /// A fusion generator's arms (<c>fluid_input_graphics</c>), by direction and then by input connection in the prototype's
+    /// order: the game draws each only where something joins that input (its screenshots, 2026-12-29). Null for none.
+    /// </summary>
+    public static IReadOnlyList<SpriteLayer>[][]? ReadInputs(JsonElement prototype)
+    {
+        var result = new IReadOnlyList<SpriteLayer>[4][];
+        for (int dir = 0; dir < 4; dir++)
+        {
+            result[dir] = [];
+            foreach (var list in Walk(prototype, ["graphics_set", "{dir}_graphics_set", "fluid_input_graphics"], 0, dir))
+                if (list.ValueKind == JsonValueKind.Array)
+                    result[dir] = [.. list.EnumerateArray().Select(input =>
+                    {
+                        var layers = new List<SpriteLayer>();
+                        if (input.ValueKind == JsonValueKind.Object && input.TryGetProperty("sprite", out var sprite)) SpriteReader.Read(sprite, 0, layers);
+                        return (IReadOnlyList<SpriteLayer>)layers;
+                    })];
+        }
+        return result.Any(d => d.Any(l => l.Count > 0)) ? result : null;
     }
 
     /// <summary>The layers on a space platform, or null when the type looks the same there.</summary>

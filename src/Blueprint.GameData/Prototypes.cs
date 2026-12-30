@@ -91,6 +91,12 @@ public sealed record EntityInfo(string Name, string Type, Box CollisionBox, IRea
     /// <summary>Whether beacons affect it (<see cref="BeaconAreas"/>).</summary>
     public bool TakesBeacons { get; init; }
 
+    /// <summary>A fusion reactor's ends, drawn by its neighbours; else null.</summary>
+    public ReactorLinks? Links { get; init; }
+
+    /// <summary>A fusion generator's arms, by direction and input connection, each drawn where that input is joined; else null.</summary>
+    public IReadOnlyList<SpriteLayer>[][]? InputArms { get; init; }
+
     /// <summary>A pipe to ground's connection to its other end; else null.</summary>
     public FluidUnderground? Underpipe { get; init; }
 
@@ -706,6 +712,8 @@ public sealed class Prototypes
                 {
                     Reach = BeaconAreas.ReadReach(type.Name, p),
                     TakesBeacons = BeaconAreas.ReadTakes(type.Name, p),
+                    Links = placeable && type.Name == "fusion-reactor" ? ReactorLinks.Read(p) : null,
+                    InputArms = placeable && type.Name == "fusion-generator" ? EntityGraphics.ReadInputs(p) : null,
                     Underpipe = placeable && type.Name == "pipe-to-ground" ? FluidPort.ReadUnderground(p) : null,
                     UnderpipeLine = placeable && type.Name == "pipe-to-ground" ? FluidPort.FourWays(p, "visualization") : null,
                     UnderpipeBadLine = placeable && type.Name == "pipe-to-ground" ? FluidPort.FourWays(p, "disabled_visualization") : null,

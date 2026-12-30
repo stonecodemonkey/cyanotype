@@ -255,6 +255,6 @@ on the 4,695-entity platform: under 20 ms to work out all its networks, and unde
 - **Against the game's pictures:** 21 of §3's cases, side by side: where the game draws a network, lines, dashes, corners, arrows and
   colours are the same; §1's table and §6's marks differ by design, as does a pipeline whose fluid no building says (grey).
   What differs was so before: a machine without a recipe (boiler, steam engine, fusion reactor) has no blue arrows or fluid
-  icons in alt mode, and the fusion reactor's links aren't drawn ([backlog.md](backlog.md), "Looks and alt mode").
+  icons in alt mode ([backlog.md](backlog.md), "Looks and alt mode").
 - **Speed** on the 4,695-entity platform (`--time-edits`): all networks in 6 ms (16 ms the first time); the largest one, 112
   buildings, adds 1 ms a frame.
