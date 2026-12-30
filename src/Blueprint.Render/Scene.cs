@@ -167,6 +167,28 @@ public sealed class Scene
     /// <summary>The pipes by tile (pipes and infinity pipes), for working out pipe shapes.</summary>
     public IReadOnlyDictionary<(int X, int Y), PipeAt> Pipes { get; private init; } = new Dictionary<(int X, int Y), PipeAt>();
 
+    private Lazy<PipeNetworks> _networks = new(() => PipeNetworks.None);
+
+    /// <summary>The pipe networks (docs/pipe-network.md), worked out the first time they are asked for.</summary>
+    public PipeNetworks Networks => _networks.Value;
+
+    /// <summary>Which tiles of a platform have foundation; null when the blueprint holds none, which says nothing about gaps.</summary>
+    private static Func<int, int, bool>? FoundationOf(Format.Blueprint blueprint)
+    {
+        var tiles = new HashSet<(int X, int Y)>();
+        bool any = false;
+        foreach (var tile in blueprint.Tiles)
+        {
+            tiles.Add((tile.X, tile.Y));
+            any |= tile.Name == "space-platform-foundation";
+        }
+        return any ? (x, y) => tiles.Contains((x, y)) : null;
+    }
+
+    /// <summary>The name of the picture a pipe is drawn with (<see cref="PipeShapes.Name"/>); null for anything else.</summary>
+    internal string? PipeShape(Format.BlueprintEntity e, EntityInfo info) =>
+        info.Pipe is null ? null : PipeShapeOf(e, info, Ports.Contains, (x, y) => Pipes.TryGetValue((x, y), out var p) ? p.Info : null);
+
     /// <summary>The walls and gates by tile, for working out their pictures.</summary>
     public IReadOnlyDictionary<(int X, int Y), WallAt> Walls { get; private init; } = new Dictionary<(int X, int Y), WallAt>();
 
@@ -483,6 +505,8 @@ public sealed class Scene
             SignalSpots = signalSpots,
             RailLines = railLines,
             ElevatedRailLines = elevatedLines,
+            _networks = new Lazy<PipeNetworks>(() => prototypes is null ? PipeNetworks.None
+                : PipeNetworks.Build(entities, prototypes, onPlatform ? FoundationOf(blueprint) : null)),
         };
     }
 
@@ -622,6 +646,13 @@ public sealed class Scene
     private static IReadOnlyList<SpriteLayer>? PipeSprites(Format.BlueprintEntity e, EntityInfo info,
         Func<(int X, int Y, int Way, string Category), bool> joined, Func<int, int, EntityInfo?> pipes)
     {
+        string name = PipeShapeOf(e, info, joined, pipes);
+        return info.Pipe![name] ?? info.Pipe[name.Replace("_window", "")]; // heat pipes have no windows
+    }
+
+    private static string PipeShapeOf(Format.BlueprintEntity e, EntityInfo info,
+        Func<(int X, int Y, int Way, string Category), bool> joined, Func<int, int, EntityInfo?> pipes)
+    {
         int x = (int)Math.Floor(e.X), y = (int)Math.Floor(e.Y);
         int joins = PipeJoins(x, y, info, joined);
         bool window = false;
@@ -630,7 +661,7 @@ public sealed class Scene
             var (dx, dy) = joins == (PipeShapes.Up | PipeShapes.Down) ? (0, 1) : (1, 0);
             window = PipeShapes.Window(x, y, Straight(x - dx, y - dy), Straight(x + dx, y + dy));
         }
-        return info.Pipe![PipeShapes.Name(joins, window)] ?? info.Pipe[PipeShapes.Name(joins, false)]; // heat pipes have no windows
+        return PipeShapes.Name(joins, window);
 
         bool Straight(int px, int py) => pipes(px, py) is { } other && PipeJoins(px, py, other, joined) == joins;
     }
@@ -642,29 +673,10 @@ public sealed class Scene
     public static bool IsExit(Format.BlueprintEntity e) =>
         e.Json["type"] is System.Text.Json.Nodes.JsonValue t && t.TryGetValue(out string? s) && s == "output";
 
-    /// <summary>
-    /// A building's fluid connections where it stands: the tile each is on (from its centre's), the way it
-    /// points, the connection, and whether it is open (<see cref="FluidPort.Opens"/>: a crafting machine's
-    /// recipe opens some). A machine with no connections without a fluid recipe has only the open ones;
-    /// a chemical plant or refinery keeps the rest, closed, and still draws their pipe ends, as the game does.
-    /// </summary>
-    private static IEnumerable<(int X, int Y, int Way, FluidPort Port, bool Open)> PortsOf(Format.BlueprintEntity e, EntityInfo info, Prototypes prototypes)
-    {
-        if (info.Ports is not { } ports) yield break;
-        var recipe = prototypes.FluidsOf(e.Json["recipe"]?.ToString());
-        foreach (var port in ports)
-        {
-            bool open = port.Opens(info.PortsNeedFluidRecipe, recipe);
-            if (!open && info.PortsNeedFluidRecipe) continue;
-            var (x, y, way) = port.Place(e.Direction, e.Mirror);
-            yield return ((int)Math.Floor(e.X + x), (int)Math.Floor(e.Y + y), way, port, open);
-        }
-    }
-
     private static void AddPorts(HashSet<(int X, int Y, int Way, string Category)> into, Format.BlueprintEntity e, Prototypes? prototypes)
     {
         if (prototypes?.Find(e.Name) is not { } info) return;
-        foreach (var (x, y, way, port, open) in PortsOf(e, info, prototypes))
+        foreach (var (x, y, way, port, open) in FluidPort.Placed(e, info, prototypes))
             if (open)
                 foreach (var category in port.JoinsBy) into.Add((x, y, way, category));
     }
@@ -679,7 +691,7 @@ public sealed class Scene
         Func<(int X, int Y, int Way, string Category), bool> joined)
     {
         List<SpriteLayer>? result = null;
-        foreach (var (x, y, way, port, isOpen) in PortsOf(e, info, prototypes))
+        foreach (var (x, y, way, port, isOpen) in FluidPort.Placed(e, info, prototypes))
         {
             var (sx, sy) = FluidPort.Step(way);
             var picture = e.Mirror && port.MirroredPicture is { } mirrored ? mirrored : port.Picture;

@@ -90,6 +90,15 @@ public sealed record EntityInfo(string Name, string Type, Box CollisionBox, IRea
 
     /// <summary>Whether beacons affect it (<see cref="BeaconAreas"/>).</summary>
     public bool TakesBeacons { get; init; }
+
+    /// <summary>A pipe to ground's connection to its other end; else null.</summary>
+    public FluidUnderground? Underpipe { get; init; }
+
+    /// <summary>A pipe to ground's line in a network under the cursor, per direction, white, for tinting; else null.</summary>
+    public IReadOnlyList<SpriteLayer>[]? UnderpipeLine { get; init; }
+
+    /// <summary>The same with crosses, for a network that can't work.</summary>
+    public IReadOnlyList<SpriteLayer>[]? UnderpipeBadLine { get; init; }
 }
 
 /// <summary>
@@ -417,6 +426,27 @@ public sealed class Prototypes
     /// <summary>Alt mode's arrow at a connection fluid goes both ways through (<c>fluid_indication_arrow_both_ways</c>).</summary>
     public SpriteLayer? FluidArrowBothWays { get; private set; }
 
+    /// <summary>A pipe network's arrow at a machine's connection (<c>fluid_visualization_connection</c>): white, for tinting; it points up.</summary>
+    public SpriteLayer? NetworkArrow { get; private set; }
+
+    /// <summary>The same where fluid goes both ways (<c>..._both_ways</c>).</summary>
+    public SpriteLayer? NetworkArrowBothWays { get; private set; }
+
+    /// <summary>A pipe network's dash on each tile between two pipes to ground (<c>..._underground</c>): white, for tinting; it runs north to south.</summary>
+    public SpriteLayer? NetworkUnderground { get; private set; }
+
+    /// <summary>The red drop where two fluids meet (<c>fluid_mixing_icon</c>).</summary>
+    public SpriteLayer? FluidMixing { get; private set; }
+
+    private readonly Dictionary<string, Tint> _fluidColors = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The colour the game shows a fluid's network in: its <c>base_color</c> with the saturation less 0.1 and the value 0.8
+    /// (measured on nine fluids, docs/pipe-network.md §4); grey when no fluid is known.
+    /// </summary>
+    public Tint NetworkColor(string? fluid) =>
+        fluid is not null && _fluidColors.TryGetValue(fluid, out var c) ? PipeNetworks.ColorOf(c) : PipeNetworks.UnknownColor;
+
     /// <summary>The colours blocks of track show in with a signal in hand (<c>utility-constants.rail_segment_colors</c>), in the game's order.</summary>
     public IReadOnlyList<Tint> RailSegmentColors { get; private set; } = [];
 
@@ -676,6 +706,9 @@ public sealed class Prototypes
                 {
                     Reach = BeaconAreas.ReadReach(type.Name, p),
                     TakesBeacons = BeaconAreas.ReadTakes(type.Name, p),
+                    Underpipe = placeable && type.Name == "pipe-to-ground" ? FluidPort.ReadUnderground(p) : null,
+                    UnderpipeLine = placeable && type.Name == "pipe-to-ground" ? FluidPort.FourWays(p, "visualization") : null,
+                    UnderpipeBadLine = placeable && type.Name == "pipe-to-ground" ? FluidPort.FourWays(p, "disabled_visualization") : null,
                 });
             }
         }
@@ -708,6 +741,13 @@ public sealed class Prototypes
         result.IndicationLine = ReadUtilitySprite(raw, "indication_line");
         result.FluidArrow = ReadUtilitySprite(raw, "fluid_indication_arrow");
         result.FluidArrowBothWays = ReadUtilitySprite(raw, "fluid_indication_arrow_both_ways");
+        result.NetworkArrow = ReadUtilitySprite(raw, "fluid_visualization_connection");
+        result.NetworkArrowBothWays = ReadUtilitySprite(raw, "fluid_visualization_connection_both_ways");
+        result.NetworkUnderground = ReadUtilitySprite(raw, "fluid_visualization_connection_underground");
+        result.FluidMixing = ReadUtilitySprite(raw, "fluid_mixing_icon");
+        if (raw.TryGetProperty("fluid", out var fluids) && fluids.ValueKind == JsonValueKind.Object)
+            foreach (var fluid in fluids.EnumerateObject())
+                if (fluid.Value.TryGetProperty("base_color", out var baseColor)) result._fluidColors[fluid.Name] = SpriteReader.ReadColor(baseColor);
         result.SignalSpotMark = ReadUtilitySprite(raw, "rail_signal_placement_indicator");
         result.ClosedSignalSpotMark = ReadUtilitySprite(raw, "grey_rail_signal_placement_indicator");
         result.StopSpotMark = ReadUtilitySprite(raw, "train_stop_placement_indicator");

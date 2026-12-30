@@ -108,6 +108,33 @@ public partial class MainWindow
         Time("view drawn, zoom 16", () => { }, Draw);
         Time("view drawn, zoom 4 (icons)", () => Canvas.CenterOn(new Point(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2), 4), Draw,
             () => Canvas.CenterOn(new Point(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2), 16));
+        {
+            // The pipe networks (docs/pipe-network.md section 5): all of them worked out, then the largest shown.
+            Scene Fresh() => Scene.Build(_history.Blueprint, _prototypes, Canvas.Scene?.Tiles, _surface?.Platform);
+            Scene laid = Fresh();
+            Time("pipe networks worked out", () => laid = Fresh(), () => _ = laid.Networks);
+            if (laid.Networks.All.MaxBy(n => n.Connections.Count) is { } largest)
+            {
+                NetworkPicture? picture = null;
+                Time($"largest network's picture ({largest.Buildings.Count})", () => { }, () => picture = NetworkPicture.Of([largest], -1, laid, _history.Blueprint.Entities, _prototypes!));
+                Canvas.Network = picture;
+                Redraw(); // its sprites are cut the first time
+                await Task.Delay(1000);
+                // Render alone shows the last drawing made: laid out again, the canvas draws anew.
+                void Redraw() { Canvas.InvalidateVisual(); Canvas.UpdateLayout(); Draw(); }
+                var middleOf = largest.Connections[largest.Connections.Count / 2];
+                foreach (int zoom in new[] { 16, 4 })
+                {
+                    Canvas.CenterOn(new Point(middleOf.X, middleOf.Y), zoom);
+                    Canvas.Network = null;
+                    Time($"view drawn, zoom {zoom}, no network", () => { }, Redraw);
+                    Canvas.Network = picture;
+                    Time($"view drawn, zoom {zoom}, largest shown", () => { }, Redraw);
+                }
+                Canvas.Network = null;
+                Canvas.CenterOn(new Point(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2), 16);
+            }
+        }
         Time("ghost of a belt in hand", () => { Take("transport-belt"); _mouseWorld = spot; }, UpdateGhost);
         Time("belt placed (click)", () => { Take("transport-belt"); _mouseWorld = spot; }, () => Place(spot, first: true), () => Undo());
         Time("undo of a placed belt", () => { Take("transport-belt"); Place(spot, first: true); }, () => Undo());

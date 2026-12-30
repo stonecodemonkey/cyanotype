@@ -1,6 +1,6 @@
 # A pipe's network under the cursor
 
-Draft 5, 2026-12-29: measured in the game (§3), with the user's answers (§6), reviewed three rounds. **Approved by the user (2026-12-29).**
+Draft 5, 2026-12-29: measured in the game (§3), with the user's answers (§6), reviewed three rounds. **Approved by the user (2026-12-29)**. Built and tested by the user, 2026-12-29 (§9).
 
 The wish (the user, 2026-12-29): hovering over a pipe should show the pipe network.
 
@@ -243,3 +243,18 @@ on the 4,695-entity platform: under 20 ms to work out all its networks, and unde
 - The 320-tile limit ([backlog.md](backlog.md)). The game always draws such a pipeline in red with crosses, hovered or not.
   Once that is built, the drops and boxes tell a mixed network from an overlong one.
 - The hand's own pairing of pipes to ground, which doesn't look for gaps in the foundation.
+
+## 9. As built, 2026-12-29
+
+`PipeNetworks` and `PipeStatus` (GameData), `NetworkPicture` (Render), `MainWindow.PipeNetwork.cs`. `FluidPort.Placed` took over
+`Scene.PortsOf`.
+
+- **Against the game's answers** (`PipeNetworkGameCheck`): every building each way, mirrored and flipped, with each fluid
+  recipe, and the probe's layouts: 0 differences. The probe gives a valve's output its box's segment number, though the pipe
+  there is on another pipeline; the test goes by that pipe's own.
+- **Against the game's pictures:** 21 of §3's cases, side by side: where the game draws a network, lines, dashes, corners, arrows and
+  colours are the same; §1's table and §6's marks differ by design, as does a pipeline whose fluid no building says (grey).
+  What differs was so before: a machine without a recipe (boiler, steam engine, fusion reactor) has no blue arrows or fluid
+  icons in alt mode, and the fusion reactor's links aren't drawn ([backlog.md](backlog.md), "Looks and alt mode").
+- **Speed** on the 4,695-entity platform (`--time-edits`): all networks in 6 ms (16 ms the first time); the largest one, 112
+  buildings, adds 1 ms a frame.
