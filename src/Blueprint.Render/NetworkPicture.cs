@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Media;
 using Blueprint.Format;
 using Blueprint.GameData;
 
@@ -8,7 +9,7 @@ namespace Blueprint.Render;
 /// What the pipe networks under the cursor look like (docs/pipe-network.md §4 and §6.1), in world tiles: a line along each
 /// pipe, dashes under the ground, corners round the buildings the fluid is in, and an arrow at each machine joined, in the
 /// fluid's colour. Where fluids meet, all in red with crosses, each fluid's icon where a building says it, and a red drop
-/// and box on the odd ones out.
+/// and box on the odd ones out. An overextended pipeline is red with crosses too, arrows and all (docs/pipeline-extent.md §3).
 /// </summary>
 public sealed class NetworkPicture
 {
@@ -17,11 +18,11 @@ public sealed class NetworkPicture
     /// <summary>A line's width where a mod's pipe has no picture for it, in tiles (as wide as the game's own).</summary>
     public const double LineWidth = 4 / 32.0;
 
-    /// <summary>The sprites, in drawing order: lines and dashes, then drops, then arrows.</summary>
-    public IReadOnlyList<(double X, double Y, SpriteLayer Layer)> Sprites { get; private init; } = [];
+    /// <summary>The networks it shows, each with its lines and dashes, and plain lines for a mod's pipe without pictures.</summary>
+    public IReadOnlyList<(PipeNetwork Network, IReadOnlyList<(double X, double Y, SpriteLayer Layer)> Sprites, IReadOnlyList<(Point From, Point To, Tint Color)> Plain)> Lines { get; private init; } = [];
 
-    /// <summary>Plain lines, for a mod's pipe without pictures.</summary>
-    public IReadOnlyList<(Point From, Point To, Tint Color)> Lines { get; private init; } = [];
+    /// <summary>The sprites over the lines, in drawing order: drops, then arrows.</summary>
+    public IReadOnlyList<(double X, double Y, SpriteLayer Layer)> Sprites { get; private init; } = [];
 
     /// <summary>The boxes round buildings, by their corners.</summary>
     public IReadOnlyList<(Rect Box, CursorBox Art, double Angle)> Boxes { get; private init; } = [];
@@ -38,10 +39,9 @@ public sealed class NetworkPicture
     /// <summary>The picture of <paramref name="networks"/>, with the building <paramref name="hovered"/> keeping its own yellow box.</summary>
     public static NetworkPicture Of(IReadOnlyList<PipeNetwork> networks, int hovered, Scene scene, IReadOnlyList<BlueprintEntity> entities, Prototypes prototypes)
     {
-        var lines = new List<(double, double, SpriteLayer)>();
+        var linesOf = new List<(PipeNetwork, IReadOnlyList<(double, double, SpriteLayer)>, IReadOnlyList<(Point, Point, Tint)>)>();
         var drops = new List<(double, double, SpriteLayer)>();
         var arrows = new List<(double, double, SpriteLayer)>();
-        var plain = new List<(Point, Point, Tint)>();
         var boxes = new Dictionary<int, (CursorBox Art, bool Bad)>();
         var icons = new List<AltMark>();
         var arrowsAt = new HashSet<(int X, int Y, int Way)>();
@@ -51,7 +51,10 @@ public sealed class NetworkPicture
 
         foreach (var network in networks)
         {
-            bool bad = network.Mixed;
+            bool bad = network.Mixed || network.Overextended;
+            var lines = new List<(double, double, SpriteLayer)>();
+            var plain = new List<(Point, Point, Tint)>();
+            linesOf.Add((network, lines, plain));
             var color = bad ? Red : prototypes.NetworkColor(network.Fluids.Count > 0 ? network.Fluids[0] : null);
             var corners = white is null ? null : Tinted(white, color);
             foreach (int b in network.Buildings)
@@ -89,7 +92,7 @@ public sealed class NetworkPicture
                     else plain.Add((Centre(c), Centre(other), color));
                     continue;
                 }
-                AddArrow(c, color, bad);
+                AddArrow(c, color, network.Mixed);
             }
 
             // A valve's output arrow shows from its plain side too, in this network's colour.
@@ -98,7 +101,7 @@ public sealed class NetworkPicture
                     foreach (var c in scene.Networks.ConnectionsOf(b))
                         if (c.Flow == PipeFlow.Out && c.JoinedTo is not null) AddArrow(c, color, false);
 
-            if (!bad) continue;
+            if (!network.Mixed) continue;
             foreach (var c in network.Connections)
             {
                 if (c.JoinedTo is null || c.Fluid is null) continue;
@@ -133,14 +136,60 @@ public sealed class NetworkPicture
 
         return new NetworkPicture
         {
-            Sprites = [.. lines, .. drops, .. arrows],
-            Lines = plain,
+            Lines = linesOf,
+            Sprites = [.. drops, .. arrows],
             Boxes = [.. boxes.Where(b => b.Key != hovered && b.Key < scene.Items.Length)
                 .Select(b => (scene.Items[b.Key].Select, b.Value.Art, scene.Items[b.Key].SelectAngle))],
             Icons = icons,
             Arrows = arrowsAt,
             IconsAt = iconsAt,
         };
+    }
+
+    /// <summary>
+    /// An overextended pipeline as one line, for when its crosses are too small to see: along its pipes, straight under the
+    /// ground, and through a tank or machine from each side it is joined on to its middle. Pieces end to end in a row are one
+    /// stroke: thousands of short ones take milliseconds a frame.
+    /// </summary>
+    internal static Geometry PlainLine(PipeNetwork network, IReadOnlyList<BlueprintEntity> entities)
+    {
+        var strokes = new List<(Point From, Point To)>();
+        var across = new List<(double Y, double Left, double Right)>();
+        var down = new List<(double X, double Top, double Bottom)>();
+        foreach (var c in network.Connections)
+        {
+            if (c.JoinedTo is not { } other || !network.Through.Contains(c.Building)) continue;
+            if (c.Underground && c.Way is not (1 or 2)) continue; // the other end draws it
+            var a = new Point(entities[c.Building].X, entities[c.Building].Y);
+            var b = c.Underground ? new Point(entities[other.Building].X, entities[other.Building].Y) : Edge(c);
+            if (a.Y == b.Y) across.Add((a.Y, Math.Min(a.X, b.X), Math.Max(a.X, b.X)));
+            else if (a.X == b.X) down.Add((a.X, Math.Min(a.Y, b.Y), Math.Max(a.Y, b.Y)));
+            else strokes.Add((a, b));
+        }
+        foreach (var (y, left, right) in Runs(across)) strokes.Add((new Point(left, y), new Point(right, y)));
+        foreach (var (x, top, bottom) in Runs(down)) strokes.Add((new Point(x, top), new Point(x, bottom)));
+
+        var geometry = new StreamGeometry();
+        using (var draw = geometry.Open())
+            foreach (var (from, to) in strokes)
+            {
+                draw.BeginFigure(from, isFilled: false, isClosed: false);
+                draw.LineTo(to, isStroked: true, isSmoothJoin: false);
+            }
+        geometry.Freeze();
+        return geometry;
+    }
+
+    /// <summary>Pieces on the same line that touch, made one.</summary>
+    private static IEnumerable<(double Line, double From, double To)> Runs(List<(double Line, double From, double To)> pieces)
+    {
+        pieces.Sort();
+        for (int i = 0; i < pieces.Count;)
+        {
+            var (line, from, to) = pieces[i++];
+            while (i < pieces.Count && pieces[i].Line == line && pieces[i].From <= to) to = Math.Max(to, pieces[i++].To);
+            yield return (line, from, to);
+        }
     }
 
     private static Point Centre(PipeConnection c) => new(c.X + 0.5, c.Y + 0.5);
@@ -164,4 +213,28 @@ public sealed class NetworkPicture
         Whole = art.Whole is { } whole ? whole with { Tint = color } : null,
         Corners = [.. art.Corners.Select(c => (c.MaxSide, c.Corner with { Tint = color }))],
     };
+}
+
+/// <summary>An overextended pipeline, drawn whether the cursor is over it or not (docs/pipeline-extent.md §3).</summary>
+/// <remarks>Its picture and line are made when first drawn: every edit makes these anew, and a view shows one or the other.</remarks>
+public sealed class OverextendedPipeline(PipeNetwork network, Scene scene, IReadOnlyList<BlueprintEntity> entities, Prototypes prototypes)
+{
+    private NetworkPicture? _picture;
+    private Geometry? _line;
+
+    public PipeNetwork Network => network;
+
+    /// <summary>Its pictures, close up.</summary>
+    public NetworkPicture Picture => _picture ??= NetworkPicture.Of([network], -1, scene, entities, prototypes);
+
+    /// <summary>The same as one line, in world tiles, zoomed out.</summary>
+    public Geometry Line => _line ??= NetworkPicture.PlainLine(network, entities);
+
+    /// <summary>Below this many pixels a tile the crosses can't be made out, and it is drawn as one line.</summary>
+    public const double PictureMinScale = 16;
+
+    /// <summary>Those in a scene, laid out from <paramref name="entities"/>.</summary>
+    public static IReadOnlyList<OverextendedPipeline> In(Scene scene, IReadOnlyList<BlueprintEntity> entities, Prototypes prototypes) =>
+        [.. PipeNetworks.Overextended(entities, prototypes, () => scene.Networks)
+            .Select(n => new OverextendedPipeline(n, scene, entities, prototypes))];
 }

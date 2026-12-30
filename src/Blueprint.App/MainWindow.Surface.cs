@@ -61,7 +61,7 @@ public partial class MainWindow
         if (_blueprint is not null)
         {
             var scene = Scene.Build(_history?.Blueprint ?? _blueprint, _prototypes, platform: surface.Platform);
-            Canvas.Scene = scene;
+            ShowScene(scene, _history?.Blueprint ?? _blueprint);
             ShowCounts(_history?.Blueprint ?? _blueprint, scene);
             UpdateGhost();
         }

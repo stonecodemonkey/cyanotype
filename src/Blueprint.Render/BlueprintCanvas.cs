@@ -245,6 +245,23 @@ public sealed class BlueprintCanvas : FrameworkElement
 
     private NetworkPicture? _network;
 
+    /// <summary>The overextended pipelines (docs/pipeline-extent.md), always drawn.</summary>
+    public IReadOnlyList<OverextendedPipeline> Overextended
+    {
+        get => _overextended;
+        set
+        {
+            if (_overextended.Count == 0 && value.Count == 0) return;
+            _overextended = value;
+            InvalidateVisual();
+        }
+    }
+
+    private IReadOnlyList<OverextendedPipeline> _overextended = [];
+
+    /// <summary>The red drop on an overextended pipeline (<see cref="Prototypes.PipelineDisabled"/>).</summary>
+    public SpriteLayer? OverextendedMark { get; set; }
+
     /// <summary>
     /// The game's cursor boxes to draw, in world tiles: yellow round what is under the cursor, red
     /// where it can't be acted on, blue round what a pole in hand would power, ...
@@ -620,7 +637,7 @@ public sealed class BlueprintCanvas : FrameworkElement
                 if (scene.Items[i].Vehicle) DrawMinimap(dc, scene.Items[i]);
             DrawProblems(dc, view);
             DrawGhost(dc, sprites: false, devicePixelsPerTile: 0, far: true);
-            DrawNetwork(dc, view, s * VisualTreeHelper.GetDpi(this).DpiScaleX);
+            DrawNetworks(dc, view, s, s * VisualTreeHelper.GetDpi(this).DpiScaleX);
             DrawTools(dc);
             dc.Pop();
             LastImageCount = 0;
@@ -709,7 +726,7 @@ public sealed class BlueprintCanvas : FrameworkElement
         foreach (var wire in scene.Wires) dc.DrawGeometry(null, WireShadowPen, wire.Shadows);
         foreach (var wire in scene.Wires) dc.DrawGeometry(null, WirePens[(int)wire.Color], wire.Wires);
 
-        DrawNetwork(dc, view, devicePixelsPerTile);
+        DrawNetworks(dc, view, s, devicePixelsPerTile);
         if (_altMode && _icons is not null) images += DrawAlt(dc, items, devicePixelsPerTile);
 
         DrawTools(dc);
@@ -788,21 +805,66 @@ public sealed class BlueprintCanvas : FrameworkElement
     }
 
     /// <summary>The pipe network under the cursor draws its own arrow, or fluid icon, at this mark's connection.</summary>
-    private bool Replaced(in AltMark mark) => _network is not null && mark.Port is { } port
-        && (mark.Icon is null ? _network.Arrows : _network.IconsAt).Contains(port);
-
-    /// <summary>The pipe networks under the cursor: lines, boxes, drops and arrows, then the icons where fluids meet. Drawn in world tiles.</summary>
-    private void DrawNetwork(DrawingContext dc, Rect view, double devicePixelsPerTile)
+    private bool Replaced(in AltMark mark)
     {
-        if (_network is not { } network) return;
+        if (mark.Port is not { } port) return false;
+        if (_network is not null && (mark.Icon is null ? _network.Arrows : _network.IconsAt).Contains(port)) return true;
+        if (mark.Icon is null)
+            foreach (var pipeline in _overextended)
+                if (pipeline.Picture.Arrows.Contains(port)) return true;
+        return false;
+    }
+
+    private static readonly Brush OverextendedBrush = Frozen(new SolidColorBrush(Color.FromRgb(0xFF, 0, 0)));
+    private Pen? _overextendedPen;
+
+    /// <summary>
+    /// The overextended pipelines, those under the cursor, then the marks. One that is both is drawn once: close up by the
+    /// cursor's picture, which leaves its yellow box; zoomed out by its plain line.
+    /// </summary>
+    private void DrawNetworks(DrawingContext dc, Rect view, double scale, double devicePixelsPerTile)
+    {
+        bool pictures = scale >= OverextendedPipeline.PictureMinScale;
+        foreach (var pipeline in _overextended)
+            if (!pictures)
+            {
+                double width = Math.Max(1.5 * NetworkPicture.LineWidth, 2 / scale);
+                if (_overextendedPen?.Thickness != width)
+                {
+                    _overextendedPen = new Pen(OverextendedBrush, width) { StartLineCap = PenLineCap.Square, EndLineCap = PenLineCap.Square };
+                    _overextendedPen.Freeze();
+                }
+                dc.DrawGeometry(null, _overextendedPen, pipeline.Line);
+            }
+            else if (_network?.Lines.Any(l => ReferenceEquals(l.Network, pipeline.Network)) != true)
+                DrawNetwork(dc, pipeline.Picture, view, devicePixelsPerTile, overextendedLines: true);
+        if (_network is { } hovered) DrawNetwork(dc, hovered, view, devicePixelsPerTile, overextendedLines: pictures);
+        if (_overextended.Count == 0 || OverextendedMark is not { } mark || _sprites?.Get(mark) is not { } drop) return;
+        double size = Math.Max(1, 16 / scale);
+        foreach (var pipeline in _overextended)
+            foreach (var (x, y) in pipeline.Network.Marks)
+            {
+                var rect = new Rect(x - size / 2, y - size / 2, size, size);
+                if (rect.IntersectsWith(view)) dc.DrawImage(drop, rect);
+            }
+    }
+
+    /// <summary>
+    /// A picture of pipe networks: boxes, lines, drops and arrows, then the icons where fluids meet. Drawn in world tiles.
+    /// Without <paramref name="overextendedLines"/>, an overextended one's lines are left out: its plain line is there.
+    /// </summary>
+    private void DrawNetwork(DrawingContext dc, NetworkPicture network, Rect view, double devicePixelsPerTile, bool overextendedLines)
+    {
         var near = view;
         near.Inflate(1, 1);
-        foreach (var (from, to, color) in network.Lines)
-        {
-            var pen = new Pen(new SolidColorBrush(Color.FromRgb((byte)(color.R * 255), (byte)(color.G * 255), (byte)(color.B * 255))), NetworkPicture.LineWidth);
-            pen.Freeze();
-            dc.DrawLine(pen, from, to);
-        }
+        foreach (var (of, _, plain) in network.Lines)
+            if (overextendedLines || !of.Overextended)
+                foreach (var (from, to, color) in plain)
+                {
+                    var pen = new Pen(new SolidColorBrush(Color.FromRgb((byte)(color.R * 255), (byte)(color.G * 255), (byte)(color.B * 255))), NetworkPicture.LineWidth);
+                    pen.Freeze();
+                    dc.DrawLine(pen, from, to);
+                }
         foreach (var (box, art, angle) in network.Boxes)
         {
             if (!near.IntersectsWith(box)) continue;
@@ -810,6 +872,10 @@ public sealed class BlueprintCanvas : FrameworkElement
             DrawCursorBox(dc, box, art);
             if (angle != 0) dc.Pop();
         }
+        foreach (var (of, lines, _) in network.Lines)
+            if (overextendedLines || !of.Overextended)
+                foreach (var (x, y, layer) in lines)
+                    if (near.Contains(x, y) && _sprites?.Get(layer) is { } image) DrawLayer(dc, image, x, y, layer);
         foreach (var (x, y, layer) in network.Sprites)
             if (near.Contains(x, y) && _sprites?.Get(layer) is { } image) DrawLayer(dc, image, x, y, layer);
         foreach (var mark in network.Icons)

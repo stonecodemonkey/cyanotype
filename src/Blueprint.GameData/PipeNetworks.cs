@@ -23,6 +23,9 @@ public sealed record PipeConnection(int Building, int X, int Y, int Way, PipeFlo
 
     internal IReadOnlyList<string> Categories { get; init; } = [];
     internal int Reach { get; init; }
+
+    /// <summary>How far its fluid box lets a pipeline span.</summary>
+    internal double Limit { get; init; }
     internal int Index { get; init; }
 
     public override string ToString() => $"{Building} at {X},{Y}:{"NESW"[Way]}{(Underground ? " underground" : "")} {Fluid}";
@@ -47,6 +50,24 @@ public sealed record PipeNetwork(IReadOnlyList<PipeConnection> Connections, IRea
     /// </summary>
     public IReadOnlySet<int> Through { get; } =
         Connections.Where(c => c.JoinedTo is not null && c.Flow == PipeFlow.Both).Select(c => c.Building).ToHashSet();
+
+    /// <summary>
+    /// How far it spans, in tiles: the longer side of the box round the collision boxes of the buildings the fluid is in
+    /// (docs/pipeline-extent.md §2, measured in the game 2026-12-30). Null when fluids meet in it, or the fluid is in nothing.
+    /// </summary>
+    public double? Extent { get; internal init; }
+
+    /// <summary>How far it may span: the least of its own connections' boxes.</summary>
+    public double Limit { get; internal init; }
+
+    /// <summary>It spans too far, so the game stops it.</summary>
+    public bool Overextended => Extent > Limit + PipeNetworks.Hair;
+
+    /// <summary>
+    /// Where the game marks an overextended pipeline: the first building past the limit counted from one end, and from the
+    /// other, by where they stand (the one further left, or up, first). Empty for any other; one where both are the same.
+    /// </summary>
+    public IReadOnlyList<(double X, double Y)> Marks { get; internal init; } = [];
 }
 
 /// <summary>
@@ -56,6 +77,9 @@ public sealed record PipeNetwork(IReadOnlyList<PipeConnection> Connections, IRea
 public sealed class PipeNetworks
 {
     public static readonly PipeNetworks None = new([], [], []);
+
+    /// <summary>Less than this isn't a difference in length.</summary>
+    internal const double Hair = 1e-6;
 
     /// <summary>The colour of a network whose fluid isn't known.</summary>
     public static readonly Tint UnknownColor = new(127 / 255.0, 127 / 255.0, 127 / 255.0, 1);
@@ -171,10 +195,76 @@ public sealed class PipeNetworks
                 .OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal).Select(g => g.Key).ToList();
             var network = new PipeNetwork(list, joined.Select(c => c.Building).Distinct().ToList(), fluids,
                 fluids.Count > 1 ? OddOnes(joined, stretches, entities, prototypes) : new HashSet<PipeConnection>());
+            if (!network.Mixed && network.Through.Count > 0) network = Measured(network, entities, prototypes);
             result.Add(network);
             foreach (var c in list) networkOf[c.Index] = network;
         }
         return new PipeNetworks(all, result, networkOf);
+    }
+
+    /// <summary>A building's collision box where it stands.</summary>
+    private static Box BoxOf(BlueprintEntity e, EntityInfo info)
+    {
+        var b = Placement.Facing(info.CollisionBox, e.Direction);
+        return new Box(e.X + b.Left, e.Y + b.Top, e.X + b.Right, e.Y + b.Bottom);
+    }
+
+    /// <summary>The network with its extent, its limit and, when overextended, its marks.</summary>
+    private static PipeNetwork Measured(PipeNetwork network, IReadOnlyList<BlueprintEntity> entities, Prototypes prototypes)
+    {
+        double left = double.MaxValue, top = double.MaxValue, right = double.MinValue, bottom = double.MinValue;
+        foreach (int i in network.Through)
+        {
+            var b = BoxOf(entities[i], prototypes.Find(entities[i].Name)!);
+            left = Math.Min(left, b.Left); top = Math.Min(top, b.Top);
+            right = Math.Max(right, b.Right); bottom = Math.Max(bottom, b.Bottom);
+        }
+        network = network with
+        {
+            Extent = Math.Max(right - left, bottom - top),
+            Limit = network.Connections.Where(c => c.Flow == PipeFlow.Both).Min(c => c.Limit),
+        };
+        if (!network.Overextended) return network;
+
+        // Along the longer side: of the buildings reaching past the limit from an end, the one reaching past it by the least.
+        bool across = right - left >= bottom - top;
+        double near = across ? left : top, far = across ? right : bottom;
+        (double Past, double Side, int Building)? fromNear = null, fromFar = null;
+        foreach (int i in network.Through)
+        {
+            var e = entities[i];
+            var b = BoxOf(e, prototypes.Find(e.Name)!);
+            double side = across ? e.Y : e.X;
+            double past = (across ? b.Right : b.Bottom) - near - network.Limit, back = far - (across ? b.Left : b.Top) - network.Limit;
+            if (past > Hair && (fromNear is null || Before((past, side), fromNear.Value))) fromNear = (past, side, i);
+            if (back > Hair && (fromFar is null || Before((back, side), fromFar.Value))) fromFar = (back, side, i);
+        }
+        static bool Before((double Past, double Side) a, (double Past, double Side, int) b) =>
+            a.Past < b.Past - Hair || a.Past <= b.Past + Hair && a.Side < b.Side;
+        return network with
+        {
+            Marks = new[] { fromNear!.Value.Building, fromFar!.Value.Building }.Distinct().Select(i => (entities[i].X, entities[i].Y))
+                .OrderBy(m => across ? m.X : m.Y).ThenBy(m => across ? m.Y : m.X).ToList(),
+        };
+    }
+
+    /// <summary>
+    /// The overextended pipelines, by their first mark, left to right then top to bottom. <paramref name="networks"/> is
+    /// asked for only when the buildings with fluid connections reach further than any pipeline may: few blueprints do, and
+    /// this is called after every edit.
+    /// </summary>
+    public static IReadOnlyList<PipeNetwork> Overextended(IReadOnlyList<BlueprintEntity> entities, Prototypes prototypes, Func<PipeNetworks> networks)
+    {
+        double left = double.MaxValue, top = double.MaxValue, right = double.MinValue, bottom = double.MinValue;
+        foreach (var e in entities)
+        {
+            if (prototypes.Find(e.Name) is not { Ports: not null } info) continue;
+            var b = BoxOf(e, info);
+            left = Math.Min(left, b.Left); top = Math.Min(top, b.Top);
+            right = Math.Max(right, b.Right); bottom = Math.Max(bottom, b.Bottom);
+        }
+        if (Math.Max(right - left, bottom - top) <= prototypes.LeastPipelineExtent) return [];
+        return networks().All.Where(n => n.Overextended).OrderBy(n => n.Marks[0].X).ThenBy(n => n.Marks[0].Y).ToList();
     }
 
     /// <summary>A building's open connections, heat's left out.</summary>
@@ -199,6 +289,7 @@ public sealed class PipeNetworks
                 // A recipe's fluid shared among several boxes makes them one (the electromagnetic plant's two inputs).
                 Part = made is null ? (' ', null, port.Box) : (port.Flow, made, 0),
                 Categories = port.JoinsBy,
+                Limit = port.PipelineExtent ?? prototypes.PipelineExtent,
                 Index = all.Count,
             });
         }
@@ -208,6 +299,7 @@ public sealed class PipeNetworks
                 Part = (' ', null, box),
                 Categories = under.Categories,
                 Reach = under.Reach,
+                Limit = under.PipelineExtent ?? prototypes.PipelineExtent,
                 Index = all.Count,
             });
     }

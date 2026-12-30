@@ -41,6 +41,9 @@ public sealed record FluidPort(double X, double Y, int Direction, IReadOnlyList<
     /// <summary>Which of the building's fluid boxes it belongs to, from 0.</summary>
     public int Box { get; init; }
 
+    /// <summary>How far a pipeline with its box in it may span (<c>max_pipeline_extent</c>); null for the game's default.</summary>
+    public double? PipelineExtent { get; init; }
+
     /// <summary>The game draws no arrow at it (<c>hide_connection_info</c>: a pipe's, a tank's, a pump's input).</summary>
     public bool HidesInfo { get; init; }
 
@@ -203,6 +206,7 @@ public sealed record FluidPort(double X, double Y, int Direction, IReadOnlyList<
                     FlowDirection = FlowOf(c),
                     Filter = filter,
                     Box = number,
+                    PipelineExtent = ExtentOf(box),
                     HidesInfo = c.TryGetProperty("hide_connection_info", out var hide) && hide.ValueKind == JsonValueKind.True,
                     Over = over,
                     Layer = layer,
@@ -296,9 +300,12 @@ public sealed record FluidPort(double X, double Y, int Direction, IReadOnlyList<
             if (c.ValueKind == JsonValueKind.Object && c.TryGetProperty("connection_type", out var kind) && kind.ValueKind == JsonValueKind.String
                 && kind.GetString() == "underground")
                 return new FluidUnderground(c.TryGetProperty("direction", out var d) && d.ValueKind == JsonValueKind.Number ? d.GetInt32() : 0,
-                    UndergroundReach(prototype), CategoriesOf(c) ?? Default);
+                    UndergroundReach(prototype), CategoriesOf(c) ?? Default) { PipelineExtent = ExtentOf(box) };
         return null;
     }
+
+    private static double? ExtentOf(JsonElement box) =>
+        box.TryGetProperty("max_pipeline_extent", out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;
 
     private static IReadOnlyList<string>? CategoriesOf(JsonElement connection)
     {
@@ -344,6 +351,9 @@ public enum PipeFlow { Both, In, Out }
 /// <param name="Categories">It joins only one sharing a category.</param>
 public sealed record FluidUnderground(int Direction, int Reach, IReadOnlyList<string> Categories)
 {
+    /// <summary>As <see cref="FluidPort.PipelineExtent"/>.</summary>
+    public double? PipelineExtent { get; init; }
+
     /// <summary>The way its line runs, for a pipe to ground facing <paramref name="direction"/> (0 to 3: north, east, south, west).</summary>
     public int Way(int direction) => (Direction / 4 + SpriteReader.Direction4(direction)) % 4;
 }

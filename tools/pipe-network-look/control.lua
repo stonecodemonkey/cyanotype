@@ -60,6 +60,17 @@ around = function(m, fluids)
   return m
 end
 
+-- An overextended line (docs/pipeline-extent.md) with a pair of pipes to ground, a boiler, a tank and a chemical plant on it.
+local function long()
+  pipes(-170, 0, -13, 0)
+  make("pipe-to-ground", -11.5, 0.5, 12); make("pipe-to-ground", -6.5, 0.5, 4)
+  pipes(-6, 0, -2, 0); make("boiler", 0.5, 0, 0); pipes(2, 0, 170, 0)
+  make("storage-tank", 7.5, 2.5, 0); make("chemical-plant", 13.5, 2.5, 0, "sulfuric-acid")
+end
+local function long_at(x, y)
+  return function() long(); return surface.find_entities_filtered({ position = { x, y } })[1] end
+end
+
 local CASES = {
   { name = "01-shapes-not-hovered", lay = function() shapes("water") end },
   { name = "02-shapes-empty", lay = function() return shapes() end },
@@ -179,14 +190,54 @@ local CASES = {
       pipes(-5, 0, 4, 0); pipes(-3, -3, -3, 3); pipes(0, -3, 0, 3); fill(surface.find_entity("pipe", { 0.5, 0.5 }), "water", 200)
       return surface.find_entity("pipe", { 0.5, 0.5 })
     end },
+  -- How long a pipeline may be, and what an overextended one looks like (docs/pipeline-extent.md §7).
+  { name = "42-row-of-320", zoom = 1, lay = function() pipes(-160, 0, 159, 0); return surface.find_entity("pipe", { 0.5, 0.5 }) end },
+  { name = "43-row-of-321", zoom = 1, lay = function() pipes(-160, 0, 160, 0); return surface.find_entity("pipe", { 0.5, 0.5 }) end },
+  { name = "44-upright-321", zoom = 1, lay = function() pipes(0, -160, 0, 160); return surface.find_entity("pipe", { 0.5, 0.5 }) end },
+  { name = "45-l-of-200", zoom = 1, lay = function()
+      pipes(-100, 0, 99, 0); pipes(-100, 1, -100, 199); return surface.find_entity("pipe", { 0.5, 0.5 })
+    end },
+  { name = "46-long-not-hovered", zoom = 1.5, lay = function() long() end },
+  { name = "47-long-not-hovered-no-alt", zoom = 1.5, plain = true, lay = function() long() end },
+  { name = "48-long-pipe-hovered", zoom = 1.5, lay = long_at(3.5, 0.5) },
+  { name = "49-long-pipe-to-ground-hovered", zoom = 1.5, lay = long_at(-6.5, 0.5) },
+  { name = "50-long-tank-hovered", zoom = 1.5, lay = long_at(7.5, 2.5) },
+  { name = "51-long-plant-hovered", zoom = 1.5, lay = long_at(13.5, 2.5) },
+  { name = "52-long-boiler-hovered", zoom = 1.5, lay = long_at(0.5, 0) },
+  { name = "53-long-zoomed-out", zoom = 0.4, lay = function() long() end },
+  { name = "54-long-far-out", zoom = 0.15, lay = function() long() end },
+  { name = "55-long-end", zoom = 1.5, at = { 165, 0.5 }, lay = function() long() end },
+  { name = "56-thruster-extent", lay = function() return served("thruster", nil, nil, 0, 0.5) end },
+  { name = "57-fusion-reactor-extent", lay = function() return served("fusion-reactor", nil, nil, 0, 0) end },
 }
+
+-- Every pipeline laid out, with the extent the game gives it.
+local function extents()
+  local seen = {}
+  for _, e in pairs(surface.find_entities()) do
+    for i = 1, e.fluids_count or 0 do
+      if e.has_fluid_segment(i) then
+        local id = e.get_fluid_segment_id(i)
+        if not seen[id] then
+          seen[id] = true
+          local b = e.get_fluid_segment_extent_bounding_box(i)
+          log(string.format("  EXTENT %s: %g by %g, from %g,%g to %g,%g", e.name, b.right_bottom.x - b.left_top.x, b.right_bottom.y - b.left_top.y,
+            b.left_top.x, b.left_top.y, b.right_bottom.x, b.right_bottom.y))
+        end
+      end
+    end
+  end
+end
+local function status(e)
+  for name, value in pairs(defines.entity_status) do if value == e.status then return name end end
+end
 
 local FROM = 1 -- run.ps1 -From N puts N here, to picture only the cases from the Nth on
 for _ = 2, FROM do table.remove(CASES, 1) end
 
 local function world()
   player = game.players[1]
-  surface = game.create_surface("bpd-pipes", { width = 512, height = 256, default_enable_all_autoplace_controls = false })
+  surface = game.create_surface("bpd-pipes", { width = 512, height = 512, default_enable_all_autoplace_controls = false })
   surface.generate_with_lab_tiles = true
   surface.request_to_generate_chunks({ 0, 0 }, 8)
   surface.force_generate_chunk_requests()
@@ -204,6 +255,7 @@ local function lay(case)
   player.selected = nil
   for _, e in pairs(surface.find_entities()) do if e.valid and e.type ~= "character" then e.destroy() end end
   player.zoom = case.zoom or 2
+  player.teleport(case.at or { 0.5, 0.5 }, surface)
   player.game_view_settings.show_entity_info = not case.plain -- alt mode
   return case.lay()
 end
@@ -225,7 +277,8 @@ script.on_event(defines.events.on_tick, function(e)
     if target and target.valid then player.selected = target end
     if phase == 45 then
       local s = player.selected
-      log("SHOT " .. case.name .. " selected=" .. (s and s.name or "none"))
+      log("SHOT " .. case.name .. " selected=" .. (s and s.name .. " status=" .. tostring(status(s)) or "none"))
+      if case.zoom or case.name:find("extent") then extents() end
       helpers.write_file(OUT .. "shoot-" .. i .. ".txt", case.name, false)
     end
   end)

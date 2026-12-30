@@ -456,6 +456,15 @@ public sealed class Prototypes
     /// <summary>The red drop where two fluids meet (<c>fluid_mixing_icon</c>).</summary>
     public SpriteLayer? FluidMixing { get; private set; }
 
+    /// <summary>The red drop on an overextended pipeline (<c>pipeline_disabled_icon</c>).</summary>
+    public SpriteLayer? PipelineDisabled { get; private set; }
+
+    /// <summary>How far a pipeline may span, in tiles (<c>utility-constants.default_pipeline_extent</c>), where its boxes don't say.</summary>
+    public double PipelineExtent { get; private set; } = 320;
+
+    /// <summary>The least that any pipeline may span: the default, or a mod's box's own if that is less.</summary>
+    public double LeastPipelineExtent { get; private set; } = 320;
+
     private readonly Dictionary<string, Tint> _fluidColors = new(StringComparer.Ordinal);
 
     /// <summary>
@@ -766,6 +775,13 @@ public sealed class Prototypes
         result.NetworkArrowBothWays = ReadUtilitySprite(raw, "fluid_visualization_connection_both_ways");
         result.NetworkUnderground = ReadUtilitySprite(raw, "fluid_visualization_connection_underground");
         result.FluidMixing = ReadUtilitySprite(raw, "fluid_mixing_icon");
+        result.PipelineDisabled = ReadUtilitySprite(raw, "pipeline_disabled_icon");
+        if (raw.TryGetProperty("utility-constants", out var utility) && utility.ValueKind == JsonValueKind.Object)
+            foreach (var c in utility.EnumerateObject())
+                if (c.Value.TryGetProperty("default_pipeline_extent", out var extent) && extent.ValueKind == JsonValueKind.Number)
+                    result.PipelineExtent = extent.GetDouble();
+        result.LeastPipelineExtent = entities.Values.SelectMany(e => (e.Ports?.Select(p => p.PipelineExtent) ?? []).Append(e.Underpipe?.PipelineExtent))
+            .OfType<double>().Append(result.PipelineExtent).Min();
         if (raw.TryGetProperty("fluid", out var fluids) && fluids.ValueKind == JsonValueKind.Object)
             foreach (var fluid in fluids.EnumerateObject())
                 if (fluid.Value.TryGetProperty("base_color", out var baseColor)) result._fluidColors[fluid.Name] = SpriteReader.ReadColor(baseColor);
