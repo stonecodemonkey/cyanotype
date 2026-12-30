@@ -12,7 +12,8 @@ namespace Blueprint.GameData;
 /// <param name="Covers">The pipe end drawn on the tile outside when nothing joins it (<c>pipe_covers</c>), per way it points; null for none.</param>
 /// <param name="Picture">The pipe stub drawn on the tile outside always (<c>pipe_picture</c>, on some crafting machines), per way; null for none.</param>
 /// <param name="MirroredPicture">The same for a mirrored building (<c>mirrored_pipe_picture</c>); null to use <paramref name="Picture"/>.</param>
-/// <param name="AlwaysCovers">The pipe end is drawn even when something joins it (<c>always_draw_covers</c>).</param>
+/// <param name="AlwaysCovers">The pipe end is drawn on a connection the recipe has closed (<c>always_draw_covers</c>, by default for a
+/// box with no pipe picture: a cryogenic plant's outputs making sulfur; an assembling machine's closed output shows nothing).</param>
 /// <param name="Flow">Its fluid box's <c>production_type</c>: 'i' input, 'o' output, else ' '.</param>
 /// <param name="Rank">Which input (or output) box of the building it belongs to, from 0, in the prototype's order.</param>
 /// <param name="Boxes">How many input (or output) boxes the building has, which its recipe's fluids are shared among.</param>
@@ -44,10 +45,29 @@ public sealed record FluidPort(double X, double Y, int Direction, IReadOnlyList<
     public bool HidesInfo { get; init; }
 
     /// <summary>
+    /// Whether its pipe end and pipe picture are drawn over the building, per way it points where the building
+    /// stands (<c>secondary_draw_orders</c>, else <c>secondary_draw_order</c>, 1 when neither is given: over).
+    /// An assembling machine's pointing north go under it (-1). Null for a heat connection: under.
+    /// </summary>
+    public IReadOnlyList<bool>? Over { get; init; }
+
+    /// <summary>The layer they are drawn on (<c>render_layer</c>: a flamethrower turret's is under its body's).</summary>
+    public int Layer { get; init; } = RenderLayers.Object;
+
+    /// <summary>
+    /// The names of the building's pictures shown while the connection is open (<c>enable_working_visualisations</c>, its
+    /// box's and its own; <see cref="EntityInfo.Switched"/>): a foundry's pipe stubs. Null for none.
+    /// </summary>
+    public IReadOnlyList<string>? Shows { get; init; }
+
+    /// <summary>They are shown only while something joins it (<c>draw_only_when_connected</c>: a thruster's pipes).</summary>
+    public bool ShowsWhenJoined { get; init; }
+
+    /// <summary>
     /// A building's fluid connections where it stands: the tile each is on (from its centre's), the way it
     /// points, the connection, and whether it is open (<see cref="Opens"/>: a crafting machine's
-    /// recipe opens some). A machine with no connections without a fluid recipe has only the open ones;
-    /// a chemical plant or refinery keeps the rest, closed, and still draws their pipe ends, as the game does.
+    /// recipe opens some). A machine with no connections without a fluid recipe has only the open ones,
+    /// and with a recipe the closed ones it caps (<see cref="AlwaysCovers"/>, a cryogenic plant's); a chemical plant or refinery keeps the rest, closed, and still draws their pipe ends, as the game does.
     /// </summary>
     public static IEnumerable<(int X, int Y, int Way, FluidPort Port, bool Open)> Placed(Format.BlueprintEntity e, EntityInfo info, Prototypes prototypes)
     {
@@ -56,7 +76,7 @@ public sealed record FluidPort(double X, double Y, int Direction, IReadOnlyList<
         foreach (var port in ports)
         {
             bool open = port.Opens(info.PortsNeedFluidRecipe, recipe);
-            if (!open && info.PortsNeedFluidRecipe) continue;
+            if (!open && info.PortsNeedFluidRecipe && (recipe is null || !port.AlwaysCovers)) continue;
             var (x, y, way) = port.Place(e.Direction, e.Mirror);
             yield return ((int)Math.Floor(e.X + x), (int)Math.Floor(e.Y + y), way, port, open);
         }
@@ -156,7 +176,11 @@ public sealed record FluidPort(double X, double Y, int Direction, IReadOnlyList<
             var covers = FourWays(box, "pipe_covers");
             var picture = FourWays(box, "pipe_picture");
             var mirrored = FourWays(box, "mirrored_pipe_picture");
-            bool always = box.TryGetProperty("always_draw_covers", out var a) && a.ValueKind == JsonValueKind.True;
+            var over = OverEachWay(box);
+            bool whenJoined = box.TryGetProperty("draw_only_when_connected", out var only) && only.ValueKind == JsonValueKind.True;
+            int layer = RenderLayers.Of(box.TryGetProperty("render_layer", out var rl) && rl.ValueKind == JsonValueKind.String ? rl.GetString() : null);
+            bool always = box.TryGetProperty("always_draw_covers", out var a) && a.ValueKind is JsonValueKind.True or JsonValueKind.False
+                ? a.ValueKind == JsonValueKind.True : !box.TryGetProperty("pipe_picture", out _);
             foreach (var c in connections.EnumerateArray())
             {
                 if (c.ValueKind != JsonValueKind.Object) continue;
@@ -180,6 +204,10 @@ public sealed record FluidPort(double X, double Y, int Direction, IReadOnlyList<
                     Filter = filter,
                     Box = number,
                     HidesInfo = c.TryGetProperty("hide_connection_info", out var hide) && hide.ValueKind == JsonValueKind.True,
+                    Over = over,
+                    Layer = layer,
+                    Shows = Names(box).Concat(Names(c)).ToArray() is { Length: > 0 } shows ? shows : null,
+                    ShowsWhenJoined = whenJoined,
                 });
             }
         }
@@ -236,6 +264,20 @@ public sealed record FluidPort(double X, double Y, int Direction, IReadOnlyList<
                 && kind.GetString() == "underground" && c.TryGetProperty("max_underground_distance", out var d) && d.ValueKind == JsonValueKind.Number)
                 reach = Math.Max(reach, d.GetInt32());
         return reach;
+    }
+
+    private static string[] Names(JsonElement from) =>
+        from.TryGetProperty("enable_working_visualisations", out var list) && list.ValueKind == JsonValueKind.Array
+            ? [.. list.EnumerateArray().Where(n => n.ValueKind == JsonValueKind.String).Select(n => n.GetString()!)] : [];
+
+    private static bool[] OverEachWay(JsonElement box)
+    {
+        static double? Number(JsonElement from, string key) =>
+            from.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;
+        double all = Number(box, "secondary_draw_order") ?? 1;
+        if (!box.TryGetProperty("secondary_draw_orders", out var each) || each.ValueKind != JsonValueKind.Object)
+            return [all > 0, all > 0, all > 0, all > 0];
+        return [.. new[] { "north", "east", "south", "west" }.Select(way => (Number(each, way) ?? all) > 0)];
     }
 
     private static PipeFlow FlowOf(JsonElement connection) =>

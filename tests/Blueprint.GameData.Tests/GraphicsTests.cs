@@ -99,8 +99,8 @@ public sealed class GraphicsTests
         CollectionAssert.Contains(Files(1), "electric-mining-drill-E-front.png");
         CollectionAssert.DoesNotContain(Files(0), "electric-mining-drill-horizontal.png");
 
-        // A part given for some directions only is drawn only there.
-        var foundry = Protos.Find("foundry")!.Sprites!;
+        // A part given for some directions only is drawn only there (the foundry's stubs, which its fluid boxes switch on).
+        var foundry = Protos.Find("foundry")!.Switched!["output-pipe"].Layers;
         CollectionAssert.Contains(foundry[0].Select(l => Path.GetFileName(l.File)).ToArray(), "foundry-pipe-connections-north.png");
         CollectionAssert.DoesNotContain(foundry[1].Select(l => Path.GetFileName(l.File)).ToArray(), "foundry-pipe-connections-north.png");
     }

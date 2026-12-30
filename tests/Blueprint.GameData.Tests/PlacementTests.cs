@@ -229,9 +229,42 @@ public sealed class PlacementTests
             double left = Math.Round((x - 1) / 2) * 2, centre = left + 1;
             Assert.AreEqual(1, Math.Abs(centre % 2), $"cursor {x} gives {centre}");
         }
-        // Only the stop: others that set tile_width keep their collision-box footprint.
-        Assert.IsNull(p.Find("offshore-pump")!.HandFootprint);
         Assert.IsNull(p.Find("straight-rail")!.HandFootprint);
+    }
+
+    [TestMethod]
+    [DataRow("offshore-pump", 0.5, 1)]            // 1 by 1 tiles round a box 1.2 by 1.35, off its position
+    [DataRow("railgun-turret", 0.5, 1)]           // 3 by 5, its box 4 long
+    [DataRow("landing-pad-unloading-bay", 0.0, 2)] // 4 by 4 on the 2-tile grid, its box 4.8 long
+    [DataRow("cargo-bay", 0.0, 2)]
+    [DataRow("pipe-to-ground", 0.5, 1)]           // its box a little off its position
+    [DataRow("assembling-machine-1", 0.5, 1)]
+    [DataRow("storage-tank", 0.5, 1)]
+    [DataRow("substation", 0.0, 1)]
+    public void ABuildingInHandStandsOnItsTiles(string name, double rest, int grid)
+    {
+        if (Protos().Find(name) is not { } info) { Assert.Inconclusive($"No {name} in this game data."); return; }
+        foreach (int direction in new[] { 0, 4, 8, 12 })
+            foreach (double cursor in new[] { -7.8, -0.2, 0.1, 3.49, 12.7 })
+            {
+                var (x, y) = Placement.Snap(info, cursor, cursor, direction);
+                foreach (double v in new[] { x, y })
+                {
+                    Assert.AreEqual(0, Math.IEEERemainder(v - rest, grid), 1e-9, $"{name} facing {direction}, cursor {cursor}: {x}, {y}");
+                    Assert.IsTrue(Math.Abs(v - cursor) <= grid / 2.0 + 1e-9, $"{name} follows the cursor");
+                }
+            }
+    }
+
+    [TestMethod]
+    public void AnOffCentreBoxTurnsWithItsBuilding()
+    {
+        // The pump's box reaches out over the water: ahead of it whichever way it faces.
+        var box = Protos().Find("offshore-pump")!.CollisionBox;
+        Assert.IsTrue(-box.Top > box.Bottom);
+        Assert.AreEqual(-box.Top, Placement.Facing(box, 4).Right);
+        Assert.AreEqual(-box.Top, Placement.Facing(box, 8).Bottom);
+        Assert.AreEqual(box.Top, Placement.Facing(box, 12).Left);
     }
 
     [TestMethod]

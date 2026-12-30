@@ -192,6 +192,26 @@ public static class Placement
     private static bool Meets(TileRule rule, CollisionMask tile) =>
         (rule.Required == 0 || (tile.Layers & rule.Required) != 0) && (tile.Layers & rule.Colliding) == 0;
 
+    /// <summary>A collision box's size in whole tiles: the game makes boxes a little smaller than their tiles.</summary>
+    public static double Tiles(double size) => Math.Max(1, Math.Ceiling(size - 0.01));
+
+    /// <summary>
+    /// Where a building in hand stands with the cursor at (x, y): its position in the middle of a tile where it is an
+    /// odd number of tiles across and on a tile's edge where it is even, as the game places it
+    /// (<c>tile_width</c> and <c>tile_height</c>, else its collision box rounded up), on its build grid. Its box may
+    /// stand off its position (an offshore pump reaches out over the water): that doesn't move it.
+    /// </summary>
+    public static (double X, double Y) Snap(EntityInfo info, double x, double y, int direction16)
+    {
+        var (w, h) = info.HandFootprint ?? (Tiles(info.CollisionBox.Width), Tiles(info.CollisionBox.Height));
+        if (direction16 is 4 or 12) (w, h) = (h, w);
+        int grid = Math.Max(1, info.BuildGrid);
+        return (Math.Round((x - w / 2) / grid) * grid + w / 2, Math.Round((y - h / 2) / grid) * grid + h / 2);
+    }
+
+    /// <summary>A building's box turned to its direction in sixteenths; a diagonal one keeps its box as it is.</summary>
+    public static Box Facing(Box b, int direction16) => direction16 % 4 == 0 ? Turn(b, direction16 / 4) : b;
+
     /// <summary>A box for a building facing north, turned to face <paramref name="way"/> (0 north, 1 east, 2 south, 3 west), clockwise.</summary>
     public static Box Turn(Box b, int way) => way switch
     {

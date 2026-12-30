@@ -32,7 +32,7 @@ public partial class MainWindow
     private void HookEditor()
     {
         SetPaletteOpen(_settings.ShowPalette);
-        if (_options.Alt) Canvas.AltMode = true; // dev: this run only, not remembered
+        if (_options.Alt is { } alt) Canvas.AltMode = alt; // dev: this run only, not remembered
         else SetAltMode(_settings.AltMode);
         Canvas.WorldMouseMove += world =>
         {
@@ -244,14 +244,7 @@ public partial class MainWindow
         })
         { Direction = _handDirection, Mirror = _handMirror, Quality = _handQuality };
         PlacedDefaults.Apply(entity.Json, info.Type); // what the game writes on placing (the combinators, the speaker)
-        var box = BoxOf(info, entity);
-        // An odd number of tiles centres on a tile, an even number on a tile edge, as the game snaps.
-        double w = Scene.Footprint(box.Width), h = Scene.Footprint(box.Height);
-        if (info.HandFootprint is { } tiles) (w, h) = _handDirection % 8 == 0 ? tiles : (tiles.Height, tiles.Width);
-        int grid = Math.Max(1, info.BuildGrid);
-        double left = Math.Round((world.X - w / 2) / grid) * grid, top = Math.Round((world.Y - h / 2) / grid) * grid;
-        entity.X = left + w / 2 - (box.Left + box.Right) / 2;
-        entity.Y = top + h / 2 - (box.Top + box.Bottom) / 2;
+        (entity.X, entity.Y) = Placement.Snap(info, world.X, world.Y, _handDirection);
         Pair(entity, info);
         if (IsSignal(info)) ChooseSignalLayer(entity); // elevated track first, where the cursor is over it as drawn
         if (TakesTrackFacing(info)) FaceTrack(entity, info); // a signal or stop faces as the track where it stands says
@@ -338,7 +331,7 @@ public partial class MainWindow
     }
 
     private static Box BoxOf(EntityInfo info, BlueprintEntity entity) =>
-        entity.IsTurned ? new Box(info.CollisionBox.Top, info.CollisionBox.Left, info.CollisionBox.Bottom, info.CollisionBox.Right) : info.CollisionBox;
+        Placement.Facing(info.CollisionBox, entity.Direction);
 
     private static Rect FootprintOf(EntityInfo info, BlueprintEntity entity)
     {

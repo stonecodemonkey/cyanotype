@@ -1015,7 +1015,7 @@ public sealed class BlueprintCanvas : FrameworkElement
         }
         foreach (var part in ghost.Parts)
             if (part.Solid && sprites && part.Sprites is { } changed)
-                foreach (var layer in changed.OrderBy(l => l.Layer))
+                foreach (var layer in changed.OrderBy(l => l.Layer).ThenBy(l => l.SortY))
                     if (!layer.Shadow && _sprites!.Get(layer) is { } image)
                         DrawLayer(dc, image, part.X, part.Y, layer);
         dc.PushOpacity(0.6);
@@ -1024,7 +1024,7 @@ public sealed class BlueprintCanvas : FrameworkElement
             if (part.Solid) continue;
             if (sprites && part.Sprites is { Count: > 0 } layers)
             {
-                foreach (var layer in layers.OrderBy(l => l.Layer))
+                foreach (var layer in layers.OrderBy(l => l.Layer).ThenBy(l => l.SortY))
                     if (!layer.Shadow && _sprites!.Get(layer) is { } image)
                         DrawLayer(dc, image, part.X, part.Y, layer);
             }

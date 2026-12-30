@@ -698,34 +698,46 @@ public sealed class Scene
     /// The pipe ends and pipe stubs drawn at a building's fluid connections, as the game draws them on
     /// the tile just outside each: its pipe picture always, its cover where nothing there joins it
     /// (an open connection on that tile pointing back, to an open one here). <paramref name="joined"/> says
-    /// whether an open connection of a category is on a tile pointing a way.
+    /// whether an open connection of a category is on a tile pointing a way. Those drawn before the building's
+    /// own pictures (<c>Under</c>), and after them (<c>Over</c>, <see cref="FluidPort.Over"/>). A pipe picture goes by
+    /// the building's own place; a pipe end by its own tile's, so one north of the building's centre is under it and
+    /// one south of it over, and only one level with it goes by that order (matched to the game's pictures of every
+    /// fluid building each way and mirrored, 2026-12-29).
     /// </summary>
-    private static List<SpriteLayer>? PortLayers(Format.BlueprintEntity e, EntityInfo info, Prototypes prototypes,
+    private static (List<SpriteLayer> Under, List<SpriteLayer> Over) PortLayers(Format.BlueprintEntity e, EntityInfo info, Prototypes prototypes,
         Func<(int X, int Y, int Way, string Category), bool> joined)
     {
-        List<SpriteLayer>? result = null;
+        List<SpriteLayer> under = [], over = [];
+        HashSet<string>? shown = null;
         foreach (var (x, y, way, port, isOpen) in FluidPort.Placed(e, info, prototypes))
         {
             var (sx, sy) = FluidPort.Step(way);
-            var picture = e.Mirror && port.MirroredPicture is { } mirrored ? mirrored : port.Picture;
-            bool open = port.AlwaysCovers || !isOpen || !Joins(joined, x + sx, y + sy, (way + 2) % 4, port);
+            var picture = !isOpen ? null : e.Mirror && port.MirroredPicture is { } mirrored ? mirrored : port.Picture;
+            bool open = !isOpen || !Joins(joined, x + sx, y + sy, (way + 2) % 4, port);
+            // Pictures of the building this connection switches on, each once.
+            if (isOpen && port.Shows is { } shows && !(port.ShowsWhenJoined && open))
+                foreach (string name in shows)
+                    if (info.Switched?.GetValueOrDefault(name) is { } art && (shown ??= new(StringComparer.Ordinal)).Add(name))
+                    {
+                        int dir = SpriteReader.Direction4(e.Direction);
+                        (art.Under[dir] ? under : over).AddRange(art.Layers[dir]);
+                    }
             // A reactor's patch, on the connection's own tile: joined or not.
             if ((open ? port.Unjoined : port.Joined) is { } patch)
             {
                 double px = x + 0.5 - e.X, py = y + 0.5 - e.Y;
-                result ??= [];
-                foreach (var layer in patch) result.Add(layer with { ShiftX = layer.ShiftX + px, ShiftY = layer.ShiftY + py });
+                foreach (var layer in patch) under.Add(layer with { ShiftX = layer.ShiftX + px, ShiftY = layer.ShiftY + py });
             }
             if (picture is null && (!open || port.Covers is null)) continue;
             // From the building's position to the centre of the tile outside the connection.
             double dx = x + sx + 0.5 - e.X, dy = y + sy + 0.5 - e.Y;
-            result ??= [];
+            var result = port.Over?[way] == true ? over : under;
             if (picture is not null)
-                foreach (var layer in picture[way]) result.Add(layer with { ShiftX = layer.ShiftX + dx, ShiftY = layer.ShiftY + dy });
+                foreach (var layer in picture[way]) result.Add(layer with { ShiftX = layer.ShiftX + dx, ShiftY = layer.ShiftY + dy, Layer = port.Layer });
             if (open && port.Covers is { } covers)
-                foreach (var layer in covers[way]) result.Add(layer with { ShiftX = layer.ShiftX + dx, ShiftY = layer.ShiftY + dy });
+                foreach (var layer in covers[way]) result.Add(layer with { ShiftX = layer.ShiftX + dx, ShiftY = layer.ShiftY + dy, SortY = dy, Layer = port.Layer });
         }
-        return result;
+        return (under, over);
     }
 
     /// <summary>Notes a belt, underground or splitter on each tile it covers.</summary>
@@ -747,8 +759,7 @@ public sealed class Scene
     /// <summary>The tiles a building covers.</summary>
     private static IEnumerable<(int X, int Y)> TilesUnder(Format.BlueprintEntity e, EntityInfo info)
     {
-        Box box = info.CollisionBox;
-        if (e.IsTurned) box = new Box(box.Top, box.Left, box.Bottom, box.Right);
+        Box box = Placement.Facing(info.CollisionBox, e.Direction);
         for (int x = (int)Math.Floor(e.X + box.Left + 0.01); x <= (int)Math.Floor(e.X + box.Right - 0.01); x++)
             for (int y = (int)Math.Floor(e.Y + box.Top + 0.01); y <= (int)Math.Floor(e.Y + box.Bottom - 0.01); y++)
                 yield return (x, y);
@@ -916,10 +927,8 @@ public sealed class Scene
         var sprites = e.Mirror && info?.FlippedSprites is { } flipped ? flipped
             : platform && info?.PlatformSprites is { } onPlatform ? onPlatform : info?.Sprites;
         var circuitConnector = e.Mirror && info?.FlippedCircuitConnector is { } flippedConnector ? flippedConnector : info?.CircuitConnector;
-        Box box = info?.CollisionBox ?? new Box(-0.5, -0.5, 0.5, 0.5);
-        if (e.IsTurned) box = new Box(box.Top, box.Left, box.Bottom, box.Right); // swap width and height
-        Box select = info?.SelectionBox ?? box;
-        if (info?.SelectionBox is not null && e.IsTurned) select = new Box(select.Top, select.Left, select.Bottom, select.Right);
+        Box box = Placement.Facing(info?.CollisionBox ?? new Box(-0.5, -0.5, 0.5, 0.5), e.Direction);
+        Box select = info?.SelectionBox is { } own ? Placement.Facing(own, e.Direction) : box;
 
         // The icon fills most of the entity's footprint in whole tiles (a pipe's box is under a tile).
         double tilesW = Footprint(box.Width), tilesH = Footprint(box.Height);
@@ -1011,10 +1020,10 @@ public sealed class Scene
             item.Sprites = wired && circuitConnector?[SpriteReader.Direction4(e.Direction)] is { Count: > 0 } plug ? [.. arm, .. plug] : arm;
         }
         if (item.Sprites is null && info?.Directions > 0) item.Facing = e.Direction + 1;
-        // Pipe ends go under the building, for one drawn with its pictures (a pipe draws its own ends).
+        // Pipe ends go over or under the building, for one drawn with its pictures (a pipe draws its own ends).
         if (item.Sprites is not null && info?.Ports is not null && info.Pipe is null
-            && PortLayers(e, info, prototypes!, joined ?? (_ => false)) is { } portLayers)
-            item.Sprites = [.. portLayers, .. item.Sprites];
+            && PortLayers(e, info, prototypes!, joined ?? (_ => false)) is var (under, over) && under.Count + over.Count > 0)
+            item.Sprites = [.. under, .. item.Sprites, .. over];
         var bounds = new Rect(item.X, item.Y, item.W, item.H);
         bounds.Union(new Rect(item.IconX, item.IconY, iconSize, iconSize));
         bounds.Union(TurnedBounds(item.Select, item.SelectAngle));
@@ -1599,7 +1608,7 @@ public sealed class Scene
     }
 
     /// <summary>A collision box's size in whole tiles: the game makes boxes a little smaller than their tiles.</summary>
-    public static double Footprint(double size) => Math.Max(1, Math.Ceiling(size - 0.01));
+    public static double Footprint(double size) => Placement.Tiles(size);
 }
 
 /// <summary>A pipe on a tile: its index among the blueprint's entities (minus one and less for one in hand), and its game data.</summary>
