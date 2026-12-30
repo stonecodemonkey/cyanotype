@@ -15,3 +15,6 @@ __pycache__/
 
 # Release workspace: screenshots (they show game art) and drafts, never committed
 /release/
+
+# Our working notes, never committed
+/workspace/
