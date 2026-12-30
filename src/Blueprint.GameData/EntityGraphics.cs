@@ -247,29 +247,59 @@ public static class EntityGraphics
     /// (the electric mining drill's body, the foundry's top, ...). Each has one "animation" or one
     /// per direction ("north_animation", ...; a missing direction means nothing is drawn there),
     /// optionally moved by "north_position" and so on. Status lamps (tinted by status) are left out.
+    /// One with a <c>secondary_draw_order</c> below 0 goes under the rest (the pumpjack's pipes, under its jack).
     /// </summary>
     private static void ReadAlwaysDrawn(JsonElement prototype, int dir, List<SpriteLayer> into)
     {
         if (!prototype.TryGetProperty("graphics_set", out var set) || set.ValueKind != JsonValueKind.Object
             || !set.TryGetProperty("working_visualisations", out var list) || list.ValueKind != JsonValueKind.Array) return;
-        string name = SpriteReader.DirectionNames[dir];
+        var before = new List<(double Order, SpriteLayer Layer)>();
         foreach (var v in list.EnumerateArray())
         {
-            if (v.ValueKind != JsonValueKind.Object || !v.TryGetProperty("always_draw", out var always)
-                || always.ValueKind != JsonValueKind.True) continue;
+            if (!AlwaysDrawn(v) || SwitchedByName(v)) continue;
             if (v.TryGetProperty("apply_tint", out var tint) && tint.ValueKind == JsonValueKind.String && tint.GetString() == "status") continue;
-
-            JsonElement picture;
-            if (v.TryGetProperty(name + "_animation", out var directional)) picture = directional;
-            else if (v.TryGetProperty("animation", out var shared)) picture = shared;
-            else continue;
-
-            var found = new List<SpriteLayer>();
-            SpriteReader.Read(picture, dir, found);
-            (double dx, double dy) = v.TryGetProperty(name + "_position", out var pos) ? ReadVector(pos) : (0, 0);
-            foreach (var layer in found)
-                into.Add(dx == 0 && dy == 0 ? layer : layer with { ShiftX = layer.ShiftX + dx, ShiftY = layer.ShiftY + dy });
+            var (layers, order) = ReadVisualisation(v, dir);
+            if (order < 0) before.AddRange(layers.Select(l => (order, l))); else into.AddRange(layers);
         }
+        into.InsertRange(0, before.OrderBy(b => b.Order).Select(b => b.Layer));
+    }
+
+    private static bool AlwaysDrawn(JsonElement v) =>
+        v.ValueKind == JsonValueKind.Object && v.TryGetProperty("always_draw", out var always) && always.ValueKind == JsonValueKind.True;
+
+    private static bool SwitchedByName(JsonElement v) =>
+        v.TryGetProperty("enabled_by_name", out var by) && by.ValueKind == JsonValueKind.True;
+
+    /// <summary>A working visualisation's layers one way, where it stands on the building, and its <c>secondary_draw_order</c> that way (0 for none).</summary>
+    private static (List<SpriteLayer> Layers, double Order) ReadVisualisation(JsonElement v, int dir)
+    {
+        string name = SpriteReader.DirectionNames[dir];
+        var found = new List<SpriteLayer>();
+        if (v.TryGetProperty(name + "_animation", out var picture) || v.TryGetProperty("animation", out picture)) SpriteReader.Read(picture, dir, found);
+        (double dx, double dy) = v.TryGetProperty(name + "_position", out var pos) ? ReadVector(pos) : (0, 0);
+        double order = (v.TryGetProperty(name + "_secondary_draw_order", out var o) || v.TryGetProperty("secondary_draw_order", out o))
+            && o.ValueKind == JsonValueKind.Number ? o.GetDouble() : 0;
+        if (dx != 0 || dy != 0) found = found.ConvertAll(l => l with { ShiftX = l.ShiftX + dx, ShiftY = l.ShiftY + dy });
+        return (found, order);
+    }
+
+    /// <summary>
+    /// The working visualisations shown only when a fluid connection switches them on (<c>enabled_by_name</c>), by
+    /// name; null for none.
+    /// </summary>
+    public static IReadOnlyDictionary<string, SwitchedArt>? ReadSwitched(JsonElement prototype)
+    {
+        if (!prototype.TryGetProperty("graphics_set", out var set) || set.ValueKind != JsonValueKind.Object
+            || !set.TryGetProperty("working_visualisations", out var list) || list.ValueKind != JsonValueKind.Array) return null;
+        Dictionary<string, SwitchedArt>? result = null;
+        foreach (var v in list.EnumerateArray())
+        {
+            if (!AlwaysDrawn(v) || !SwitchedByName(v) || !v.TryGetProperty("name", out var name) || name.ValueKind != JsonValueKind.String) continue;
+            var ways = Enumerable.Range(0, 4).Select(dir => ReadVisualisation(v, dir)).ToList();
+            (result ??= new(StringComparer.Ordinal))[name.GetString()!] =
+                new SwitchedArt([.. ways.Select(w => (IReadOnlyList<SpriteLayer>)w.Layers)], [.. ways.Select(w => w.Order < 0)]);
+        }
+        return result;
     }
 
     /// <summary>Types that join their neighbours of these types through a connection tileset.</summary>
@@ -550,3 +580,8 @@ public sealed record ConnectionSet(
     IReadOnlyList<IReadOnlyList<SpriteLayer>> BridgeVerticalNarrow,
     IReadOnlyList<IReadOnlyList<SpriteLayer>> BridgeVerticalWide,
     IReadOnlyList<IReadOnlyList<SpriteLayer>> BridgeCrossing);
+
+/// <summary>A picture a fluid connection switches on.</summary>
+/// <param name="Layers">Its layers for each way the building faces.</param>
+/// <param name="Under">Whether it goes under the building's own pictures, that way (a <c>secondary_draw_order</c> below 0).</param>
+public sealed record SwitchedArt(IReadOnlyList<SpriteLayer>[] Layers, bool[] Under);

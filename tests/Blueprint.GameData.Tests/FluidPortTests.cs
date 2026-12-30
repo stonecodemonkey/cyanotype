@@ -98,6 +98,77 @@ public sealed class FluidPortTests
         Assert.IsFalse(p.Find("chemical-plant")!.PortsNeedFluidRecipe, "a chemical plant draws all its pipe ends always");
     }
 
+    /// <summary>The ways (north, east, south, west) whose pipe ends go over the building, as in the game's pictures (2026-12-29).</summary>
+    [TestMethod]
+    [DataRow("assembling-machine-2", "ESW")]
+    [DataRow("assembling-machine-3", "ESW")]
+    [DataRow("electromagnetic-plant", "ESW")]
+    [DataRow("chemical-plant", "NESW")]
+    [DataRow("fusion-generator", "NESW")]
+    [DataRow("storage-tank", "NESW")]
+    [DataRow("flamethrower-turret", "")]
+    public void PipeEndsGoOverTheBuildingUnlessItsFluidBoxSaysUnder(string name, string over)
+    {
+        foreach (var port in Load().Find(name)!.Ports!)
+            Assert.AreEqual(over, string.Concat("NESW".Where((_, way) => port.Over![way])));
+    }
+
+    /// <summary>
+    /// The connections drawn, "+" open and "-" closed but capped, as in the game's pictures (2026-12-29): with a recipe a
+    /// cryogenic plant caps the ones it closes, an assembling machine and a foundry show nothing there; with none, all three show nothing.
+    /// </summary>
+    [TestMethod]
+    [DataRow("cryogenic-plant", "sulfur", "+++---")]
+    [DataRow("cryogenic-plant", "fluoroketone", "++++++")]
+    [DataRow("cryogenic-plant", null, "")]
+    [DataRow("assembling-machine-3", "processing-unit", "+")]
+    [DataRow("foundry", "casting-low-density-structure", "++")]
+    [DataRow("foundry", null, "")]
+    [DataRow("chemical-plant", "sulfur", "++--")]
+    public void AClosedConnectionIsCappedUnlessItsBoxSaysNot(string machine, string? recipe, string drawn)
+    {
+        var p = Load();
+        var json = new System.Text.Json.Nodes.JsonObject
+        {
+            ["entity_number"] = 1, ["name"] = machine,
+            ["position"] = new System.Text.Json.Nodes.JsonObject { ["x"] = 0.5, ["y"] = 0.5 },
+        };
+        if (recipe is not null) json["recipe"] = recipe;
+        Assert.AreEqual(drawn, string.Concat(FluidPort.Placed(new Format.BlueprintEntity(json), p.Find(machine)!, p)
+            .OrderByDescending(x => x.Open).Select(x => x.Open ? "+" : "-")));
+    }
+
+    [TestMethod]
+    public void AFoundrysStubsAndAThrustersPipesAreSwitchedOnByTheirConnections()
+    {
+        var p = Load();
+        var foundry = p.Find("foundry")!;
+        CollectionAssert.AreEquivalent(new[] { "input-pipe", "output-pipe" }, foundry.Switched!.Keys.ToArray());
+        Assert.IsTrue(foundry.Ports!.All(x => x.Shows!.Single() == (x.Flow == 'i' ? "input-pipe" : "output-pipe") && !x.ShowsWhenJoined));
+        Assert.IsTrue(foundry.Switched["output-pipe"].Under[0], "facing north, the outputs' stubs go under the foundry");
+        Assert.IsFalse(foundry.Switched["input-pipe"].Under[0]);
+        Assert.IsFalse(foundry.Sprites!.Any(way => way.Any(l => l.File.Contains("pipe-connections"))), "not part of its look by itself");
+        var thruster = p.Find("thruster")!;
+        Assert.AreEqual("pipe-1 pipe-2 pipe-3 pipe-4", string.Join(" ", thruster.Ports!.Select(x => x.Shows!.Single()).Order()));
+        Assert.IsTrue(thruster.Ports!.All(x => x.ShowsWhenJoined));
+        Assert.IsNull(p.Find("chemical-plant")!.Switched);
+    }
+
+    [TestMethod]
+    public void APumpjacksPipesGoUnderItsJack()
+    {
+        var layers = Load().Find("pumpjack")!.Sprites![0].Where(l => !l.Shadow).Select(l => Path.GetFileName(l.File)).ToList();
+        Assert.IsTrue(layers.IndexOf("pumpjack-base.png") is >= 0 and var under && under < layers.IndexOf("pumpjack-horsehead.png"), string.Join(" ", layers));
+    }
+
+    [TestMethod]
+    public void AFlamethrowerTurretsPipeEndsAreOnALowerLayer()
+    {
+        var p = Load();
+        Assert.IsTrue(p.Find("flamethrower-turret")!.Ports!.All(x => x.Layer < RenderLayers.Object));
+        Assert.IsTrue(p.Find("chemical-plant")!.Ports!.All(x => x.Layer == RenderLayers.Object));
+    }
+
     [TestMethod]
     public void APipeToGroundReachesTenTiles()
     {

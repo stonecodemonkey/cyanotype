@@ -79,9 +79,9 @@ public sealed record EntityInfo(string Name, string Type, Box CollisionBox, IRea
     public int PasteGrid => BuildGrid > 1 || Type.Contains("rail", StringComparison.Ordinal) && Type != "rail-signal" && Type != "rail-chain-signal" ? 2 : 1;
 
     /// <summary>
-    /// The footprint the hand centres it on, in tiles: its collision box's, but a train stop's from its
-    /// <c>tile_width</c> and <c>tile_height</c> (2 by 2 round a 1-by-1 box), which on the 2-tile grid puts it on odd
-    /// coordinates as the game does (m5-plan C4). Only the train stop: other prototypes that set them already land right.
+    /// The footprint the hand centres it on, in tiles, when the prototype gives its <c>tile_width</c> or
+    /// <c>tile_height</c>; null for its collision box's, rounded up. A train stop is 2 by 2 round a 1-by-1 box, which
+    /// on the 2-tile grid puts it on odd coordinates (m5-plan C4); an offshore pump is 1 by 1 though its box is wider.
     /// </summary>
     public (double Width, double Height)? HandFootprint => Tiles is { } t ? (t.Width, t.Height) : null;
 
@@ -96,6 +96,12 @@ public sealed record EntityInfo(string Name, string Type, Box CollisionBox, IRea
 
     /// <summary>A fusion generator's arms, by direction and input connection, each drawn where that input is joined; else null.</summary>
     public IReadOnlyList<SpriteLayer>[][]? InputArms { get; init; }
+
+    /// <summary>
+    /// Pictures its fluid connections switch on, by name (<see cref="FluidPort.Shows"/>): a foundry's pipe stubs,
+    /// a thruster's pipes. Null for none.
+    /// </summary>
+    public IReadOnlyDictionary<string, SwitchedArt>? Switched { get; init; }
 
     /// <summary>A pipe to ground's connection to its other end; else null.</summary>
     public FluidUnderground? Underpipe { get; init; }
@@ -291,10 +297,16 @@ public sealed class Prototypes
     public TimeSpan? MiningDuration(EntityInfo info) =>
         info.MiningTime is { } time ? TimeSpan.FromSeconds(time / MiningSpeed) : null;
 
-    /// <summary>A prototype's <c>tile_width</c> and <c>tile_height</c>, when it gives both.</summary>
-    private static (int Width, int Height)? TilesOf(JsonElement p) =>
-        p.TryGetProperty("tile_width", out var w) && w.ValueKind == JsonValueKind.Number
-        && p.TryGetProperty("tile_height", out var h) && h.ValueKind == JsonValueKind.Number ? (w.GetInt32(), h.GetInt32()) : null;
+    /// <summary>
+    /// A prototype's <c>tile_width</c> and <c>tile_height</c>, when it gives either; the one it leaves out is its
+    /// collision box's, rounded up, as the game fills it in (the railgun turret gives only its height).
+    /// </summary>
+    private static (int Width, int Height)? TilesOf(JsonElement p, Box box)
+    {
+        int? Read(string name) => p.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt32() : null;
+        int? w = Read("tile_width"), h = Read("tile_height");
+        return w is null && h is null ? null : (w ?? (int)Placement.Tiles(box.Width), h ?? (int)Placement.Tiles(box.Height));
+    }
 
     private static double? MiningTimeOf(JsonElement p) =>
         p.TryGetProperty("minable", out var m) && m.ValueKind == JsonValueKind.Object
@@ -701,7 +713,7 @@ public sealed class Prototypes
                     !(p.TryGetProperty("allow_copy_paste", out var acp) && acp.ValueKind == JsonValueKind.False),
                     placeable && Rails.ShapeOf(type.Name) is not null ? RailArt.Read(p) : null,
                     RollingStockArt.Read(type.Name, p),
-                    type.Name == "train-stop" ? TilesOf(p) : null,
+                    TilesOf(p, box),
                     placeable && type.Name is "rail-signal" or "rail-chain-signal" ? SignalArt.Read(p) : null,
                     placeable && type.Name == "rail-support" ? RailSupportArt.Read(p) : null,
                     // How far along the track a support or ramp holds elevated track up (D3).
@@ -713,6 +725,7 @@ public sealed class Prototypes
                     Reach = BeaconAreas.ReadReach(type.Name, p),
                     TakesBeacons = BeaconAreas.ReadTakes(type.Name, p),
                     Links = placeable && type.Name == "fusion-reactor" ? ReactorLinks.Read(p) : null,
+                    Switched = placeable ? EntityGraphics.ReadSwitched(p) : null,
                     InputArms = placeable && type.Name == "fusion-generator" ? EntityGraphics.ReadInputs(p) : null,
                     Underpipe = placeable && type.Name == "pipe-to-ground" ? FluidPort.ReadUnderground(p) : null,
                     UnderpipeLine = placeable && type.Name == "pipe-to-ground" ? FluidPort.FourWays(p, "visualization") : null,
