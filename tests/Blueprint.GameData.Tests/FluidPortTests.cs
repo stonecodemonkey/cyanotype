@@ -46,6 +46,9 @@ public sealed class FluidPortTests
         var pumpjack = Load().Find("pumpjack")!;
         Assert.AreEqual("1,-1:N", Placed(pumpjack, 0));
         Assert.AreEqual("1,1:E", Placed(pumpjack, 4));
+        Assert.AreEqual("-1,-1:N -1,1:W 1,-1:E 1,1:S", string.Join(" ", new[] { 0, 4, 8, 12 }.Select(d => Placed(pumpjack, d, mirror: true)).Order()),
+            "mirrored, on the other side of the way it faces");
+        Assert.AreEqual("1,-1:E", Placed(pumpjack, 4, mirror: true));
     }
 
     /// <summary>Which of a machine's connections a recipe opens, as "i1 i2 o1": inputs and outputs from 1, in the prototype's order.</summary>

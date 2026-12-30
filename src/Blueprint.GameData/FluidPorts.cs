@@ -15,6 +15,7 @@ namespace Blueprint.GameData;
 /// <param name="AlwaysCovers">The pipe end is drawn even when something joins it (<c>always_draw_covers</c>).</param>
 /// <param name="Flow">Its fluid box's <c>production_type</c>: 'i' input, 'o' output, else ' '.</param>
 /// <param name="Rank">Which input (or output) box of the building it belongs to, from 0, in the prototype's order.</param>
+/// <param name="Boxes">How many input (or output) boxes the building has, which its recipe's fluids are shared among.</param>
 /// <param name="Categories">Its <c>connection_category</c>: it joins only a connection sharing one (fusion plasma
 /// doesn't join a pipe); null for the game's default, "default". Heat connections are "heat" (see <see cref="Heat"/>).</param>
 /// <param name="Joined">Drawn on its own tile when something joins it (a reactor's <c>connection_patches_connected</c>,
@@ -23,7 +24,7 @@ namespace Blueprint.GameData;
 public sealed record FluidPort(double X, double Y, int Direction, IReadOnlyList<(double X, double Y)>? Positions,
     IReadOnlyList<SpriteLayer>[]? Covers, IReadOnlyList<SpriteLayer>[]? Picture, IReadOnlyList<SpriteLayer>[]? MirroredPicture,
     bool AlwaysCovers, char Flow = ' ', int Rank = 0, IReadOnlyList<string>? Categories = null,
-    IReadOnlyList<SpriteLayer>? Joined = null, IReadOnlyList<SpriteLayer>? Unjoined = null)
+    IReadOnlyList<SpriteLayer>? Joined = null, IReadOnlyList<SpriteLayer>? Unjoined = null, int Boxes = 1)
 {
     private static readonly string[] Default = ["default"];
 
@@ -58,7 +59,9 @@ public sealed record FluidPort(double X, double Y, int Direction, IReadOnlyList<
     /// Where the connection is for a building at its own direction (16-way) and mirror: the tile's
     /// centre from the building's centre, and the way it points (0 to 3: north, east, south, west).
     /// Mirrored, the building is flipped over the axis it faces along, so what faced east faces west;
-    /// then it turns with the building.
+    /// then it turns with the building. A connection placed by direction (the pumpjack's) takes its tile for the
+    /// way the building faces and flips it over that same axis (checked in the game, 2026-12-29, every
+    /// building facing each way, mirrored, and flipped with H and V).
     /// </summary>
     public (double X, double Y, int Way) Place(int direction, bool mirror)
     {
@@ -68,6 +71,11 @@ public sealed record FluidPort(double X, double Y, int Direction, IReadOnlyList<
         if (Positions is { Count: 4 } byDirection)
         {
             (x, y) = byDirection[turn];
+            if (mirror)
+            {
+                (x, y) = turn % 2 == 0 ? (-x, y) : (x, -y);
+                if (way % 2 == 1) way = (way + 2) % 4;
+            }
             return (x, y, (way + turn) % 4);
         }
         if (mirror)
@@ -128,7 +136,8 @@ public sealed record FluidPort(double X, double Y, int Direction, IReadOnlyList<
                 }
                 else if (c.TryGetProperty("position", out var p)) (x, y) = Vector(p);
                 else continue;
-                ports.Add(new FluidPort(x, y, direction, positions, covers, picture, mirrored, always, flow, rank, CategoriesOf(c)));
+                ports.Add(new FluidPort(x, y, direction, positions, covers, picture, mirrored, always, flow, rank, CategoriesOf(c),
+                    Boxes: Math.Max(1, boxes.Count(b => b.TryGetProperty("production_type", out var t) && t.ValueKind == JsonValueKind.String && t.GetString() == production))));
             }
         }
         // Heat connections: a heat pipe's, reactor's or heat interface's buffer, a heat exchanger's energy source.
@@ -230,11 +239,13 @@ public sealed record RecipeFluids(int Inputs, int Outputs, IReadOnlySet<int> Inp
 {
     /// <summary>
     /// The fluid a machine's input (or output) box takes with this recipe, as the game's alt mode shows it
-    /// (checked in game, 2026-12-19): the fluid naming the box; else, with none named, the box's place among
-    /// the fluids, starting over when the boxes outnumber them (plastic shows petroleum gas on both of a
-    /// chemical plant's inputs; sulfur water on the first, petroleum gas on the second). Null for none.
+    /// (checked in game, 2026-12-19 and 2026-12-29): the fluid naming the box; else, with none named, the fluids
+    /// share the boxes out in order, each fluid's boxes together and the first fluids taking those left over
+    /// (plastic shows petroleum gas on both of a chemical plant's inputs; sulfur in a cryogenic plant water on
+    /// the first two, petroleum gas on the third; five boxes and three fluids go 2, 2, 1). Null for none.
     /// </summary>
-    public string? FluidFor(char flow, int rank)
+    /// <param name="boxes">How many boxes of that kind the machine has (<see cref="FluidPort.Boxes"/>).</param>
+    public string? FluidFor(char flow, int rank, int boxes)
     {
         var fluids = flow == 'i' ? InputFluids : flow == 'o' ? OutputFluids : null;
         if (fluids is not { Count: > 0 }) return null;
@@ -244,6 +255,6 @@ public sealed record RecipeFluids(int Inputs, int Outputs, IReadOnlySet<int> Inp
             if (box == rank + 1) return name;
             named |= box > 0;
         }
-        return named ? null : fluids[rank % fluids.Count].Name;
+        return named ? null : boxes > fluids.Count ? fluids[rank * fluids.Count / boxes].Name : rank < fluids.Count ? fluids[rank].Name : null;
     }
 }

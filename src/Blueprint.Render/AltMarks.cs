@@ -101,7 +101,7 @@ internal static class AltMarks
         foreach (var port in ports)
         {
             if (port.Flow is not ('i' or 'o') || !port.Opens(info.PortsNeedFluidRecipe, fluids)) continue;
-            if (fluids.FluidFor(port.Flow, port.Rank) is not { } fluid) continue;
+            if (fluids.FluidFor(port.Flow, port.Rank, port.Boxes) is not { } fluid) continue;
             var (px, py, way) = port.Place(e.Direction, e.Mirror);
             var (dx, dy) = way switch { 0 => (0, -1), 1 => (1, 0), 2 => (0, 1), _ => (-1, 0) };
             if (prototypes.FluidArrow is { } arrow)
