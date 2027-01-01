@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using Blueprint.Library;
 using Blueprint.Render;
 
 namespace Blueprint.App;
@@ -11,6 +12,10 @@ namespace Blueprint.App;
 /// <summary>
 /// Dev (<c>--time-edits FILE</c>, m5-plan D8 step 5b): times the work an edit does on the UI thread on the blueprint
 /// opened (the edit, the scene laid out again, the view drawn), each several times, and writes the report to FILE.
+/// "First" is the first of the times: code not used before in the run is compiled then. The first-use section comes
+/// before anything else, so its firsts are what a user meets after a fresh start; <c>--first-use</c> stops after it.
+/// With <c>--library DIR</c> it times the library's search and switching blueprints too. The edits are never saved:
+/// the blueprint they are made on is opened from outside the library.
 /// </summary>
 public partial class MainWindow
 {
@@ -25,6 +30,7 @@ public partial class MainWindow
             Close();
             return;
         }
+        if (_options.LibraryFolder is { } library) await SetLibraryFolderAsync(library, null);
         await Task.Delay(2500); // sprites load in the background
         var bounds = first.Bounds;
         Canvas.CenterOn(new Point(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2), 16);
@@ -33,17 +39,28 @@ public partial class MainWindow
         void Time(string what, Action setUp, Action act, Action? after = null)
         {
             var ms = new List<double>();
+            double collecting = 0; // the garbage collector's pauses within the first
             for (int k = 0; k < TimingRepeats; k++)
             {
                 setUp();
+                var paused = GC.GetTotalPauseDuration();
                 var watch = Stopwatch.StartNew();
                 act();
                 ms.Add(watch.Elapsed.TotalMilliseconds);
+                if (k == 0) collecting = (GC.GetTotalPauseDuration() - paused).TotalMilliseconds;
                 after?.Invoke();
             }
-            ms.Sort();
-            lines.Add($"{what,-34} median {ms[ms.Count / 2],7:F1} ms   max {ms[^1],7:F1} ms");
+            Report(what, ms, collecting);
         }
+        void Report(string what, List<double> ms, double collecting = 0)
+        {
+            double firstTime = ms[0];
+            ms.Sort();
+            lines.Add($"{what,-34} first {firstTime,7:F1} ms   median {ms[ms.Count / 2],7:F1} ms   max {ms[^1],7:F1} ms"
+                      + (collecting >= 0.05 ? $"   (garbage collection in the first {collecting:F1} ms)" : ""));
+        }
+        // What the action left for WPF to do (styles, layout, the drawing handed over), done now and so timed with it.
+        void Settle() => Dispatcher.Invoke(() => { }, DispatcherPriority.Loaded);
         void Draw()
         {
             var target = new RenderTargetBitmap((int)Canvas.ActualWidth, (int)Canvas.ActualHeight, 96, 96, PixelFormats.Pbgra32);
@@ -52,6 +69,96 @@ public partial class MainWindow
 
         string text = File.ReadAllText(file);
         double right = bounds.Right + 4, middle = Math.Floor(bounds.Y + bounds.Height / 2) + 0.5;
+        await TimeFirstUseAsync();
+        if (_options.FirstUse)
+        {
+            File.WriteAllLines(report, lines);
+            Close();
+            return;
+        }
+
+        async Task TimeFirstUseAsync()
+        {
+            lines.Add("First use:");
+            // A belt on open ground, or on a platform's first free foundation; the first try that places is the one timed.
+            var spots = _history.Blueprint.Tiles.Select(t => new Point(t.X + 0.5, t.Y + 0.5)).Where(p => Canvas.Scene!.ItemAt(p) < 0)
+                .Prepend(new Point(Math.Floor(right) + 0.5, middle)).Skip(_history.Blueprint.Tiles.Any() ? 1 : 0).Take(50).ToList();
+            Take("transport-belt");
+            Settle();
+            int refused = 0;
+            foreach (var p in spots)
+            {
+                int before = _history.Blueprint.Entities.Count;
+                _mouseWorld = p;
+                var watch = Stopwatch.StartNew();
+                Place(p, first: true);
+                Settle();
+                double placed = watch.Elapsed.TotalMilliseconds;
+                if (_history.Blueprint.Entities.Count == before)
+                {
+                    refused++;
+                    continue;
+                }
+                var belt = new List<double> { placed };
+                for (int k = 1; k < TimingRepeats; k++)
+                {
+                    Undo();
+                    Settle();
+                    watch.Restart();
+                    Place(p, first: true);
+                    Settle();
+                    belt.Add(watch.Elapsed.TotalMilliseconds);
+                }
+                Undo();
+                Report("belt placed", belt);
+                break;
+            }
+            if (refused > 0) lines.Add($"   ({refused} spots refused a belt before it, so its first is warmed a little)");
+            Take(null);
+            Settle();
+
+            var box = new Rect(bounds.X, bounds.Y, bounds.Width / 2, bounds.Height / 2);
+            Time("copy of a quarter (box)", () => { SetTool(Tool.Copy); Settle(); }, () => { SelectionDone(box); Settle(); });
+            Take(null);
+
+            SetPaletteOpen(false);
+            Settle();
+            Time("palette opened", () => { }, () => { SetPaletteOpen(true); Settle(); }, () => { SetPaletteOpen(false); Settle(); });
+
+            string[][] kinds =
+            [
+                ["assembling-machine-1", "assembling-machine-2", "assembling-machine-3", "crusher", "chemical-plant", "foundry", "electromagnetic-plant"],
+                ["inserter", "fast-inserter", "bulk-inserter", "stack-inserter"],
+            ];
+            foreach (string[] names in kinds)
+                if (_history.Blueprint.Entities.FirstOrDefault(e => names.Contains(e.Name)) is { } building)
+                    Time($"window of {building.Name}", () => { }, () => { OpenSettings(building); Settle(); }, () => { CloseSettings(); Settle(); });
+
+            if (_options.LibraryFolder is null) return;
+            Time("library searched", () => { OpenLibrarySearch(); Settle(); }, () => { LibrarySearchBox.Text = "belt"; Settle(); },
+                () => { CloseLibrarySearch(); Settle(); });
+
+            var files = AllNodes.Where(n => n is { Kind: ItemKind.Blueprint, IsVirtual: false, IsSaveRow: false } && File.Exists(n.Path))
+                .OrderByDescending(n => new FileInfo(n.Path).Length).Take(2).ToList();
+            if (files.Count == 2)
+            {
+                var ms = new List<double>();
+                for (int k = 0; k < TimingRepeats; k++)
+                {
+                    if (k > 0) await ShowNodeAsync(files[1]);
+                    Settle();
+                    var watch = Stopwatch.StartNew();
+                    await ShowNodeAsync(files[0]);
+                    Settle();
+                    ms.Add(watch.Elapsed.TotalMilliseconds);
+                }
+                Report($"blueprint switched ({_history!.Blueprint.Entities.Count:N0})", ms);
+            }
+            // Back to the blueprint from outside the library, before any more edits: those of a library file would be saved.
+            Open(text, Path.GetFileName(file));
+            Canvas.CenterOn(new Point(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2), 16);
+        }
+
         var spot = new Point(Math.Floor(right) + 0.5, middle);
         // a spot a belt can go, with room for a drag of one more (on a platform, on its foundation)
         Take("transport-belt");

@@ -99,6 +99,9 @@ public sealed record StartupOptions
     /// <summary>Dev: times edits on the blueprint opened and writes the report to this file (m5-plan D8 step 5b).</summary>
     public string? TimeEdits { get; init; }
 
+    /// <summary>Dev: with <see cref="TimeEdits"/>, stop after the first-use timings (what a fresh start makes slow).</summary>
+    public bool FirstUse { get; init; }
+
     private static System.Windows.Point? Point(string? text) =>
         text?.Split(',') is [var x, var y] && double.TryParse(x, System.Globalization.CultureInfo.InvariantCulture, out double px)
             && double.TryParse(y, System.Globalization.CultureInfo.InvariantCulture, out double py) ? new System.Windows.Point(px, py) : null;
@@ -149,6 +152,7 @@ public sealed record StartupOptions
                 case "--alt": o = o with { Alt = true }; break;
                 case "--no-alt": o = o with { Alt = false }; break;
                 case "--time-edits": o = o with { TimeEdits = Next() }; break;
+                case "--first-use": o = o with { FirstUse = true }; break;
                 case "--ghost-bench": o = o with { GhostBench = int.TryParse(Next(), out int steps) ? steps : 0 }; break;
                 case "--library": o = o with { LibraryFolder = Next() }; break;
                 case "--center":
