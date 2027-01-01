@@ -91,6 +91,9 @@ public sealed record EntityInfo(string Name, string Type, Box CollisionBox, IRea
     /// <summary>Whether beacons affect it (<see cref="BeaconAreas"/>).</summary>
     public bool TakesBeacons { get; init; }
 
+    /// <summary>How far a turret or artillery wagon fires, at normal quality and without research; null for anything else.</summary>
+    public TurretRange? Range { get; init; }
+
     /// <summary>A fusion reactor's ends, drawn by its neighbours; else null.</summary>
     public ReactorLinks? Links { get; init; }
 
@@ -733,6 +736,7 @@ public sealed class Prototypes
                 {
                     Reach = BeaconAreas.ReadReach(type.Name, p),
                     TakesBeacons = BeaconAreas.ReadTakes(type.Name, p),
+                    Range = TurretRanges.Read(type.Name, p, raw),
                     Links = placeable && type.Name == "fusion-reactor" ? ReactorLinks.Read(p) : null,
                     Switched = placeable ? EntityGraphics.ReadSwitched(p) : null,
                     InputArms = placeable && type.Name == "fusion-generator" ? EntityGraphics.ReadInputs(p) : null,

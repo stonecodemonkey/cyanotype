@@ -119,6 +119,9 @@ public sealed record QualityInfo(string Name, int Level, IconLayer? Icon, double
 
     /// <summary>What a beacon's reach grows by at this quality, where its prototype lets it (<c>beacon_supply_area_distance_bonus</c>; its level by default, 0 to 64).</summary>
     public double BeaconReachBonus { get; init; }
+
+    /// <summary>What a turret of this quality multiplies its range by (<c>range_multiplier</c>; by default 1 + 0.1 a level, 3 at most).</summary>
+    public double RangeMultiplier { get; init; } = 1;
 }
 
 /// <summary>A tab of a recipe picker: an item group's icon and its rows (subgroups) of recipe names.</summary>
@@ -239,6 +242,10 @@ public sealed class MachineSettings
     public double BeaconReachAt(BeaconReach reach, string quality) => reach.GrowsWithQuality && Quality(quality) is { } q
         ? Math.Clamp(reach.Distance + q.BeaconReachBonus, 0, BeaconAreas.MaxReach)
         : reach.Distance;
+
+    /// <summary>A turret's range at a quality, and for artillery at the research's modifier.</summary>
+    public TurretRange RangeAt(TurretRange range, string quality, double research = 0) =>
+        TurretRanges.At(range, Quality(quality)?.RangeMultiplier ?? 1, research);
 
     /// <summary>Whether a machine can make a recipe: they share a category (as <c>set_recipe</c> agrees, parameters aside).</summary>
     /// <summary>A recipe's ingredient amounts, in its order (an ingredient with none counts 1).</summary>
@@ -453,6 +460,7 @@ public sealed class MachineSettings
                     GridWidthBonus = (int)Bonus("equipment_grid_width_bonus", level),
                     GridHeightBonus = (int)Bonus("equipment_grid_height_bonus", level),
                     BeaconReachBonus = Bonus("beacon_supply_area_distance_bonus", Math.Clamp(level, 0, BeaconAreas.MaxReach)),
+                    RangeMultiplier = Bonus("range_multiplier", Math.Min(1 + 0.1 * level, 3)),
                 });
             }
         settings.Qualities = qualities.OrderBy(q => q.Level).ThenBy(q => q.Name, StringComparer.Ordinal).ToList();

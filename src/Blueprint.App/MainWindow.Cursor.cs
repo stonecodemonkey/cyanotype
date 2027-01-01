@@ -13,8 +13,8 @@ namespace Blueprint.App;
 /// And an inserter's marks, as the game shows them: over an inserter with an empty hand, a yellow
 /// bar where it picks up and a yellow triangle where it drops; with an inserter in hand, the same,
 /// and a white box round each building it reaches; with any other building in hand, a white box
-/// round each inserter that would reach it, with its marks. And beacons' areas (MainWindow.Beacons.cs)
-/// and pipe networks (MainWindow.PipeNetwork.cs).
+/// round each inserter that would reach it, with its marks. And beacons' areas (MainWindow.Beacons.cs),
+/// turrets' ranges (MainWindow.TurretRange.cs) and pipe networks (MainWindow.PipeNetwork.cs).
 /// </summary>
 public partial class MainWindow
 {
@@ -23,6 +23,7 @@ public partial class MainWindow
         var boxes = new List<(Rect, CursorBox, double)>();
         var marks = new List<(double, double, SpriteLayer)>();
         var areas = new List<(Rect, int)>();
+        var ranges = new List<(TurretRange, double, double, int, RangeLook)>();
         int? networkAt = null;
         if (DraftOpen)
         {
@@ -30,6 +31,7 @@ public partial class MainWindow
             Canvas.CursorBoxes = boxes;
             Canvas.Marks = marks;
             Canvas.Areas = areas;
+            ShowRanges(ranges);
             ShowNetwork(null);
             return;
         }
@@ -76,6 +78,7 @@ public partial class MainWindow
                     if (!mining && _prototypes.Find(entity.Name)?.Inserter is { } inserter) AddInserterMarks(entity, inserter, scene, null, marks);
                     if (!mining) AddCombinatorArrow(entity, marks);
                     if (!mining) AddBeaconHover(entity, scene, areas, boxes);
+                    if (!mining) AddRangeHover(entity, ranges);
                     if (!mining) networkAt = index;
                 }
             }
@@ -95,12 +98,14 @@ public partial class MainWindow
                 AddReach(held, heldInfo, scene, boxes, marks);
                 AddCombinatorArrow(held, marks);
                 AddBeaconHand(held, heldInfo, scene, Canvas.Ghost?.Replaced, areas, boxes);
+                AddRangeHand(held, heldInfo, Canvas.Ghost?.Replaced, ranges);
             }
         }
         if (_refused is { } flash && _prototypes?.CursorBoxes.TryGetValue("not_allowed", out var red) == true) boxes.Add((flash.Box, red, 0.0));
         Canvas.CursorBoxes = boxes;
         Canvas.Marks = marks;
         Canvas.Areas = areas;
+        ShowRanges(ranges);
         ShowNetwork(networkAt);
     }
 

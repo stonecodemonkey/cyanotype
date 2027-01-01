@@ -231,6 +231,47 @@ public sealed class BlueprintCanvas : FrameworkElement
     }
     private IReadOnlyList<(Rect Box, int Layers)> _areas = [];
 
+    /// <summary>
+    /// Turrets' ranges to draw on the ground (docs/turret-range.md), each at its turret's quality. Those of one look are
+    /// one shape, so the tint stays even where they overlap; the hand's green goes over the placed turrets' red.
+    /// </summary>
+    public IReadOnlyList<(TurretRange Range, double X, double Y, int Direction, RangeLook Look)> Ranges
+    {
+        set
+        {
+            if (_ranges.Count == 0 && value.Count == 0) return;
+            // The placed turrets' stay the same as the hand moves, and there can be hundreds: their shape is kept.
+            var placed = value.Where(r => r.Look == RangeLook.Placed).ToList();
+            if (!placed.SequenceEqual(_placedRanges.Of)) _placedRanges = (placed, RangeShape(placed));
+            _ranges = value.GroupBy(r => r.Look).OrderBy(g => g.Key)
+                .Select(g => (RangeBrush(g.Key), g.Key == RangeLook.Placed ? _placedRanges.Shape : RangeShape(g))).ToList();
+            InvalidateVisual();
+        }
+    }
+    private IReadOnlyList<(Brush Brush, Geometry Shape)> _ranges = [];
+    private (List<(TurretRange Range, double X, double Y, int Direction, RangeLook Look)> Of, Geometry Shape) _placedRanges = ([], Geometry.Empty);
+
+    private static Brush RangeBrush(RangeLook look) => look switch
+    {
+        RangeLook.Placed => PlacedRangeBrush,
+        RangeLook.Artillery => ArtilleryRangeBrush,
+        _ => OwnRangeBrush,
+    };
+
+    private static Geometry RangeShape(IEnumerable<(TurretRange Range, double X, double Y, int Direction, RangeLook Look)> ranges)
+    {
+        var shape = new StreamGeometry { FillRule = FillRule.Nonzero };
+        using (var c = shape.Open())
+            foreach (var r in ranges)
+                foreach (var edge in TurretRanges.Edges(r.Range, r.X, r.Y, r.Direction))
+                {
+                    c.BeginFigure(new Point(edge[0].X, edge[0].Y), isFilled: true, isClosed: true);
+                    c.PolyLineTo(edge.Skip(1).Select(p => new Point(p.X, p.Y)).ToList(), isStroked: false, isSmoothJoin: false);
+                }
+        shape.Freeze();
+        return shape;
+    }
+
     /// <summary>The pipe networks under the cursor (docs/pipe-network.md), drawn over buildings and wires, under alt mode's icons; null for none.</summary>
     public NetworkPicture? Network
     {
@@ -1002,6 +1043,7 @@ public sealed class BlueprintCanvas : FrameworkElement
         foreach (var (box, layers) in _areas)
             if (box.IntersectsWith(view))
                 for (int k = 0; k < layers; k++) dc.DrawRectangle(BeaconAreaBrush, null, box);
+        foreach (var (brush, shape) in _ranges) dc.DrawGeometry(brush, null, shape);
         if (_ghost?.PlacedSupply is { Count: > 0 } areas)
         {
             // One shape, so where areas overlap the tint stays even.
@@ -1021,6 +1063,11 @@ public sealed class BlueprintCanvas : FrameworkElement
     private static readonly Brush WarningBrush = Frozen(new SolidColorBrush(Color.FromArgb(100, 240, 170, 20)));
     // The game's own picture for it (radius_visualisation_picture, one plain colour), at the strength measured in its window.
     private static readonly Brush BeaconAreaBrush = Frozen(new SolidColorBrush(Color.FromArgb(68, 217, 192, 55)));
+    // The game's turret_range_visualization_color, its chart's turret_range_color as its window shows it, and its
+    // artillery_range_visualization_color.
+    private static readonly Brush OwnRangeBrush = Frozen(new SolidColorBrush(Color.FromArgb(38, 85, 170, 85)));
+    private static readonly Brush PlacedRangeBrush = Frozen(new SolidColorBrush(Color.FromArgb(128, 204, 64, 64)));
+    private static readonly Brush ArtilleryRangeBrush = Frozen(new SolidColorBrush(Color.FromArgb(38, 204, 64, 64)));
     private static readonly Brush SupplyBrush = Frozen(new SolidColorBrush(Color.FromArgb(40, 70, 160, 255)));
     private static readonly Pen SupplyPen = Frozen(new Pen(Frozen(new SolidColorBrush(Color.FromArgb(110, 90, 180, 255))), 0.04));
     private static readonly Pen[] GhostWirePens =

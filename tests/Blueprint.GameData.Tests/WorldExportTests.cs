@@ -55,6 +55,16 @@ public sealed class WorldExportTests
     }
 
     [TestMethod]
+    [DataRow("\"artillery_range_modifier\":0.9", 0.9)]
+    [DataRow("\"artillery_range_modifier\":0", 0.0)]
+    [DataRow("\"artillery_range_modifier\":3", 3.0)]
+    [DataRow("\"artillery_range_modifier\":-0.3", null)]
+    [DataRow("\"artillery_range_modifier\":\"0.9\"", null)]
+    [DataRow("\"artillery_range_modifier\":null", null)]
+    [DataRow("", null)]
+    public void ArtillerysResearchIsADecimal(string body, double? modifier) => Assert.AreEqual(modifier, Parse(body).ArtilleryRange);
+
+    [TestMethod]
     public void AnInterruptTakesItsFirstVersion()
     {
         var save = Parse("""
