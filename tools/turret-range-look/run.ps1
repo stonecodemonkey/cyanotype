@@ -4,9 +4,10 @@
 # over the open map, since a building in hand is drawn there. Then it closes the game as a player would.
 # Results: script-output\bpd-turret-range\ (results.txt and pictures, which are game art: keep them out of the repo).
 #   run.ps1 -Map        map.lua instead: artillery on the map view
+#   run.ps1 -Map -Only combined   only the cases whose names start so
 #   run.ps1 -Remove     deletes the scenario
 # Close Factorio first. SteamAppId makes factorio.exe start directly instead of restarting through Steam.
-param([string]$Factorio = "C:\Program Files (x86)\Steam\steamapps\common\Factorio\bin\x64\factorio.exe", [switch]$Remove, [switch]$Map)
+param([string]$Factorio = "C:\Program Files (x86)\Steam\steamapps\common\Factorio\bin\x64\factorio.exe", [switch]$Remove, [switch]$Map, [string]$Only)
 $scenario = "$env:APPDATA\Factorio\scenarios\bpd-turret-range"
 $out = "$env:APPDATA\Factorio\script-output\bpd-turret-range"
 if ($Remove) { Remove-Item -Recurse -Force $scenario -Confirm:$false -ErrorAction SilentlyContinue; "Removed $scenario"; exit 0 }
@@ -37,6 +38,7 @@ function Save-Window($id, $file) {
 }
 New-Item -ItemType Directory -Force $scenario | Out-Null
 Copy-Item (Join-Path $PSScriptRoot ($Map ? "map.lua" : "control.lua")) "$scenario\control.lua" -Force
+if ($Only) { (Get-Content "$scenario\control.lua" -Raw).Replace('local ONLY = ""', "local ONLY = `"$Only`"") | Set-Content "$scenario\control.lua" -NoNewline }
 if (Test-Path $out) { Remove-Item -Recurse -Force $out -Confirm:$false }
 $env:SteamAppId = "427520"; $env:SteamGameId = "427520"
 $p = Start-Process -FilePath $Factorio -ArgumentList "--load-scenario", "bpd-turret-range" -PassThru

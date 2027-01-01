@@ -39,7 +39,14 @@ local CASES = {
   { name = "world-hand-gun-field", lay = function()
       for x = -144, 144, 24 do for y = -96, 96, 24 do make("gun-turret", x, y) end end
     end, hand = "gun-turret", world = true, zoom = 0.45 },
+  -- Quality and research together. West of the middle, so the east edge stays on the map: 1.6 pixels a tile, the view's
+  -- middle at 0.5; the edge at -175.5 + the range.
+  { name = "combined-normal-research-1", lay = function() return make("artillery-turret", -175.5, 0.5) end, coverage = true, range = 0.3 },
+  { name = "combined-legendary", lay = function() return make("artillery-turret", -175.5, 0.5, "legendary") end, coverage = true },
+  { name = "combined-legendary-research-1", lay = function() return make("artillery-turret", -175.5, 0.5, "legendary") end, coverage = true, range = 0.3 },
 }
+local ONLY = "" -- run.ps1 -Only: the start of the names of the cases to run
+for i = #CASES, 1, -1 do if CASES[i].name:sub(1, #ONLY) ~= ONLY then table.remove(CASES, i) end end
 
 local function setup()
   player, surface, force = game.players[1], game.surfaces.nauvis, game.forces.player

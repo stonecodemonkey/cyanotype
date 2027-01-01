@@ -58,6 +58,9 @@ public sealed class WorldSave
 
     public IReadOnlyList<WorldLogisticGroup> LogisticGroups { get; private set; } = [];
 
+    /// <summary>What the save's research adds to artillery's range (<c>artillery_range_modifier</c>: 0.3 a level); null when the file hasn't it (World export 1.0.0).</summary>
+    public double? ArtilleryRange { get; private set; }
+
     /// <summary>What a list or menu calls it: its name, or "Unnamed" with its ID.</summary>
     public string Title => Name ?? (Id is null ? "Unnamed" : $"Unnamed ({Id})");
 
@@ -120,6 +123,8 @@ public sealed class WorldSave
             if (Str(g["name"]) is { } n)
                 save._groups.TryAdd(n, (Records(g["records"]), Items(g["interrupts"]).Select(Str).OfType<string>().ToList()));
         save.LogisticGroups = Objects(root["logistic_groups"]).Select(LogisticGroup).OfType<WorldLogisticGroup>().ToList();
+        // Not by Number, which takes whole numbers only.
+        if (root["artillery_range_modifier"] is JsonValue artillery && artillery.TryGetValue(out double modifier) && modifier >= 0) save.ArtilleryRange = modifier;
         return save;
     }
 

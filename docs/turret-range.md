@@ -59,8 +59,8 @@ minimum stays 32. No other technology in the game data changes a range.
 - **Otherwise:** the unresearched range.
 - **The status bar says which,** while the range shows: "Artillery range 426 tiles, as researched in Main base" or
   "Artillery range 224 tiles, without research".
-- **Research and quality together:** the game adds the research to the base range (its tooltip: "224.0 + 67.2"). How the two
-  combine wasn't measured; the designer multiplies both, and step 4's run checks it.
+- **Research and quality together** multiply: a legendary turret with one level reaches 437 tiles on the game's map
+  (224 × 1.5 × 1.3 = 436.8; `map.lua`'s `combined` cases, measured 2027-01-01).
 - **Where it differs from the game:** there the ring shows on the map, with its Turret coverage setting on, and not in the
   world or under the cursor. The designer has no map view, so it shows on hover, and for the one in
   hand, where the game shows nothing. Zoom out to see its edge.
@@ -119,6 +119,10 @@ in hand on the map. Two cases of `map.lua` meant for these had nothing in the ha
 4. World export 1.1.0: `control.lua` reads the field, `export.document` passes it on, a unit test, `docs/export-format.md`,
    and the lines that say research without an end isn't in the file (README, docs/portal.md, docs/spec.md). Then a run that checks its field, and artillery's range with both quality and research, in the game.
 5. The user's own try.
+
+**Progress, 2027-01-01:** steps 2 to 4 are built, not yet tried by the user; World export 1.1.0 isn't released. The placed
+turrets' shape is kept while it stays the same. On the 4,695-entity platform with 200 added (medians, two runs, ms): a move
+with a gun or rocket turret in hand 1.9 to 2.5 and the draw 5.7 to 9.1; a beacon 2.9 and 5.7 to 9.4.
 
 ## 7. Left out
 
