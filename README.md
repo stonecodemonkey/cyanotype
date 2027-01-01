@@ -79,6 +79,7 @@ Features were checked by building the result in Factorio and comparing the two, 
   - a pole drag follows the cursor at full reach;
   - supply areas and wire ghosts are shown.
 - **Beacons** show the area they reach, with a box round each building they affect, in hand and under the cursor.
+- **Turrets** show their range under the cursor, minimum range and firing arc included. With one in hand, the placed turrets' ranges show in red, so gaps are easy to spot. Artillery's range follows the research in your own save.
 - **Pipe networks.** Point at a pipe or a machine and every pipeline joined to it shows in its fluid's colour, with mixed fluids marked in red. The status bar names the fluid and gives the pipeline's extent.
 - **Overextended pipelines**, past the game's 320 tiles, are always marked in red, as in the game.
 - **Rails:**
@@ -120,7 +121,7 @@ Click a building with an empty hand to open its window, laid out as the game's.
 - **Trains:**
   - the locomotive's schedule, edited as in the game: stations, wait conditions with and/or, interrupts shared by name, and train groups;
   - station names, groups and interrupts suggested from your whole library.
-- **Names from your own save:** with the [World export](https://mods.factorio.com/mod/world-export) mod, your stations, train groups, interrupts and logistic groups are offered where you pick them. *Library ▸ Your world* chooses the save.
+- **Names from your own save:** with the [World export](https://mods.factorio.com/mod/world-export) mod, your stations, train groups, interrupts and logistic groups are offered where you pick them. *Library ▸ Your world* chooses the save. From version 1.1.0 of the mod, your artillery range research comes along too.
 - **Space platforms:** the hub's route plan, edited the same way.
 - **Vehicles:** cars, tanks and spidertrons, with their equipment grids.
 
@@ -151,7 +152,7 @@ Click a building with an empty hand to open its window, laid out as the game's.
 
 ## Install
 
-1. **Download** `Cyanotype-1.2.0-win-x64.zip` from [Releases](https://github.com/stonecodemonkey/cyanotype/releases).
+1. **Download** `Cyanotype-1.3.0-win-x64.zip` from [Releases](https://github.com/stonecodemonkey/cyanotype/releases).
 2. **Unzip it** anywhere, for example in `C:\Games\Cyanotype`.
 3. **Run** `Cyanotype.exe`. There's no installer and nothing else to install: .NET is inside the exe.
 
