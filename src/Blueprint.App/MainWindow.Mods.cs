@@ -70,6 +70,8 @@ public partial class MainWindow
         _paletteEntities = prototypes.Palette.SelectMany(g => g.Rows).SelectMany(r => r).Select(i => i.Entity)
             .Where(e => e.Length > 0).ToHashSet(StringComparer.Ordinal);
         await RefreshLibraryAsync();
+        // The library as it stays from here: the open blueprint's row in sight, once the tree is laid out (an opened folder's rows come after Loaded).
+        if (_selectedModel is { } open) _ = Dispatcher.BeginInvoke(() => ContainerOf(open)?.BringIntoView(), System.Windows.Threading.DispatcherPriority.ContextIdle);
     }
 
     /// <summary>The Mods folder to put at the top of the tree, or null when there is nothing to show.</summary>

@@ -132,6 +132,7 @@ public partial class MainWindow
             _refreshTimer!.Stop();
             await RefreshLibraryAsync();
         }, Dispatcher);
+        _refreshTimer.Stop(); // a DispatcherTimer made with its callback starts at once: it waits for a change
         _watcher = new FileSystemWatcher(folder)
         {
             IncludeSubdirectories = true,
@@ -160,10 +161,6 @@ public partial class MainWindow
     private async Task RefreshLibraryAsync(string? select = null, bool show = false)
     {
         if (_libraryFolder is not { } root) return;
-        NoteHandExpansion();
-        var expanded = AllNodes.Where(n => n.IsExpanded).Select(n => n.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        // the selection from the model: a row the search hides keeps it (docs/library-search.md §5.2)
-        string? selected = select ?? _selectedPath ?? SelectedRow?.Path;
         if (select is not null && Searching) _keptShown.Add(select); // made or moved while searching: shown until the text changes
         var load = Task.Run(() => LibraryNode.Load(root));
         var learn = RefreshLearnedAsync(root); // mod-support §5.1: the whole library, read again only where it changed
@@ -182,6 +179,11 @@ public partial class MainWindow
         if (ModsFolder() is { } mods) nodes.Insert(0, mods); // mod-support §4: first, above Planners and the folders
         if (UnsavedInHand) nodes.Insert(0, LibraryNode.SaveAtTop(root)); // docs/sorted-library.md §4
 
+        // What is open and selected now, not when the reading began: another refresh, or the user, may have changed it since.
+        NoteHandExpansion();
+        var expanded = AllNodes.Where(n => n.IsExpanded).Select(n => n.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // the selection from the model: a row the search hides keeps it (docs/library-search.md §5.2)
+        string? selected = select ?? _selectedPath ?? SelectedRow?.Path;
         _restoring = !show;
         try
         {
