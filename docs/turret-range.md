@@ -120,7 +120,7 @@ in hand on the map. Two cases of `map.lua` meant for these had nothing in the ha
    and the lines that say research without an end isn't in the file (README, docs/portal.md, docs/spec.md). Then a run that checks its field, and artillery's range with both quality and research, in the game.
 5. The user's own try.
 
-**Progress, 2027-01-01:** steps 2 to 4 are built, not yet tried by the user; World export 1.1.0 isn't released. The placed
+**Progress, 2027-01-01:** done, tried by the user with their own save; World export 1.1.0 isn't released yet. The placed
 turrets' shape is kept while it stays the same. On the 4,695-entity platform with 200 added (medians, two runs, ms): a move
 with a gun or rocket turret in hand 1.9 to 2.5 and the draw 5.7 to 9.1; a beacon 2.9 and 5.7 to 9.4.
 
