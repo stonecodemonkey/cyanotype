@@ -105,6 +105,9 @@ public sealed record StartupOptions
     /// <summary>Dev: pans across the blueprint opened as a held arrow key does, at --zoom (default 32), and writes the frames' times to this file.</summary>
     public string? TimePan { get; init; }
 
+    /// <summary>Dev: scrolls across the blueprint opened and writes what changes its look from step to step (<see cref="Dev.FlickerTest"/>).</summary>
+    public string? Flicker { get; init; }
+
     /// <summary>Dev: with <see cref="TimeEdits"/>, stop after the first-use timings (what a fresh start makes slow).</summary>
     public bool FirstUse { get; init; }
 
@@ -159,6 +162,7 @@ public sealed record StartupOptions
                 case "--no-alt": o = o with { Alt = false }; break;
                 case "--time-edits": o = o with { TimeEdits = Next() }; break;
                 case "--time-start": o = o with { TimeStart = Next() }; break;
+                case "--flicker": o = o with { Flicker = Next() }; break;
                 case "--time-pan": o = o with { TimePan = Next() }; break;
                 case "--first-use": o = o with { FirstUse = true }; break;
                 case "--ghost-bench": o = o with { GhostBench = int.TryParse(Next(), out int steps) ? steps : 0 }; break;

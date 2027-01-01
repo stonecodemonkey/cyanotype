@@ -248,6 +248,7 @@ public partial class MainWindow
     /// <summary>With an empty hand, says why the building under the mouse is tinted, as the game says next to the cursor.</summary>
     private void ShowProblemUnder(Point world)
     {
+        if (Canvas.Panning) return; // no message for what only passes under the cursor
         int index = !HandFull && Canvas.Scene is { } scene ? scene.ItemAt(world) : -1;
         if (!_problemWhy.ContainsKey(index)) index = -1;
         // A loose foundation cell, when no building there has a reason of its own.

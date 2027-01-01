@@ -67,7 +67,8 @@ public partial class MainWindow
             }
             else if (mining || !HandFull)
             {
-                int index = scene.ItemAt(world);
+                // Nothing is pointed at while the view scrolls: boxes, networks, areas and ranges flashed as buildings passed under the cursor.
+                int index = Canvas.Panning && !mining ? -1 : scene.ItemAt(world);
                 if (index >= 0 && index < _history.Blueprint.Entities.Count)
                 {
                     var entity = _history.Blueprint.Entities[index];

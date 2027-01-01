@@ -13,42 +13,57 @@ namespace Blueprint.App.Dev;
 /// </summary>
 public sealed class PanTimer(BlueprintCanvas canvas, FrameMeter meter, Func<SpriteCache?> freshSprites)
 {
-    private sealed record Frame(double X, double Ms, double RenderMs, double PauseMs, int Gen2, int Sprites, int Images)
+    private sealed record Frame(double X, double Ms, double RenderMs, double PauseMs, int Gen2, int Sprites, int Images, long At)
     {
         public bool Slow => Ms > 25; // a frame missed at 60 a second
     }
 
-    private const int Rounds = 4, StartFrames = 20;
+    private const int StartFrames = 20;
 
     public async Task<string> RunAsync(double scale)
     {
         var b = canvas.Scene!.Bounds;
-        double middle = b.Y + b.Height / 2;
+        double middle = b.Y + b.Height / 2, centre = b.X + b.Width / 2;
         var report = new StringBuilder();
         report.AppendLine($"{canvas.Scene.Items.Length:N0} entities, {b.Width:0} x {b.Height:0} tiles, view {canvas.ActualWidth:0} x {canvas.ActualHeight:0}, {scale} px a tile");
         var passes = new Dictionary<string, List<List<Frame>>>();
         var preloads = new System.Collections.Concurrent.ConcurrentQueue<long>();
-        for (int round = 0; round < Rounds; round++)
+        bool zoomedOut = scale < BlueprintCanvas.SpriteMinScale;
+        for (int round = 0; round < 4; round++)
         {
             canvas.Sprites = freshSprites();
             var watch = System.Diagnostics.Stopwatch.StartNew();
             _ = canvas.PreloadSprites().ContinueWith(_ => preloads.Enqueue(watch.ElapsedMilliseconds), TaskScheduler.Default); // as opening a blueprint does
             canvas.CenterOn(new Point(b.Left, middle), scale);
-            await Task.Delay(1500); // what is in view at the start loads
+            await Task.Delay(zoomedOut ? 500 : 1500); // what is in view at the start loads
             foreach (var (name, direction, held) in new[] { ("cold, right", 1, false), ("warm, left", -1, false), ("held key, right", 1, true) })
             {
                 var frames = await PassAsync(direction, held, b);
                 (passes.TryGetValue(name, out var l) ? l : passes[name] = []).Add(frames.Skip(2).ToList()); // the first interval began before the pass
                 await Task.Delay(300);
             }
+            // And down and up the middle, over as long a way.
+            canvas.CenterOn(new Point(centre, middle - b.Width / 2), scale);
+            await Task.Delay(300);
+            foreach (var (name, direction) in new[] { ("warm, down", 1), ("warm, up", -1) })
+            {
+                var frames = await PassAsync(direction, false, new Rect(b.X, middle - b.Width / 2, b.Width, b.Width), vertical: true);
+                (passes.TryGetValue(name, out var l) ? l : passes[name] = []).Add(frames.Skip(2).ToList());
+                await Task.Delay(300);
+            }
         }
         report.AppendLine($"sprites loaded ahead in {string.Join(", ", preloads)} ms; {canvas.Sprites?.Loaded} in all, {canvas.Sprites?.Failed} failed; "
                           + $"most memory used {System.Diagnostics.Process.GetCurrentProcess().PeakWorkingSet64 >> 20} MB");
         foreach (var (name, l) in passes) report.Append(Summary(name, l));
+        // Each frame's own clock time, to find it in a trace (PerfView, logman) of the same run.
+        report.AppendLine("frames: pass, clock, ms");
+        foreach (var (name, l) in passes)
+            for (int k = 0; k < l.Count; k++)
+                foreach (var f in l[k]) report.AppendLine($"{name} {k + 1};{f.At};{f.Ms:0.00};{f.X * scale:0.00}");
         return report.ToString();
     }
 
-    private Task<List<Frame>> PassAsync(int direction, bool held, Rect bounds)
+    private Task<List<Frame>> PassAsync(int direction, bool held, Rect bounds, bool vertical = false)
     {
         var done = new TaskCompletionSource<List<Frame>>();
         var frames = new List<Frame>();
@@ -56,12 +71,12 @@ public sealed class PanTimer(BlueprintCanvas canvas, FrameMeter meter, Func<Spri
         int gen2 = GC.CollectionCount(2), sprites = canvas.Sprites?.Loaded ?? 0;
         void OnFrame(double ms)
         {
-            double x = canvas.Origin.X + canvas.ActualWidth / 2 / canvas.Scale;
+            double x = vertical ? canvas.Origin.Y + canvas.ActualHeight / 2 / canvas.Scale : canvas.Origin.X + canvas.ActualWidth / 2 / canvas.Scale;
             var pause = GC.GetTotalPauseDuration();
             int g = GC.CollectionCount(2), loaded = canvas.Sprites?.Loaded ?? 0;
-            frames.Add(new Frame(x, ms, canvas.LastRenderMs, (pause - paused).TotalMilliseconds, g - gen2, loaded - sprites, canvas.LastImageCount));
+            frames.Add(new Frame(x, ms, canvas.LastRenderMs, (pause - paused).TotalMilliseconds, g - gen2, loaded - sprites, canvas.LastImageCount, System.Diagnostics.Stopwatch.GetTimestamp()));
             (paused, gen2, sprites) = (pause, g, loaded);
-            if (direction > 0 ? x >= bounds.Right : x <= bounds.Left)
+            if (direction > 0 ? x >= (vertical ? bounds.Bottom : bounds.Right) : x <= (vertical ? bounds.Top : bounds.Left))
             {
                 meter.Frame -= OnFrame;
                 done.SetResult(frames);
@@ -69,7 +84,7 @@ public sealed class PanTimer(BlueprintCanvas canvas, FrameMeter meter, Func<Spri
             }
             if (held && frames.Count % 2 == 0 && PresentationSource.FromVisual(canvas) is { } source) // Windows repeats a held key about 30 times a second
                 InputManager.Current.ProcessInput(new KeyEventArgs(Keyboard.PrimaryDevice, source, Environment.TickCount, Key.Right) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
-            canvas.PanStep(direction, 0, Math.Min(ms / 1000, 0.1), held ? new Point(canvas.ActualWidth / 2, canvas.ActualHeight / 2) : null);
+            canvas.PanStep(vertical ? 0 : direction, vertical ? direction : 0, Math.Min(ms / 1000, 0.1), held ? new Point(canvas.ActualWidth / 2, canvas.ActualHeight / 2) : null);
         }
         meter.Frame += OnFrame;
         return done.Task;

@@ -80,7 +80,10 @@ public sealed class BlueprintCanvas : FrameworkElement
     private int _iconInvalidatePending;
     private readonly HashSet<Key> _panKeys = [];
     private TimeSpan _lastPanFrame;
-    private bool _panning;
+    private bool _panning, _panStepping;
+
+    /// <summary>The view is moving under a held key: what the cursor passes over isn't being pointed at.</summary>
+    public bool Panning => _panning || _panStepping;
 
     /// <summary>How fast W, A, S, D and the arrow keys move the view, in screen pixels a second, as the game's remote view does at any zoom (matched by eye with the user).</summary>
     public const double KeyPanSpeed = 2000;
@@ -598,6 +601,19 @@ public sealed class BlueprintCanvas : FrameworkElement
     /// <summary>Entities in the last frame: those in view with icons on, else all in the cells drawn.</summary>
     public int LastVisibleCount { get; private set; }
 
+    /// <summary>
+    /// Where the world's zero is drawn, on a whole screen pixel: as the view moves, every edge then keeps its place among
+    /// the pixels, and so its look. At fractions of a pixel the small squares of a zoomed-out view shimmered.
+    /// </summary>
+    private Vector Shift
+    {
+        get
+        {
+            var dpi = VisualTreeHelper.GetDpi(this);
+            return new Vector(Math.Round(-Origin.X * Scale * dpi.DpiScaleX) / dpi.DpiScaleX, Math.Round(-Origin.Y * Scale * dpi.DpiScaleY) / dpi.DpiScaleY);
+        }
+    }
+
     public Rect ViewInWorld => new(Origin, new Size(ActualWidth / Scale, ActualHeight / Scale));
 
     public void SetView(Point origin, double scale)
@@ -650,7 +666,7 @@ public sealed class BlueprintCanvas : FrameworkElement
         Rect view = ViewInWorld;
         if (s >= GridMinScale && !Picture && _showGrid) DrawGrid(dc, view);
 
-        var world = new MatrixTransform(s, 0, 0, s, -Origin.X * s, -Origin.Y * s);
+        var world = new MatrixTransform(s, 0, 0, s, Shift.X, Shift.Y);
         world.Freeze();
         dc.PushTransform(world);
         // Footprints: one shape per cell and style (WPF's cost is per draw, not per rectangle).
@@ -1338,12 +1354,12 @@ public sealed class BlueprintCanvas : FrameworkElement
         double half = 0.5; // a 1-pixel line on a pixel's centre stays crisp
         for (double x = Math.Floor(view.Left); x <= view.Right; x++)
         {
-            double sx = Math.Round((x - Origin.X) * s) + half;
+            double sx = Math.Round(x * s + Shift.X) + half;
             dc.DrawLine(_gridPen, new Point(sx, 0), new Point(sx, ActualHeight));
         }
         for (double y = Math.Floor(view.Top); y <= view.Bottom; y++)
         {
-            double sy = Math.Round((y - Origin.Y) * s) + half;
+            double sy = Math.Round(y * s + Shift.Y) + half;
             dc.DrawLine(_gridPen, new Point(0, sy), new Point(ActualWidth, sy));
         }
     }
@@ -1587,10 +1603,10 @@ public sealed class BlueprintCanvas : FrameworkElement
         {
             CompositionTarget.Rendering -= PanFrame;
             _panning = false;
+            if (IsMouseOver) WorldMouseMove?.Invoke(ToWorld(Mouse.GetPosition(this))); // at rest: what is under the cursor counts again
             return;
         }
-        // Step by the time between the frames WPF presents, not a stopwatch, so each frame moves
-        // by what it shows; Rendering can fire twice for one frame, and the second call is skipped.
+        // Rendering can fire twice for one frame, and the second call is skipped.
         var now = ((System.Windows.Media.RenderingEventArgs)e).RenderingTime;
         if (now == _lastPanFrame) return;
         double seconds = _lastPanFrame == TimeSpan.Zero ? 1.0 / 60 : Math.Min((now - _lastPanFrame).TotalSeconds, 0.1);
@@ -1608,14 +1624,35 @@ public sealed class BlueprintCanvas : FrameworkElement
         PanStep(dx, dy, seconds, IsMouseOver ? Mouse.GetPosition(this) : null);
     }
 
+    private readonly double[] _panIntervals = Enumerable.Repeat(1.0 / 60, 9).ToArray();
+    private int _panInterval;
+
+    /// <summary>
+    /// How long a frame to move by: what the quicker of the last frames took (their lower quartile), not the latest one. WPF's frame clock catches
+    /// up in one go after a rest or a late frame (42 ms claimed where 18 had passed, in a trace), which showed as a lurch;
+    /// the frames themselves reach the screen one a refresh. A late frame then shows as a short wait, never a leap.
+    /// </summary>
+    private double PanSeconds(double interval)
+    {
+        _panIntervals[_panInterval++ % _panIntervals.Length] = interval;
+        Span<double> sorted = stackalloc double[_panIntervals.Length];
+        _panIntervals.CopyTo(sorted);
+        sorted.Sort();
+        return sorted[sorted.Length / 4];
+    }
+
     /// <summary>Moves the view as a held key does in <paramref name="seconds"/>, with the cursor still at <paramref name="cursor"/> (null when it is elsewhere).</summary>
     public void PanStep(int dx, int dy, double seconds, Point? cursor)
     {
+        seconds = PanSeconds(seconds);
         double length = Math.Sqrt(dx * dx + dy * dy);
         double step = KeyPanSpeed * seconds / Scale / length;
         SetView(new Point(Origin.X + dx * step, Origin.Y + dy * step), Scale);
         // The world moves under a still cursor: what is in hand follows it (the rail planner's path, a building).
-        if (cursor is { } at) WorldMouseMove?.Invoke(ToWorld(at));
+        if (cursor is not { } at) return;
+        _panStepping = true;
+        try { WorldMouseMove?.Invoke(ToWorld(at)); }
+        finally { _panStepping = false; }
     }
 
     private static T Frozen<T>(T f) where T : Freezable
