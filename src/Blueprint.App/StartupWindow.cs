@@ -13,6 +13,39 @@ namespace Blueprint.App;
 public sealed record StartupResult(FactorioInstall Install, Prototypes Prototypes);
 
 /// <summary>
+/// The game data, read from the moment the app starts while its first window is still being made. Used only when the
+/// startup check settles on the same file, unchanged since; otherwise it is read then, as without this.
+/// </summary>
+internal sealed class EarlyGameData
+{
+    private readonly Task<(string Path, DateTime Written, Prototypes Prototypes)?> _reading;
+
+    public EarlyGameData(Settings settings)
+    {
+        string? folder = settings.InstallFolder;
+        _reading = Task.Run<(string, DateTime, Prototypes)?>(() =>
+        {
+            try
+            {
+                if (FactorioInstall.Find(folder) is not { } install) return null;
+                string path = GameCheck.DumpPathOf(install.UserDataPath);
+                if (!File.Exists(path)) return null;
+                var written = File.GetLastWriteTimeUtc(path);
+                return (path, written, Prototypes.Load(path));
+            }
+            catch (Exception)
+            {
+                return null; // the check reads it again, and says what is wrong
+            }
+        });
+    }
+
+    public async Task<Prototypes?> ForAsync(string path) =>
+        await _reading is { } early && string.Equals(early.Path, path, StringComparison.OrdinalIgnoreCase)
+            && early.Written == File.GetLastWriteTimeUtc(path) ? early.Prototypes : null;
+}
+
+/// <summary>
 /// The startup check: before the designer opens, the user's Factorio, the files the game keeps,
 /// the game data the designer draws from and the library, each line green, amber or red with
 /// the button that fixes it. When all is well it only shows while the game data is read. The
@@ -31,6 +64,7 @@ public sealed class StartupWindow : Window
     private readonly TextBlock _note;
     private FactorioInstall? _install;
     private bool _busy, _useStale;
+    private readonly EarlyGameData? _early;
 
     /// <summary>Raised once the check has passed and the game data is read: open the designer with it.</summary>
     public event Action<StartupResult>? Ready;
@@ -39,8 +73,10 @@ public sealed class StartupWindow : Window
     internal static string Version => System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "";
 
     /// <param name="about">Opened from the designer: shows what it is using, and changes apply at the next start.</param>
-    public StartupWindow(Settings settings, bool about = false, Window? owner = null)
+    /// <param name="early">The game data being read since the app started, or null to read it when it is needed.</param>
+    internal StartupWindow(Settings settings, bool about = false, Window? owner = null, EarlyGameData? early = null)
     {
+        _early = early;
         _settings = settings;
         _about = about;
         Title = about ? "About your Factorio" : "Cyanotype";
@@ -197,7 +233,9 @@ public sealed class StartupWindow : Window
         var watch = Stopwatch.StartNew();
         try
         {
-            var prototypes = await Task.Run(() => Prototypes.Load(path));
+            Dev.StartClock.Mark("startup check");
+            var prototypes = (_early is null ? null : await _early.ForAsync(path)) ?? await Task.Run(() => Prototypes.Load(path));
+            Dev.StartClock.Mark("game data read");
             // What the mods were when this game data was read: if they change and it doesn't, it is out of date.
             _settings.DumpWritten = File.GetLastWriteTime(path);
             _settings.DumpMods = GameCheck.ModsFingerprint(install.UserDataPath);

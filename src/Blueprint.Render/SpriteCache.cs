@@ -8,7 +8,7 @@ using Blueprint.GameData;
 namespace Blueprint.Render;
 
 /// <summary>
-/// Sprite frames cut from the user's own game files, loaded lazily on a background thread.
+/// Sprite frames cut from the user's own game files on a background thread, when first drawn or ahead (<see cref="Preload"/>).
 /// Only the cut rectangle is kept (sheets run to thousands of pixels a side); a tint is
 /// multiplied into the pixels once, at cut time.
 /// </summary>
@@ -37,16 +37,56 @@ public sealed class SpriteCache(FactorioInstall install)
     /// <summary>The cut frame, or null while it loads (or when it can't be loaded).</summary>
     public BitmapSource? Get(SpriteLayer layer)
     {
-        var tint = layer.RuntimeTint ? Multiply(layer.Tint, PlayerColor) : layer.Tint;
-        var key = new Key(layer.File, layer.X, layer.Y, layer.Width, layer.Height, tint, layer.Overlay);
-        if (_entries.TryGetValue(key, out var entry)) return entry.Image;
-        entry = new Entry();
+        var key = KeyOf(layer);
+        if (_entries.TryGetValue(key, out var entry))
+        {
+            if (entry.Image is { } image) return image;
+            entry.Wanted = true;
+            Interlocked.MemoryBarrier(); // Load sets the image, then looks at Wanted: one of the two sees the other
+            return entry.Image;
+        }
+        entry = new Entry { Wanted = true };
         if (_entries.TryAdd(key, entry))
         {
             _pending.AddOrUpdate(key.File, 1, (_, n) => n + 1);
             Task.Run(() => Load(key, entry));
         }
         return null;
+    }
+
+    private static Key KeyOf(SpriteLayer layer) => new(layer.File, layer.X, layer.Y, layer.Width, layer.Height,
+        layer.RuntimeTint ? Multiply(layer.Tint, PlayerColor) : layer.Tint, layer.Overlay);
+
+    private CancellationTokenSource _preload = new();
+
+    /// <summary>
+    /// Cuts these frames in the background before they are drawn, so panning into new ground doesn't wait for them: a
+    /// file at a time on two threads, so that few decoded sheets are held at once. A later call stops an earlier one.
+    /// </summary>
+    public Task Preload(IEnumerable<SpriteLayer> layers)
+    {
+        _preload.Cancel();
+        _preload = new CancellationTokenSource();
+        var stop = _preload.Token;
+        var files = layers.Select(KeyOf).Where(k => !_entries.ContainsKey(k)).Distinct().GroupBy(k => k.File).Select(g => g.ToList()).ToList();
+        if (files.Count == 0) return Task.CompletedTask;
+        int next = -1;
+        void Work()
+        {
+            while (!stop.IsCancellationRequested && Interlocked.Increment(ref next) is var at && at < files.Count)
+            {
+                var taken = new List<(Key Key, Entry Entry)>();
+                foreach (var key in files[at])
+                {
+                    var entry = new Entry();
+                    if (_entries.TryAdd(key, entry)) taken.Add((key, entry)); // else drawn, and so loading, meanwhile
+                }
+                if (taken.Count == 0) continue;
+                _pending.AddOrUpdate(files[at][0].File, taken.Count, (_, n) => n + taken.Count);
+                foreach (var (key, entry) in taken) Load(key, entry);
+            }
+        }
+        return Task.WhenAll(Task.Run(Work), Task.Run(Work));
     }
 
     private void Load(Key key, Entry entry)
@@ -81,7 +121,8 @@ public sealed class SpriteCache(FactorioInstall install)
             Interlocked.Increment(ref _failed);
             return;
         }
-        SpriteLoaded?.Invoke();
+        Interlocked.MemoryBarrier();
+        if (entry.Wanted) SpriteLoaded?.Invoke(); // one cut ahead of time has nothing to draw again
     }
 
     private BitmapSource? Cut(Key key)
@@ -265,5 +306,6 @@ public sealed class SpriteCache(FactorioInstall install)
     private sealed class Entry
     {
         public volatile BitmapSource? Image;
+        public volatile bool Wanted; // asked for while it loaded: drawn again once it has
     }
 }

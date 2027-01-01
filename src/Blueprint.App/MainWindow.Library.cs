@@ -168,7 +168,9 @@ public partial class MainWindow
         var load = Task.Run(() => LibraryNode.Load(root));
         var learn = RefreshLearnedAsync(root); // mod-support §5.1: the whole library, read again only where it changed
         var nodes = await load;
+        Dev.StartClock.Mark("library's files listed");
         await learn;
+        Dev.StartClock.Mark("library's contents learned");
         if (!string.Equals(root, _libraryFolder, StringComparison.OrdinalIgnoreCase)) return; // the folder changed meanwhile
         // toolbar-design §3: the Planners folder first after the Mods folder, above the folders sorted by name.
         if (nodes.FindIndex(n => n.IsDirectory && string.Equals(n.Path, Path.Combine(root, PlannersFolderName), StringComparison.OrdinalIgnoreCase)) is int at and > 0)
@@ -311,7 +313,9 @@ public partial class MainWindow
         BlueprintFile file;
         try
         {
+            Dev.StartClock.Mark("blueprint opening");
             file = await Task.Run(() => BlueprintFile.Decode(File.ReadAllText(path)));
+            Dev.StartClock.Mark("blueprint decoded");
         }
         catch (Exception e) when (e is IOException or FormatException or System.Text.Json.JsonException or UnauthorizedAccessException)
         {

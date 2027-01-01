@@ -99,6 +99,12 @@ public sealed record StartupOptions
     /// <summary>Dev: times edits on the blueprint opened and writes the report to this file (m5-plan D8 step 5b).</summary>
     public string? TimeEdits { get; init; }
 
+    /// <summary>Dev: a normal start, writing when each of its steps ends to this file, then closing (<see cref="Dev.StartClock"/>).</summary>
+    public string? TimeStart { get; init; }
+
+    /// <summary>Dev: pans across the blueprint opened as a held arrow key does, at --zoom (default 32), and writes the frames' times to this file.</summary>
+    public string? TimePan { get; init; }
+
     /// <summary>Dev: with <see cref="TimeEdits"/>, stop after the first-use timings (what a fresh start makes slow).</summary>
     public bool FirstUse { get; init; }
 
@@ -152,6 +158,8 @@ public sealed record StartupOptions
                 case "--alt": o = o with { Alt = true }; break;
                 case "--no-alt": o = o with { Alt = false }; break;
                 case "--time-edits": o = o with { TimeEdits = Next() }; break;
+                case "--time-start": o = o with { TimeStart = Next() }; break;
+                case "--time-pan": o = o with { TimePan = Next() }; break;
                 case "--first-use": o = o with { FirstUse = true }; break;
                 case "--ghost-bench": o = o with { GhostBench = int.TryParse(Next(), out int steps) ? steps : 0 }; break;
                 case "--library": o = o with { LibraryFolder = Next() }; break;

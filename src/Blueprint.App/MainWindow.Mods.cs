@@ -60,6 +60,7 @@ public partial class MainWindow
         try
         {
             _modCatalog = await Task.Run(() => ModCatalog.Build(install, prototypes));
+            Dev.StartClock.Mark("mods read");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
