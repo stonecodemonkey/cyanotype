@@ -76,27 +76,36 @@ public partial class MainWindow : Window
         }
         _statusTimer.Start();
         Canvas.Focus();
-        if (_options.BlueprintFile is null && _options.Generate is null && !_options.Bench) await OpenLibraryAsync(ask: _startup is null);
-
-        _install = _startup?.Install ?? FindInstall();
-        if (_install is not null)
+        if (_startup is { } read)
         {
-            Canvas.Icons = new IconCache(_install);
-            Canvas.Sprites = new SpriteCache(_install);
-            ReadNewVersion(_install);
+            // The game data before the library: the last blueprint is then laid out once, with its buildings known.
+            UseInstall(read.Install);
+            _prototypes = read.Prototypes;
+            BuildPalette();
+            BuildShortcutBar();
+            FillSurfaceBox();
+            Dev.StartClock.Mark("palette and toolbar built");
+        }
+        if (_options.BlueprintFile is null && _options.Generate is null && !_options.Bench) await OpenLibraryAsync(ask: _startup is null);
+        Dev.StartClock.Mark("library read");
+        if (_startup is null && FindInstall() is { } found) UseInstall(found);
+
+        void UseInstall(FactorioInstall install)
+        {
+            _install = install;
+            Canvas.Icons = new IconCache(install);
+            Canvas.Sprites = new SpriteCache(install);
+            ReadNewVersion(install);
         }
 
         string? dump = _startup is null ? FindDump() : null;
         if (_startup is { } checkedAtStart)
         {
-            _prototypes = checkedAtStart.Prototypes;
-            Message($"Factorio {GameCheck.Version(checkedAtStart.Install.InstallPath)}: {_prototypes.Placeable.Count:N0} buildings");
+            Message($"Factorio {GameCheck.Version(checkedAtStart.Install.InstallPath)}: {checkedAtStart.Prototypes.Placeable.Count:N0} buildings");
             GenerateButton.IsEnabled = true;
-            BuildPalette();
-            BuildShortcutBar();
-            FillSurfaceBox();
             ResolveIcons();
             await LoadModsAsync();
+            Dev.StartClock.Mark("library read again");
         }
         else if (dump is not null)
         {
@@ -121,12 +130,26 @@ public partial class MainWindow : Window
         }
         else Message("No prototype dump: every entity is drawn as unknown.");
 
-        if (_blueprint is not null) ShowBlueprint(_blueprint); // pasted while loading: lay out again with the prototypes
+        if (_startup is null && _blueprint is not null) ShowBlueprint(_blueprint); // pasted while loading: lay out again with the prototypes
+
+        if (_options.TimeStart is { } startReport)
+        {
+            await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
+            Dev.StartClock.Mark("idle");
+            Dev.StartClock.Write(startReport);
+            Close();
+            return;
+        }
 
         if (_options.BlueprintFile is { } path) Open(File.ReadAllText(path), Path.GetFileName(path));
         if (_options.Generate is { } count || _options.Bench) Generate(_options.Generate ?? 20000);
         if (_options.Bench) await RunBenchmarkAsync();
-        if (_options.TimeEdits is { } times) await TimeEditsAsync(times);
+        if (_options.TimePan is { } pans && Canvas.Scene is not null)
+        {
+            File.WriteAllText(pans, await new Dev.PanTimer(Canvas, _meter, () => _install is null ? null : new SpriteCache(_install)).RunAsync(_options.Zoom ?? 32));
+            Close();
+        }
+        else if (_options.TimeEdits is { } times) await TimeEditsAsync(times);
         else if (_options.Screenshot is { } shot)
         {
             if (Enum.TryParse<ThemeName>(_options.SwitchTheme, ignoreCase: true, out var theme)) SwitchTheme(theme, save: false);
@@ -475,11 +498,15 @@ public partial class MainWindow : Window
         ShowGridCell(blueprint);
         UseSurface(blueprint, _shownPath);
         var scene = Scene.Build(blueprint, _prototypes, platform: _surface?.Platform);
+        Dev.StartClock.Mark("blueprint laid out");
         ShowScene(scene, blueprint);
+        _ = Canvas.PreloadSprites();
         Canvas.UpdateLayout();
         Canvas.FitToView();
         ShowCounts(blueprint, scene);
         StartEditing(blueprint);
+        if (Dev.StartClock.On)
+            Dispatcher.BeginInvoke(() => Dev.StartClock.Mark(_prototypes is null ? "blueprint on screen, its buildings unknown" : "blueprint on screen"), DispatcherPriority.Loaded);
     }
 
     private void ShowCounts(Format.Blueprint blueprint, Scene scene)

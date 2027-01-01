@@ -1,6 +1,7 @@
 ﻿using System.IO;
 using System.Windows;
 using System.Windows.Threading;
+using Blueprint.App.Dev;
 
 namespace Blueprint.App;
 
@@ -38,21 +39,28 @@ public partial class App : Application
         if (AppPaths.MoveError is { } moveError)
             Log(new IOException($"Couldn't move {AppPaths.OldFolder} to {AppPaths.NewFolder}; using {AppPaths.Folder} this run.", moveError));
         var options = StartupOptions.Parse(e.Args);
-        // The theme before any window (docs/theme.md §8 step 1): --theme for this run, else the setting, else Cyanotype.
-        Themes.Start(Themes.Parse(options.Theme ?? Settings.Load().Theme));
+        StartClock.On = options.TimeStart is not null;
+        StartClock.Mark(".NET and WPF up");
         bool tool = options.BlueprintFile is not null || options.Screenshot is not null || options.Bench || options.Generate is not null
                     || options.Import is not null || options.InstallPath is not null || options.DumpPath is not null;
+        var settings = Settings.Load();
+        var early = tool ? null : new EarlyGameData(settings); // the slowest part of a start, begun first
+        // The theme before any window (docs/theme.md §8 step 1): --theme for this run, else the setting, else Cyanotype.
+        Themes.Start(Themes.Parse(options.Theme ?? settings.Theme));
         if (tool)
         {
             new MainWindow().Show();
             return;
         }
-        var check = new StartupWindow(Settings.Load());
+        StartClock.Mark("theme");
+        var check = new StartupWindow(settings, early: early);
         check.Ready += result =>
         {
             var designer = new MainWindow(result);
+            StartClock.Mark("designer window built");
             MainWindow = designer;
             designer.Show();
+            StartClock.Mark("designer window shown");
             check.Close();
         };
         MainWindow = check;

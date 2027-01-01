@@ -583,6 +583,12 @@ public sealed class BlueprintCanvas : FrameworkElement
         }
     }
 
+    /// <summary>Loads the sprites of the whole scene in the background, those out of view too (<see cref="SpriteCache.Preload"/>).</summary>
+    public Task PreloadSprites() => _scene is { } scene && _sprites is { } sprites
+        ? sprites.Preload(scene.Items.SelectMany(i => i.Sprites ?? [])
+            .Concat(scene.Tiles.SelectMany(t => (t.Under ?? []).Concat(t.Over ?? [])).Select(e => e.Layer)))
+        : Task.CompletedTask;
+
     /// <summary>How long the last OnRender took, in milliseconds (building the drawing, not composing it).</summary>
     public double LastRenderMs { get; private set; }
 
@@ -1599,11 +1605,17 @@ public sealed class BlueprintCanvas : FrameworkElement
         dx = Math.Sign(dx);
         dy = Math.Sign(dy);
         if (dx == 0 && dy == 0) return;
+        PanStep(dx, dy, seconds, IsMouseOver ? Mouse.GetPosition(this) : null);
+    }
+
+    /// <summary>Moves the view as a held key does in <paramref name="seconds"/>, with the cursor still at <paramref name="cursor"/> (null when it is elsewhere).</summary>
+    public void PanStep(int dx, int dy, double seconds, Point? cursor)
+    {
         double length = Math.Sqrt(dx * dx + dy * dy);
         double step = KeyPanSpeed * seconds / Scale / length;
         SetView(new Point(Origin.X + dx * step, Origin.Y + dy * step), Scale);
         // The world moves under a still cursor: what is in hand follows it (the rail planner's path, a building).
-        if (IsMouseOver) WorldMouseMove?.Invoke(ToWorld(Mouse.GetPosition(this)));
+        if (cursor is { } at) WorldMouseMove?.Invoke(ToWorld(at));
     }
 
     private static T Frozen<T>(T f) where T : Freezable
