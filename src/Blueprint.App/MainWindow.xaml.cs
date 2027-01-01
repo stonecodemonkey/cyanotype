@@ -149,6 +149,12 @@ public partial class MainWindow : Window
             File.WriteAllText(pans, await new Dev.PanTimer(Canvas, _meter, () => _install is null ? null : new SpriteCache(_install)).RunAsync(_options.Zoom ?? 32));
             Close();
         }
+        else if (_options.Flicker is { } flicker && Canvas.Scene is not null)
+        {
+            await Task.Delay(2500); // sprites and icons load
+            File.WriteAllText(flicker, Dev.FlickerTest.Run(Canvas, _options.Zoom is { } only ? [only] : [6, 12]));
+            Close();
+        }
         else if (_options.TimeEdits is { } times) await TimeEditsAsync(times);
         else if (_options.Screenshot is { } shot)
         {
