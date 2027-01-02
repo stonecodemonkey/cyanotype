@@ -8,7 +8,7 @@ Cyanotype is for Factorio 2.1 with Space Age. It's free for noncommercial use an
 
 > **Unofficial.** Cyanotype is a fan project, not made by or affiliated with Wube Software. It needs your own copy of Factorio: every sprite, icon, sound and name is read from your install while it runs, and none of the game's files are included.
 
-![Carbon-Miner, a 3,563-building space platform, in the library and on the canvas](docs/screenshots/carbon-miner.png)
+![Asteroid miner, a 3,563-building space platform, in the library and on the canvas](docs/screenshots/carbon-miner.png)
 
 ---
 
