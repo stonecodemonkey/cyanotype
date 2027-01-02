@@ -15,7 +15,7 @@ namespace Blueprint.Render;
 public sealed partial class BlueprintCanvas : FrameworkElement
 {
     public const double PixelsPerTile = 32;
-    public const double MinScale = 0.5, MaxScale = 256;
+    public const double MaxScale = 256;
     /// <summary>
     /// Below this many pixels a tile (the game's zoom 0.3) only footprints are drawn, as the game turns to shaded squares
     /// when zoomed out: two roboports at their greatest distance are seen in detail, as there. It was 24 until 2027-01-01,
@@ -74,6 +74,8 @@ public sealed partial class BlueprintCanvas : FrameworkElement
     private IconCache? _icons;
     private Geometry? _question;
     private Point _dragStart;
+    private Point _pressedAt; // where the button went down: a zoom during the drag moves _dragStart, and a click is told by this
+    private readonly WheelClicks _wheel = new();
     private Point _dragOrigin;
     private int _iconInvalidatePending;
     private readonly HashSet<Key> _panKeys = [];
@@ -668,10 +670,19 @@ public sealed partial class BlueprintCanvas : FrameworkElement
 
     public Rect ViewInWorld => new(Origin, new Size(ActualWidth / Scale, ActualHeight / Scale));
 
+    /// <summary>Screen pixels to a WPF unit: Windows' display scaling.</summary>
+    private double ScreenPixels => VisualTreeHelper.GetDpi(this).DpiScaleX;
+
+    private double FarthestScale => ZoomSteps.Farthest / ScreenPixels;
+
+    /// <summary>Screen pixels a tile: whole at each of the zoom's steps.</summary>
+    public double ScreenPixelsPerTile => Scale * ScreenPixels;
+
+    /// <summary>Shows the view from a point at a scale, which need not be one of the zoom's steps.</summary>
     public void SetView(Point origin, double scale)
     {
         Origin = origin;
-        Scale = Math.Clamp(scale, MinScale, MaxScale);
+        Scale = Math.Clamp(scale, FarthestScale, MaxScale);
         InvalidateVisual();
         ViewChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -679,26 +690,41 @@ public sealed partial class BlueprintCanvas : FrameworkElement
     /// <summary>Centres the view on a world point.</summary>
     public void CenterOn(Point world, double scale)
     {
-        scale = Math.Clamp(scale, MinScale, MaxScale);
+        scale = Math.Clamp(scale, FarthestScale, MaxScale);
         SetView(new Point(world.X - ActualWidth / 2 / scale, world.Y - ActualHeight / 2 / scale), scale);
     }
+
+    /// <summary>
+    /// The zoom's largest step at which so many tiles fit this canvas with a tile to spare on each side, no closer than
+    /// twice the game's default zoom; the farthest step when none does.
+    /// </summary>
+    public double FittingScale(Size tiles) => ZoomSteps.Fitting(
+        Math.Min(PixelsPerTile * 2, Math.Min(ActualWidth / (tiles.Width + 2), ActualHeight / (tiles.Height + 2))), ScreenPixels);
 
     /// <summary>Fits the whole blueprint in view, with a margin.</summary>
     public void FitToView()
     {
         if (_scene is null || _scene.Bounds.IsEmpty || ActualWidth <= 0 || ActualHeight <= 0) return;
         Rect b = _scene.Bounds;
-        double scale = Math.Min(ActualWidth / (b.Width + 4), ActualHeight / (b.Height + 4));
-        scale = Math.Min(scale, PixelsPerTile * 2);
-        CenterOn(new Point(b.X + b.Width / 2, b.Y + b.Height / 2), scale);
+        CenterOn(new Point(b.X + b.Width / 2, b.Y + b.Height / 2), FittingScale(b.Size));
     }
 
-    /// <summary>Zooms by <paramref name="factor"/>, keeping the world point under <paramref name="screen"/> still.</summary>
-    public void ZoomAt(Point screen, double factor)
+    /// <summary>Zooms so many steps in, or out below 0 (docs/zoom-steps.md), keeping the world point under <paramref name="screen"/> still.</summary>
+    private void ZoomStep(Point screen, int steps)
     {
-        double newScale = Math.Clamp(Scale * factor, MinScale, MaxScale);
+        double newScale = Scale;
+        for (int i = 0; i < Math.Abs(steps); i++)
+        {
+            double next = ZoomSteps.Next(newScale, steps, ScreenPixels, MaxScale);
+            if (next == newScale) _wheel.Reset(); // the end
+            newScale = next;
+        }
+        if (newScale == Scale) return;
         var world = new Point(Origin.X + screen.X / Scale, Origin.Y + screen.Y / Scale);
         SetView(new Point(world.X - screen.X / newScale, world.Y - screen.Y / newScale), newScale);
+        // The view held by a drag: it goes on from here, or the next mouse move would go back to where it was before the zoom.
+        _dragStart = screen;
+        _dragOrigin = Origin;
     }
 
     protected override void OnRender(DrawingContext dc)
@@ -1471,14 +1497,15 @@ public sealed partial class BlueprintCanvas : FrameworkElement
     {
         double s = Scale;
         double half = 0.5; // a 1-pixel line on a pixel's centre stays crisp
+        double px = ScreenPixels; // rounded to the screen's pixels, as the tiles' edges are (Shift)
         for (double x = Math.Floor(view.Left); x <= view.Right; x++)
         {
-            double sx = Math.Round(x * s + Shift.X) + half;
+            double sx = Math.Round((x * s + Shift.X) * px) / px + half;
             dc.DrawLine(_gridPen, new Point(sx, 0), new Point(sx, ActualHeight));
         }
         for (double y = Math.Floor(view.Top); y <= view.Bottom; y++)
         {
-            double sy = Math.Round(y * s + Shift.Y) + half;
+            double sy = Math.Round((y * s + Shift.Y) * px) / px + half;
             dc.DrawLine(_gridPen, new Point(0, sy), new Point(ActualWidth, sy));
         }
     }
@@ -1579,7 +1606,7 @@ public sealed partial class BlueprintCanvas : FrameworkElement
         // Left drag pans, as in the game's map and remote views; the middle button too.
         if (e.ChangedButton is MouseButton.Left or MouseButton.Middle && CaptureMouse())
         {
-            _dragStart = e.GetPosition(this);
+            _dragStart = _pressedAt = e.GetPosition(this);
             _dragOrigin = Origin;
             _dragArmed = true;
             Cursor = Cursors.SizeAll;
@@ -1661,7 +1688,7 @@ public sealed partial class BlueprintCanvas : FrameworkElement
         }
     }
 
-    private bool IsClick(Point p) => Math.Abs(p.X - _dragStart.X) < 4 && Math.Abs(p.Y - _dragStart.Y) < 4;
+    private bool IsClick(Point p) => Math.Abs(p.X - _pressedAt.X) < 4 && Math.Abs(p.Y - _pressedAt.Y) < 4;
 
     protected override void OnLostMouseCapture(MouseEventArgs e)
     {
@@ -1691,7 +1718,7 @@ public sealed partial class BlueprintCanvas : FrameworkElement
     protected override void OnMouseWheel(MouseWheelEventArgs e)
     {
         base.OnMouseWheel(e);
-        ZoomAt(e.GetPosition(this), Math.Pow(1.2, e.Delta / 120.0));
+        ZoomStep(e.GetPosition(this), _wheel.Turn(e.Delta));
         WorldMouseMove?.Invoke(ToWorld(e.GetPosition(this)));
         e.Handled = true;
     }

@@ -8,7 +8,7 @@
 /// --generate and --bench are for development: a random N-entity blueprint (default 20,000),
 /// and a timed pan at several zooms. --exit closes the app once the benchmark is done.
 /// --screenshot saves the canvas as a PNG once icons have loaded, then exits; --zoom sets its zoom
-/// (pixels a tile, centred on the blueprint, or on world tile X,Y with --center) instead of fitting the whole blueprint.
+/// (WPF units a tile, at any zoom and not only its steps, centred on the blueprint, or on world tile X,Y with --center) instead of fitting the whole blueprint.
 /// --import FILE --library DIR saves every blueprint string in FILE (separated by spaces or new
 /// lines) into the library folder DIR, books as folders, reports what it made, and exits.
 /// --open X,Y (with --screenshot) opens the window of the building at world tile X,Y and saves the whole app
