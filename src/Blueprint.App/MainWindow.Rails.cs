@@ -639,6 +639,9 @@ public partial class MainWindow
         int steps = Math.Max(1, (int)Math.Ceiling(Math.Max(Math.Abs(dx), Math.Abs(dy))));
         var have = _history!.Blueprint.Entities.Select(RailPieceOf).OfType<RailPiece>().Select(PieceKey).ToHashSet();
         bool laid = false;
+        // Along the grid, pieces don't get in each other's way: laid in one edit, so the blueprint is laid out once.
+        var together = new List<BlueprintEntity>();
+        bool alone = SuperForceBuild || _handDirection % 4 != 0;
         for (int i = 1; i <= steps; i++)
         {
             var straight = RailHandAt(new Point(from.X + dx * i / steps, from.Y + dy * i / steps));
@@ -648,9 +651,11 @@ public partial class MainWindow
                 if (SuperForceBuild && LayClearQuiet(straight)) laid = true;
                 continue;
             }
-            Lay([straight]);
+            if (alone) Lay([straight]);
+            else together.Add(straight);
             laid = true;
         }
+        if (together.Count > 0) Lay(together);
         _railDragFrom = to;
         if (laid) UpdateGhost();
     }

@@ -92,7 +92,7 @@ public partial class MainWindow
             }
             else if (Canvas.Ghost?.Supply is { } supply)
                 AddPoweredBoxes(new Box(supply.Left, supply.Top, supply.Right, supply.Bottom), scene, boxes); // a pole in hand: what it would power
-            if (_hand is not null && _tool == Tool.None && !mining && HandAt(world) is { } held && _prototypes.Find(held.Name) is { } heldInfo)
+            if (_hand is not null && _tool == Tool.None && !mining && !HandHidden && HandAt(world) is { } held && _prototypes.Find(held.Name) is { } heldInfo)
             {
                 AddReach(held, heldInfo, scene, boxes, marks);
                 AddCombinatorArrow(held, marks);
