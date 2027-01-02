@@ -99,4 +99,18 @@ The boxes round logistic chests over a roboport, and the areas and box over a ch
 
 On the platform with 200 poles and 50 roboports side by side, a move of the mouse (release build, median): over a pole 0.2 ms, over a roboport 1.3 to 2.2, a roboport in hand 3.4 to 4.1. Drawing, where the empty view takes 12.6 ms: over a pole 23, over a roboport in a network of 49 spaced 50 tiles apart 12 to 23. Over one of the 50 side by side, with its 1,225 lines, about 80 ms, once, as the cursor arrives: over the target, for a layout nobody builds.
 
-Detail at 10 pixels a tile, scrolling across six of the biggest platforms side by side (28,170 buildings, over 15,000 pictures in view, `--time-pan`): about one frame in 200 missed, the worst 42 ms.
+**Scrolling in detail.** The app's own timer (`--time-pan`) said one frame in 200 was missed at 10 pixels a tile. It was wrong: it times when the app draws, not what reaches the screen, and the user saw it stutter. An event trace of the graphics kernel, counting the refreshes at which the picture stood still:
+
+| | Sulfur Miner, 10 pixels a tile | Six big platforms side by side (28,170 buildings), 9.6 |
+|---|---|---|
+| All drawn again each frame (`4d4ccd3`) | 131 of 551 | not traced |
+| Blocks made new as they come into view | 0 of 552 | 133 of 1,108 |
+| Blocks used again | 0, 0 and 1 of 552 | 3, 1 and 3 of about 1,110 |
+
+So the blueprint is drawn into blocks of 256 pixels kept as bitmaps (`BlueprintCanvas.Blocks.cs`), for the view and one round it, and scrolling slides them; those left behind are drawn again for where the view is going. WPF makes a bitmap the first time it is seen, which a whole column at once shows as a hitch, but draws one seen before again while it is out of view. Scrolling at half speed did as well without using blocks again (3 of 2,264), so the speed stayed. Blocks and the whole drawing give the same picture (`--flicker FILE --detail 9.6`, with `--hand`, `--mouse`, `--click`, `--key Undo` or `NoAlt`: no more than a pixel or two differ by over 8 of 255). While a pipe network is shown, or the hand changes buildings under it, all is still drawn each frame; so neither is shown while the view moves.
+
+**While the view moves** (by key or dragged; the user, 2027-01-01), nothing is highlighted and what is in hand isn't drawn; both are back when it stops. Kept: track being planned, whose path is followed as the view goes (Shift+W, A, S, D), and the hand while a mouse button is at work (placing, a box, mining). A press while scrolling shows what is in hand again and acts on it.
+
+**Building while the view moves** (the user, 2027-01-01: a must): a held button's work goes on as the view scrolls under a still mouse, as when a line is built by walking in the game: conveyors, pipes, every building placed along a drag, poles, tiles, track, a blueprint repeated, the box of the copy, cut and planner tools, settings pasted. Until then only the mouse's own moves did it (`BlueprintCanvas.DragOn`). Laying the blueprint out again for each building took 20 ms; a line's buildings of one frame now go down together (`Together`), so beside 4,206 buildings a frame takes 32 to 47 ms, before 127 to 412. Undergrounds, signals, diagonal track, and what clears its way or needs foundation laid still go one by one.
+
+Checked with real key presses and a held button, 32 and 9.6 pixels a tile (2027-01-01). First the view scrolled on after the key was let go: with frames slower than the screen's, a tick of `ScreenClock` was always waiting, and ticks go before input. Now a late tick lets input be read before the next, and each asks Windows whether the key and the button are down.

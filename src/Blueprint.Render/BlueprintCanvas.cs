@@ -12,15 +12,15 @@ namespace Blueprint.Render;
 /// per entity. The view maps world tiles to screen pixels: screen = (world - Origin) * Scale,
 /// with 32 pixels a tile at zoom 1.
 /// </summary>
-public sealed class BlueprintCanvas : FrameworkElement
+public sealed partial class BlueprintCanvas : FrameworkElement
 {
     public const double PixelsPerTile = 32;
     public const double MinScale = 0.5, MaxScale = 256;
     /// <summary>
     /// Below this many pixels a tile (the game's zoom 0.3) only footprints are drawn, as the game turns to shaded squares
     /// when zoomed out: two roboports at their greatest distance are seen in detail, as there. It was 24 until 2027-01-01,
-    /// for speed; since scrolling moves what is drawn already, 28,170 buildings scroll at 10 with about one frame in 200
-    /// missed (docs/power-and-robots.md §9). Set only by --detail, to time others.
+    /// for speed: drawing every picture again for each frame was too slow farther out, so scrolling slides blocks drawn
+    /// before (BlueprintCanvas.Blocks.cs). Set only by --detail, to time others.
     /// </summary>
     public static double DetailMinScale { get; set; } = 9.6;
     /// <summary>
@@ -80,10 +80,15 @@ public sealed class BlueprintCanvas : FrameworkElement
     private ScreenClock? _panClock;
     private long _lastPanFrame;
     private double _panFrameSeconds = 1.0 / 60;
-    private bool _panning, _panStepping;
+    private bool _panning, _panStepping, _dragArmed, _dragPanning, _pressing;
 
-    /// <summary>The view is moving under a held key: what the cursor passes over isn't being pointed at.</summary>
-    public bool Panning => _panning || _panStepping;
+    /// <summary>The view is moving, under a held key or dragged: what the cursor passes over isn't being pointed at.</summary>
+    public bool Panning => MovingByKey || _dragPanning;
+
+    private bool MovingByKey => _panning || _panStepping;
+
+    /// <summary>A mouse button is at work on the blueprint (placing, a box, settings pasted, mining), not moving the view.</summary>
+    public bool ButtonBusy => _pressing || _placing || _selecting || _shiftDragging || _rightHeld;
 
     /// <summary>How fast W, A, S, D and the arrow keys move the view, in screen pixels a second, as the game's remote view does at any zoom (matched by eye with the user).</summary>
     public const double KeyPanSpeed = 2000;
@@ -704,7 +709,14 @@ public sealed class BlueprintCanvas : FrameworkElement
         var scene = _scene;
         if (scene is null)
         {
+            DropBlocks();
             LastVisibleCount = 0;
+            LastRenderMs = _renderWatch.Elapsed.TotalMilliseconds;
+            return;
+        }
+
+        if (DrawBlocks(dc, scene))
+        {
             LastRenderMs = _renderWatch.Elapsed.TotalMilliseconds;
             return;
         }
@@ -720,25 +732,12 @@ public sealed class BlueprintCanvas : FrameworkElement
         // Where sprites are drawn, only the entities still drawn as icons keep a footprint.
         bool sprites = s >= DetailMinScale && _sprites is not null;
 
-        // Tiles: their art where sprites are drawn (one repeating patch per kind), else their map colour.
-        // Where sprites are drawn, their edges too: the platform's underside below them, hole covers above.
-        if (sprites)
-            foreach (var tile in scene.Tiles)
-                DrawEdges(dc, tile.Under, view);
-        foreach (var tile in scene.Tiles)
-            dc.DrawGeometry(sprites && tile.Art is { } art && _sprites!.TileBrush(art) is { } texture ? texture : tile.Fill, null, tile.Geometry);
-        if (sprites)
-            foreach (var tile in scene.Tiles)
-                DrawEdges(dc, tile.Over, view);
+        DrawGround(dc, scene, view, sprites);
         DrawAreas(dc, view);
-
-        // Where sprites aren't drawn, track is its centre line, as on the game's map, under the trains and buildings.
-        if (!sprites && scene.RailLines is { } railLines) dc.DrawGeometry(null, RailLinePen(s), railLines);
-        if (!sprites && scene.ElevatedRailLines is { } raisedLines) dc.DrawGeometry(null, ElevatedRailLinePen(s), raisedLines);
-        DrawFootprints(dc, scene, view, outlines: s >= OutlineMinScale, iconsOnly: sprites);
 
         if (s < DetailMinScale)
         {
+            DrawFootprintsAndTrack(dc, scene, view, sprites);
             // Zoomed out, buildings are their footprints; the hand and the tools still show, as in the game.
             // Vehicles are their map pictures, as on the game's map.
             _visible.Clear();
@@ -755,11 +754,53 @@ public sealed class BlueprintCanvas : FrameworkElement
             return;
         }
 
+        int images = DrawBuildings(dc, scene, view, sprites);
+        DrawProblems(dc, view);
+        DrawGhost(dc, sprites, s * VisualTreeHelper.GetDpi(this).DpiScaleX, far: false);
+        images += DrawWiresAndIcons(dc, scene, view);
+        DrawTools(dc);
+
+        dc.Pop();
+        LastVisibleCount = _visible.Count;
+        LastImageCount = images;
+        LastRenderMs = _renderWatch.Elapsed.TotalMilliseconds;
+    }
+
+    /// <summary>
+    /// Tiles: their art where sprites are drawn (one repeating patch per kind), else their map colour. Where sprites are
+    /// drawn, their edges too: the platform's underside below them, hole covers above.
+    /// </summary>
+    /// <param name="part">Only what reaches into the view, for a block: whole, the shapes of a big blueprint are slow to draw again and again.</param>
+    private void DrawGround(DrawingContext dc, Scene scene, Rect view, bool sprites, bool part = false)
+    {
+        if (sprites)
+            foreach (var tile in scene.Tiles)
+                DrawEdges(dc, tile.Under, view);
+        foreach (var tile in scene.Tiles)
+            if ((part ? tile.Within(view) : tile.Geometry) is { } shape)
+                dc.DrawGeometry(sprites && tile.Art is { } art && _sprites!.TileBrush(art) is { } texture ? texture : tile.Fill, null, shape);
+        if (sprites)
+            foreach (var tile in scene.Tiles)
+                DrawEdges(dc, tile.Over, view);
+    }
+
+    private void DrawFootprintsAndTrack(DrawingContext dc, Scene scene, Rect view, bool sprites)
+    {
+        // Where sprites aren't drawn, track is its centre line, as on the game's map, under the trains and buildings.
+        if (!sprites && scene.RailLines is { } railLines) dc.DrawGeometry(null, RailLinePen(Scale), railLines);
+        if (!sprites && scene.ElevatedRailLines is { } raisedLines) dc.DrawGeometry(null, ElevatedRailLinePen(Scale), raisedLines);
+        DrawFootprints(dc, scene, view, outlines: Scale >= OutlineMinScale, iconsOnly: sprites);
+    }
+
+    /// <summary>The buildings in view, in detail; how many pictures that took.</summary>
+    private int DrawBuildings(DrawingContext dc, Scene scene, Rect view, bool sprites)
+    {
+        DrawFootprintsAndTrack(dc, scene, view, sprites);
         _visible.Clear();
         scene.Query(view, _visible);
         var items = scene.Items;
         int images = 0;
-        double devicePixelsPerTile = s * VisualTreeHelper.GetDpi(this).DpiScaleX;
+        double devicePixelsPerTile = Scale * VisualTreeHelper.GetDpi(this).DpiScaleX;
 
         // Buildings the hand would change (belts that would bend) are drawn by the ghost instead.
         if (_ghost?.Replaced is { Count: > 0 } replaced) _visible.RemoveAll(replaced.Contains);
@@ -829,22 +870,20 @@ public sealed class BlueprintCanvas : FrameworkElement
             }
         }
 
-        DrawProblems(dc, view);
-        DrawGhost(dc, sprites, devicePixelsPerTile, far: false);
+        return images;
+    }
 
+    /// <summary>What goes over the buildings <see cref="DrawBuildings"/> just drew; how many pictures that took.</summary>
+    private int DrawWiresAndIcons(DrawingContext dc, Scene scene, Rect view, bool part = false)
+    {
+        double devicePixelsPerTile = Scale * VisualTreeHelper.GetDpi(this).DpiScaleX;
         // Wires above everything, shadows first, as the game draws them.
-        foreach (var wire in scene.Wires) dc.DrawGeometry(null, WireShadowPen, wire.Shadows);
-        foreach (var wire in scene.Wires) dc.DrawGeometry(null, WirePens[(int)wire.Color], wire.Wires);
+        var wires = part ? scene.Wires.Select(w => w.Within(view)).ToList() : scene.Wires;
+        foreach (var wire in wires) dc.DrawGeometry(null, WireShadowPen, wire.Shadows);
+        foreach (var wire in wires) dc.DrawGeometry(null, WirePens[(int)wire.Color], wire.Wires);
 
-        DrawNetworks(dc, view, s, devicePixelsPerTile);
-        if (_altMode && _icons is not null) images += DrawAlt(dc, items, devicePixelsPerTile);
-
-        DrawTools(dc);
-
-        dc.Pop();
-        LastVisibleCount = _visible.Count;
-        LastImageCount = images;
-        LastRenderMs = _renderWatch.Elapsed.TotalMilliseconds;
+        DrawNetworks(dc, view, Scale, devicePixelsPerTile);
+        return _altMode && _icons is not null ? DrawAlt(dc, scene.Items, devicePixelsPerTile) : 0;
     }
 
     /// <summary>
@@ -1483,6 +1522,18 @@ public sealed class BlueprintCanvas : FrameworkElement
         base.OnMouseDown(e);
         Focus();
         if (_rightHeld) return; // mining: the game neither builds nor pans meanwhile
+        _pressing = true; // capturing the mouse can move it, before the press is known for what it is
+        try
+        {
+            // What is in hand is hidden while the view moves, and a press acts on it: shown again first.
+            if (MovingByKey) WorldMouseMove?.Invoke(ToWorld(e.GetPosition(this)));
+            Press(e);
+        }
+        finally { _pressing = false; }
+    }
+
+    private void Press(MouseButtonEventArgs e)
+    {
         // The copy or cut tool: the left button drags its box.
         if ((e.ChangedButton == MouseButton.Left || e.ChangedButton == MouseButton.Right && ReverseSelection) && _selectionTool && CaptureMouse())
         {
@@ -1530,6 +1581,7 @@ public sealed class BlueprintCanvas : FrameworkElement
         {
             _dragStart = e.GetPosition(this);
             _dragOrigin = Origin;
+            _dragArmed = true;
             Cursor = Cursors.SizeAll;
             e.Handled = true;
         }
@@ -1539,25 +1591,31 @@ public sealed class BlueprintCanvas : FrameworkElement
     {
         base.OnMouseMove(e);
         Point p = e.GetPosition(this);
+        // A drag that moves the view, once it is more than a click.
+        if (_dragArmed && !IsClick(p)) _dragPanning = true;
         WorldMouseMove?.Invoke(ToWorld(p));
+        if (_selecting || _placing || _shiftDragging)
+        {
+            if (_selecting || e.LeftButton == MouseButtonState.Pressed) DragOn(ToWorld(p));
+            return;
+        }
+        if (!_dragArmed) return; // not a drag of the view: where the last one began says nothing now
+        Slide(new Point(_dragOrigin.X - (p.X - _dragStart.X) / Scale, _dragOrigin.Y - (p.Y - _dragStart.Y) / Scale));
+    }
+
+    /// <summary>
+    /// The held button's work goes on to where the cursor now is in the world: the next buildings of a line, the box, settings
+    /// pasted. The mouse moved there, or the view moved under it, as when a line is built by walking in the game.
+    /// </summary>
+    private void DragOn(Point world)
+    {
         if (_selecting)
         {
-            SelectionBox = new Rect(_selectFrom, ToWorld(p));
+            SelectionBox = new Rect(_selectFrom, world);
             SelectionChanged?.Invoke(SelectionBox.Value);
-            return;
         }
-        if (_placing)
-        {
-            if (e.LeftButton == MouseButtonState.Pressed) PlaceRequested?.Invoke(ToWorld(p), false);
-            return;
-        }
-        if (_shiftDragging)
-        {
-            if (e.LeftButton == MouseButtonState.Pressed) ShiftDragged?.Invoke(ToWorld(p));
-            return;
-        }
-        if (!IsMouseCaptured || _rightHeld) return;
-        SetView(new Point(_dragOrigin.X - (p.X - _dragStart.X) / Scale, _dragOrigin.Y - (p.Y - _dragStart.Y) / Scale), Scale);
+        else if (_placing) PlaceRequested?.Invoke(world, false);
+        else if (_shiftDragging) ShiftDragged?.Invoke(world);
     }
 
     protected override void OnMouseUp(MouseButtonEventArgs e)
@@ -1598,14 +1656,22 @@ public sealed class BlueprintCanvas : FrameworkElement
             e.Handled = true;
             // Barely moved: a click, not a pan.
             var p = e.GetPosition(this);
-            if (e.ChangedButton == MouseButton.Left && Math.Abs(p.X - _dragStart.X) < 4 && Math.Abs(p.Y - _dragStart.Y) < 4)
+            if (e.ChangedButton == MouseButton.Left && IsClick(p))
                 Clicked?.Invoke(ToWorld(p));
         }
     }
 
+    private bool IsClick(Point p) => Math.Abs(p.X - _dragStart.X) < 4 && Math.Abs(p.Y - _dragStart.Y) < 4;
+
     protected override void OnLostMouseCapture(MouseEventArgs e)
     {
         base.OnLostMouseCapture(e);
+        _dragArmed = false;
+        if (_dragPanning)
+        {
+            _dragPanning = false;
+            if (IsMouseOver) WorldMouseMove?.Invoke(ToWorld(e.GetPosition(this))); // at rest: what is under the cursor counts again
+        }
         // Released, or taken away (another window, Alt+Tab): placing and mining stop either way.
         if (_placing)
         {
@@ -1676,10 +1742,27 @@ public sealed class BlueprintCanvas : FrameworkElement
         _panKeys.Clear();
     }
 
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int virtualKey);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern int GetSystemMetrics(int index);
+
+    /// <summary>Whether a key or button is down this moment, by Windows itself, not by the messages read so far.</summary>
+    private static bool IsDown(int virtualKey) => GetAsyncKeyState(virtualKey) < 0;
+
+    /// <summary>Whether the button a drag began with is still down (the physical one, when left and right are swapped).</summary>
+    private bool DragButtonDown()
+    {
+        const int SwapButtons = 23, LeftButton = 1, RightButton = 2;
+        bool right = _selecting && _reversed;
+        return IsDown(right != (GetSystemMetrics(SwapButtons) != 0) ? RightButton : LeftButton);
+    }
+
     /// <summary>Moves the view each frame while a pan key is held; stops when none is.</summary>
     private void PanFrame()
     {
-        _panKeys.RemoveWhere(k => !Keyboard.IsKeyDown(k)); // a key let go while another window had focus
+        _panKeys.RemoveWhere(k => !IsDown(KeyInterop.VirtualKeyFromKey(k))); // let go: its message may still wait, or went to another window
         if (_panKeys.Count == 0)
         {
             _panClock?.Stop();
@@ -1727,11 +1810,15 @@ public sealed class BlueprintCanvas : FrameworkElement
         seconds = PanSeconds(seconds);
         double length = Math.Sqrt(dx * dx + dy * dy);
         double step = KeyPanSpeed * seconds / Scale / length;
-        SetView(new Point(Origin.X + dx * step, Origin.Y + dy * step), Scale);
+        Slide(new Point(Origin.X + dx * step, Origin.Y + dy * step));
         // The world moves under a still cursor: what is in hand follows it (the rail planner's path, a building).
         if (cursor is not { } at) return;
         _panStepping = true;
-        try { WorldMouseMove?.Invoke(ToWorld(at)); }
+        try
+        {
+            WorldMouseMove?.Invoke(ToWorld(at));
+            if (!_panning || DragButtonDown()) DragOn(ToWorld(at)); // let go: nothing more, though its message may still wait
+        }
         finally { _panStepping = false; }
     }
 

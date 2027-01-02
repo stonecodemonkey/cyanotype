@@ -62,9 +62,23 @@ public struct SceneItem
 /// <param name="Art">The tile's art, drawn instead of Fill where sprites are drawn; null for none.</param>
 /// <param name="Under">Edge pieces drawn under all tiles where sprites are drawn (the platform's underside), top down.</param>
 /// <param name="Over">Edge pieces drawn over the tiles (holes closed on all sides).</param>
+/// <param name="Runs">The squares themselves, a row's neighbours merged; null when only the shape is known.</param>
 public sealed record TileShape(Brush Fill, Geometry Geometry, TileArt? Art = null,
-    IReadOnlyList<EdgeDraw>? Under = null, IReadOnlyList<EdgeDraw>? Over = null)
+    IReadOnlyList<EdgeDraw>? Under = null, IReadOnlyList<EdgeDraw>? Over = null, IReadOnlyList<Rect>? Runs = null)
 {
+    /// <summary>The part of the shape that reaches into <paramref name="view"/>; null for none.</summary>
+    public Geometry? Within(Rect view)
+    {
+        if (Runs is null) return Geometry;
+        var near = Runs.Where(r => r.IntersectsWith(view)).ToList();
+        if (near.Count == 0) return null;
+        var geometry = new StreamGeometry { FillRule = FillRule.Nonzero };
+        using (var ctx = geometry.Open())
+            foreach (var run in near) Scene.AddRect(ctx, Rect.Intersect(run, new Rect(Math.Floor(view.X), Math.Floor(view.Y), Math.Ceiling(view.Width) + 1, Math.Ceiling(view.Height) + 1)));
+        geometry.Freeze();
+        return geometry;
+    }
+
     /// <summary>The tiles and their edges, in world tiles.</summary>
     public Rect Bounds
     {
@@ -82,7 +96,28 @@ public sealed record TileShape(Brush Fill, Geometry Geometry, TileArt? Art = nul
 public sealed record EdgeDraw(Rect Rect, SpriteLayer Layer);
 
 /// <summary>All wires of one colour, and their shadows, in world tiles.</summary>
-public sealed record WireShape(WireColor Color, Geometry Wires, Geometry Shadows);
+/// <param name="Spans">Each wire's ends, with the box it and its shadow hang in.</param>
+public sealed record WireShape(WireColor Color, Geometry Wires, Geometry Shadows, IReadOnlyList<(Rect Box, WirePoint From, WirePoint To)> Spans)
+{
+    /// <summary>The same with only the wires that may reach into <paramref name="view"/>.</summary>
+    public WireShape Within(Rect view)
+    {
+        var (lines, shadows) = Shapes(Spans.Where(s => s.Box.IntersectsWith(view)).Select(s => (s.From, s.To)));
+        return this with { Wires = lines, Shadows = shadows };
+    }
+
+    internal static (Geometry Wires, Geometry Shadows) Shapes(IEnumerable<(WirePoint From, WirePoint To)> wires)
+    {
+        var lines = new StreamGeometry();
+        var shadows = new StreamGeometry();
+        using (var ctx = lines.Open())
+        using (var sctx = shadows.Open())
+            foreach (var (from, to) in wires) Scene.AddWire(ctx, sctx, from, to);
+        lines.Freeze();
+        shadows.Freeze();
+        return (lines, shadows);
+    }
+}
 
 public enum WireColor { Copper, Red, Green }
 
@@ -424,7 +459,7 @@ public sealed class Scene
         return cache[cell] = shapes;
     }
 
-    private static void AddRect(StreamGeometryContext ctx, Rect r)
+    internal static void AddRect(StreamGeometryContext ctx, Rect r)
     {
         ctx.BeginFigure(r.TopLeft, isFilled: true, isClosed: true);
         ctx.PolyLineTo([r.TopRight, r.BottomRight, r.BottomLeft], isStroked: false, isSmoothJoin: false);
@@ -1306,20 +1341,18 @@ public sealed class Scene
         var shapes = new List<WireShape>();
         foreach (var group in wires.GroupBy(w => w.Connector1 switch { 1 or 3 => WireColor.Red, 2 or 4 => WireColor.Green, _ => WireColor.Copper }))
         {
-            var lines = new StreamGeometry();
-            var shadows = new StreamGeometry();
-            using (var ctx = lines.Open())
-            using (var sctx = shadows.Open())
+            var spans = new List<(Rect Box, WirePoint From, WirePoint To)>();
+            foreach (var w in group)
             {
-                foreach (var w in group)
-                {
-                    if (!byNumber.TryGetValue(w.Entity1, out int a) || !byNumber.TryGetValue(w.Entity2, out int b)) continue;
-                    AddWire(ctx, sctx, PointOf(a, w.Connector1), PointOf(b, w.Connector2));
-                }
+                if (!byNumber.TryGetValue(w.Entity1, out int a) || !byNumber.TryGetValue(w.Entity2, out int b)) continue;
+                var (p, q) = (PointOf(a, w.Connector1), PointOf(b, w.Connector2));
+                var (wire, shadow) = WireShape.Shapes([(p, q)]);
+                var box = Rect.Union(wire.Bounds, shadow.Bounds);
+                box.Inflate(0.1, 0.1); // the line's own width
+                spans.Add((box, p, q));
             }
-            lines.Freeze();
-            shadows.Freeze();
-            shapes.Add(new WireShape(group.Key, lines, shadows));
+            var (lines, shadows) = WireShape.Shapes(spans.Select(s => (s.From, s.To)));
+            shapes.Add(new WireShape(group.Key, lines, shadows, spans));
         }
         return shapes;
     }
@@ -1559,6 +1592,7 @@ public sealed class Scene
         foreach (var group in byKind)
         {
             var geometry = new StreamGeometry { FillRule = FillRule.Nonzero };
+            var runs = new List<Rect>();
             using (var ctx = geometry.Open())
             {
                 foreach (var row in group.GroupBy(t => t.Y))
@@ -1572,18 +1606,19 @@ public sealed class Scene
                             end = x;
                             continue;
                         }
-                        AddRect(ctx, new Rect(start, row.Key, end - start + 1, 1));
+                        runs.Add(new Rect(start, row.Key, end - start + 1, 1));
                         start = end = x;
                     }
-                    AddRect(ctx, new Rect(start, row.Key, end - start + 1, 1));
+                    runs.Add(new Rect(start, row.Key, end - start + 1, 1));
                 }
+                foreach (var run in runs) AddRect(ctx, run);
             }
             geometry.Freeze();
             var (r, g, b) = group.Key.Color;
             var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
             brush.Freeze();
             var (under, over) = BuildEdges(group.Key.Art?.Edges, group, all);
-            shapes.Add(new TileShape(brush, geometry, group.Key.Art, under, over));
+            shapes.Add(new TileShape(brush, geometry, group.Key.Art, under, over, runs));
         }
         return shapes;
     }

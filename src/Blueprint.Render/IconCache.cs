@@ -18,12 +18,23 @@ public sealed class IconCache(FactorioInstall install)
 {
     private readonly ConcurrentDictionary<string, Entry> _entries = new(StringComparer.Ordinal);
     private int _loaded;
+    private int _ready;
     private int _failed;
 
     /// <summary>Raised on a background thread when an icon has finished loading.</summary>
     public event Action? IconLoaded;
 
     public int Loaded => _loaded;
+
+    /// <summary>How many pictures have become ready, halos too: what was drawn at a lower count may lack some.</summary>
+    public int PicturesReady => _ready;
+
+    private void Ready()
+    {
+        Interlocked.Increment(ref _ready);
+        IconLoaded?.Invoke();
+    }
+
     public int Failed => _failed;
 
     /// <summary>
@@ -64,7 +75,7 @@ public sealed class IconCache(FactorioInstall install)
             {
                 try { entry.Shadow = MakeShadow(levels[0]); }
                 catch (Exception e) when (e is IOException or NotSupportedException or FileFormatException) { return; }
-                IconLoaded?.Invoke();
+                Ready();
             });
         return null;
     }
@@ -173,7 +184,7 @@ public sealed class IconCache(FactorioInstall install)
             Interlocked.Increment(ref _failed);
             return;
         }
-        IconLoaded?.Invoke();
+        Ready();
     }
 
     /// <summary>The full-size icon and each mipmap the file holds, largest first.</summary>
@@ -228,7 +239,7 @@ public sealed class IconCache(FactorioInstall install)
                     entry.Levels = [part];
                 }
                 catch (Exception e) when (e is IOException or NotSupportedException or FileFormatException or UnauthorizedAccessException) { return; }
-                IconLoaded?.Invoke();
+                Ready();
             });
         return null;
     }

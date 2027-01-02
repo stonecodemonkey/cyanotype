@@ -19,7 +19,7 @@ public sealed class SpriteCache(FactorioInstall install)
 
     private readonly ConcurrentDictionary<Key, Entry> _entries = new();
     private readonly ConcurrentDictionary<string, object> _fileLocks = new(StringComparer.Ordinal);
-    private int _loaded, _failed;
+    private int _loaded, _failed, _ready;
 
     /// <summary>Raised on a background thread when a sprite has finished loading.</summary>
     // Cuts waiting per file, and a sheet decoded while some wait: a burst of cuts from one big sheet (a rail's
@@ -30,6 +30,16 @@ public sealed class SpriteCache(FactorioInstall install)
     public event Action? SpriteLoaded;
 
     public int Loaded => _loaded;
+
+    /// <summary>How many pictures asked for have become ready, tiles' patches too: what was drawn at a lower count may lack some.</summary>
+    public int PicturesReady => _ready;
+
+    private void Ready()
+    {
+        Interlocked.Increment(ref _ready);
+        SpriteLoaded?.Invoke();
+    }
+
     public int Failed => _failed;
 
     private readonly record struct Key(string File, int X, int Y, int W, int H, Tint Tint, bool Overlay = false);
@@ -122,7 +132,7 @@ public sealed class SpriteCache(FactorioInstall install)
             return;
         }
         Interlocked.MemoryBarrier();
-        if (entry.Wanted) SpriteLoaded?.Invoke(); // one cut ahead of time has nothing to draw again
+        if (entry.Wanted) Ready(); // one cut ahead of time has nothing to draw again
     }
 
     private BitmapSource? Cut(Key key)
@@ -220,7 +230,7 @@ public sealed class SpriteCache(FactorioInstall install)
                 {
                     return;
                 }
-                SpriteLoaded?.Invoke();
+                Ready();
             });
         return null;
     }

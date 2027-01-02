@@ -52,4 +52,73 @@ public static class FlickerTest
             }
         return report.ToString();
     }
+
+    /// <summary>
+    /// Scrolls by blocks (<see cref="BlueprintCanvas.DrewBlocks"/>), then draws the same view whole, and compares the two;
+    /// pictures beside <paramref name="file"/>. <paramref name="edit"/>, when given, changes the blueprint after the first
+    /// scroll, so the blocks compared are ones used again.
+    /// </summary>
+    public static async Task<string> CompareBlocks(BlueprintCanvas canvas, IReadOnlyList<double> scales, string file, Action? edit = null)
+    {
+        var report = new StringBuilder();
+        int w = (int)canvas.ActualWidth, h = (int)canvas.ActualHeight;
+        var b = canvas.Scene!.Bounds;
+        int[] Shot(string name)
+        {
+            canvas.UpdateLayout();
+            var target = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
+            target.Render(canvas);
+            var png = new PngBitmapEncoder { Frames = { BitmapFrame.Create(target) } };
+            using (var to = System.IO.File.Create(System.IO.Path.ChangeExtension(file, name + ".png"))) png.Save(to);
+            var pixels = new int[w * h];
+            target.CopyPixels(pixels, w * 4, 0);
+            return pixels;
+        }
+        foreach (double scale in scales)
+        {
+            canvas.CenterOn(new Point(b.X + b.Width / 2, b.Y + b.Height / 2), scale);
+            canvas.UpdateLayout();
+            double whole0 = canvas.LastRenderMs, first = 0;
+            async Task Scroll()
+            {
+                for (int k = 0; k < 40; k++)
+                {
+                    int way = k is < 10 or >= 30 ? 1 : -1; // there, past, and back: blocks are left behind and used again
+                    canvas.PanStep(way, way, 3.0 / 60, null);
+                    canvas.UpdateLayout();
+                    if (k == 0) first = canvas.LastRenderMs;
+                    await Task.Delay(16);
+                }
+            }
+            await Scroll();
+            if (edit is not null)
+            {
+                edit();
+                canvas.UpdateLayout();
+                await Scroll();
+                await Task.Delay(1000); // at rest the blocks round the view are drawn
+                await Scroll();
+            }
+            await Task.Delay(1000); // icons of this zoom's size load
+            var origin = canvas.Origin;
+            var blocks = Shot($"{scale}-blocks");
+            bool drew = canvas.DrewBlocks;
+            canvas.SetView(origin, scale * 0.9); // another zoom: the blocks go (out, not in: that would read icons of a bigger size)
+            canvas.UpdateLayout();
+            canvas.SetView(origin, scale);
+            var whole = Shot($"{scale}-whole");
+            int any = 0, seen = 0, most = 0;
+            for (int i = 0; i < whole.Length; i++)
+            {
+                if (whole[i] == blocks[i]) continue;
+                int d = 0;
+                for (int s = 0; s < 24; s += 8) d = Math.Max(d, Math.Abs((whole[i] >> s & 255) - (blocks[i] >> s & 255)));
+                any++;
+                if (d > 8) seen++;
+                most = Math.Max(most, d);
+            }
+            report.AppendLine($"{scale} px a tile: blocks {drew}, whole {!canvas.DrewBlocks}; {any:N0} of {whole.Length:N0} pixels differ, {seen:N0} by more than 8 of 255, most {most}; drawing whole {whole0:0.0} ms, first scroll step {first:0.0}");
+        }
+        return report.ToString();
+    }
 }

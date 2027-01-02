@@ -148,7 +148,7 @@ public partial class MainWindow
         pane.Focusable = false; // the fields keep the keys; W/A/S/D never pan it (Â§4.1)
         pane.WorldMouseMove += world =>
         {
-            _paneMouse = world;
+            _paneMouse = pane.Panning ? null : world;
             ShowPaneHover();
         };
         pane.MouseLeave += (_, _) =>

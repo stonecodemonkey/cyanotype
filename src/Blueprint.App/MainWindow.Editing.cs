@@ -158,11 +158,38 @@ public partial class MainWindow
     private void Rebuild()
     {
         if (_history is null) return;
+        if (_rebuildHeld)
+        {
+            _rebuildWanted = true;
+            return;
+        }
         var scene = Scene.Build(_history.Blueprint, _prototypes, _tilesChanged ? null : Canvas.Scene?.Tiles, _surface?.Platform);
         _tilesChanged = false;
         ShowScene(scene, _history.Blueprint);
         ShowCounts(_history.Blueprint, scene);
         UpdateGhost();
+    }
+
+    private bool _rebuildHeld, _rebuildWanted;
+
+    /// <summary>
+    /// Makes several edits and lays the blueprint out once, after the last. A line dragged while the view scrolls places
+    /// several buildings a frame, and laying all of it out for each was 20 ms. Meanwhile the scene is the one before the
+    /// first edit: nothing in <paramref name="edits"/> may read it.
+    /// </summary>
+    private void Together(Action edits)
+    {
+        _rebuildHeld = true;
+        try { edits(); }
+        finally
+        {
+            _rebuildHeld = false;
+            if (_rebuildWanted)
+            {
+                _rebuildWanted = false;
+                Rebuild();
+            }
+        }
     }
 
     /// <summary>Writes pending changes now (before showing another blueprint, moving a file, or closing).</summary>
@@ -349,8 +376,20 @@ public partial class MainWindow
         UpdateCursorBoxes();
     }
 
+    /// <summary>
+    /// What is in hand isn't drawn while the view moves (the user, 2027-01-01): it can't be aimed then, and buildings it
+    /// would change make the whole view be drawn each frame. But for track being planned, whose path is followed as the
+    /// view goes, and a mouse button at work.
+    /// </summary>
+    private bool HandHidden => Canvas.Panning && !Canvas.ButtonBusy && !RailPlanning;
+
     private void UpdateHandGhost()
     {
+        if (HandHidden)
+        {
+            if (Canvas.Ghost is not null) Canvas.Ghost = null;
+            return;
+        }
         if (WireInHand)
         {
             Canvas.Ghost = WireGhost();
@@ -491,6 +530,33 @@ public partial class MainWindow
         // Undergrounds go in pairs at full reach: the exit as far from its entrance as the pair can span,
         // the next entrance on the spot after it; nothing between.
         int span = info.Underground?.MaxDistance ?? info.UndergroundReach;
+        BlueprintEntity At(int j) => new((JsonObject)entity.Json.DeepClone())
+        {
+            X = _dragAxis == 1 ? _dragFrom.X + j * step : _dragFrom.X,
+            Y = _dragAxis == 2 ? _dragFrom.Y + j * step : _dragFrom.Y,
+        };
+        // Side by side, they don't get in each other's way: all are checked, then placed together. Not so undergrounds, which
+        // pair with the one before, what stands by track, and what is removed or laid for one, which the next may share.
+        if (span == 0 && !TakesTrackFacing(info))
+        {
+            var line = new List<(BlueprintEntity At, PlacementCheck Check, BlueprintEntity? Old)>();
+            for (int j = _dragReach + by; j != reach + by; j += by)
+            {
+                var at = At(j);
+                var check = CheckPlacement(info, at, replace: true, clear: SuperForceBuild);
+                if (check.Verdict == Verdict.Refused || check.Missing is not null && !ForceBuild) continue; // what can't go is skipped quietly
+                line.Add((at, check, Replaced(check)));
+            }
+            if (line.All(l => l.Check is { Clears: null, Missing: null }))
+            {
+                Together(() =>
+                {
+                    foreach (var (at, check, old) in line) Build(at, check, old);
+                });
+                _dragReach = reach;
+                return;
+            }
+        }
         for (int j = _dragReach + by; j != reach + by; j += by)
         {
             if (span > 0)
@@ -499,11 +565,7 @@ public partial class MainWindow
                 if (apart < span || apart > span + 1) continue;
                 if (apart == span + 1) _dragPairFrom = j;
             }
-            var at = new BlueprintEntity((JsonObject)entity.Json.DeepClone())
-            {
-                X = _dragAxis == 1 ? _dragFrom.X + j * step : _dragFrom.X,
-                Y = _dragAxis == 2 ? _dragFrom.Y + j * step : _dragFrom.Y,
-            };
+            var at = At(j);
             Pair(at, info); // where it stands, among those the drag has placed so far
             if (TakesTrackFacing(info)) FaceTrack(at, info);
             var check = CheckPlacement(info, at, replace: true, clear: SuperForceBuild);
@@ -526,7 +588,13 @@ public partial class MainWindow
     /// Adds a building; with foundation missing under it (force build), the foundation too; a pole
     /// with the copper wires it takes, as the game wires it. One step of undo.
     /// </summary>
-    private void Build(BlueprintEntity entity, PlacementCheck check)
+    private void Build(BlueprintEntity entity, PlacementCheck check) => Build(entity, check, Replaced(check));
+
+    /// <summary>The building a check says would be replaced. By its index, which the next edit may change.</summary>
+    private BlueprintEntity? Replaced(PlacementCheck check) =>
+        check.Replaces >= 0 && check.Replaces < _history!.Blueprint.Entities.Count ? _history.Blueprint.Entities[check.Replaces] : null;
+
+    private void Build(BlueprintEntity entity, PlacementCheck check, BlueprintEntity? old)
     {
         if (check.Missing is { Count: > 0 } needed && FoundationTile is not null && ClosesHole(needed))
         {
@@ -534,7 +602,6 @@ public partial class MainWindow
             return;
         }
         var blueprint = _history!.Blueprint;
-        BlueprintEntity? old = check.Replaces >= 0 && check.Replaces < blueprint.Entities.Count ? blueprint.Entities[check.Replaces] : null;
         var oldType = old is null ? null : _prototypes!.Find(old.Name)?.Type;
         var newType = _prototypes!.Find(entity.Name)?.Type;
         // A rail signal and a chain signal replace each other keeping what they share and their wires (m5-plan C8 item 15).

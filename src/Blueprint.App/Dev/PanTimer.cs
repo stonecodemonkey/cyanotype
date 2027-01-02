@@ -30,7 +30,7 @@ public sealed class PanTimer(BlueprintCanvas canvas, Func<SpriteCache?> freshSpr
         var passes = new Dictionary<string, List<List<Frame>>>();
         var preloads = new System.Collections.Concurrent.ConcurrentQueue<long>();
         bool zoomedOut = scale < BlueprintCanvas.DetailMinScale;
-        for (int round = 0; round < 4; round++)
+        for (int round = 0; round < 2; round++)
         {
             canvas.Sprites = freshSprites();
             var watch = System.Diagnostics.Stopwatch.StartNew();

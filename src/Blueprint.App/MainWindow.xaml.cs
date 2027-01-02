@@ -156,7 +156,23 @@ public partial class MainWindow : Window
         else if (_options.Flicker is { } flicker && Canvas.Scene is not null)
         {
             await Task.Delay(2500); // sprites and icons load
-            File.WriteAllText(flicker, Dev.FlickerTest.Run(Canvas, _options.Zoom is { } only ? [only] : [6, 12]));
+            if (_options.Detail is not null)
+            {
+                // With --hand and --mouse, what the cursor shows too; --click X,Y edits there between scrolls, --key Undo and NoAlt after.
+                if (_options.Hand is { } held) Take(held);
+                _mouseWorld = _options.Mouse;
+                UpdateGhost();
+                Action? edit = _options.Clicks.Count == 0 ? null : () =>
+                {
+                    foreach (var at in _options.Clicks) Place(at, first: true);
+                    if (_options.Steps.Contains("Undo")) Undo();
+                    if (_options.Steps.Contains("NoAlt")) Canvas.AltMode = false;
+                    _mouseWorld = _options.Mouse;
+                    UpdateGhost();
+                };
+                File.WriteAllText(flicker, await Dev.FlickerTest.CompareBlocks(Canvas, _options.Zoom is { } one ? [one] : [9.6, 9.6, 10, 16, 24, 37.5], flicker, edit));
+            }
+            else File.WriteAllText(flicker, Dev.FlickerTest.Run(Canvas, _options.Zoom is { } only ? [only] : [6, 12]));
             Close();
         }
         else if (_options.TimeEdits is { } times) await TimeEditsAsync(times);
