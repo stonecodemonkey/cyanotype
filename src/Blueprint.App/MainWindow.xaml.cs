@@ -52,7 +52,10 @@ public partial class MainWindow : Window
         if (_options.Maximized) WindowState = WindowState.Maximized;
         // The dev buttons and the frame timings (a readout from the M0 speed test) only for development runs.
         if (_options.Dev || _options.Bench || _options.Generate is not null)
+        {
+            _meter.Start();
             GenerateButton.Visibility = BenchButton.Visibility = FrameItem.Visibility = FrameSeparator.Visibility = Visibility.Visible;
+        }
         CommandBindings.Add(new CommandBinding(FitCommand, (_, _) => Canvas.FitToView()));
         HookEditor();
         Canvas.ViewChanged += (_, _) => UpdateZoomText();
@@ -74,7 +77,7 @@ public partial class MainWindow : Window
             ImportAndClose(import, _options.LibraryFolder);
             return;
         }
-        _statusTimer.Start();
+        if (FrameItem.IsVisible) _statusTimer.Start(); else _statusTimer.Stop(); // made running
         Canvas.Focus();
         if (_startup is { } read)
         {
@@ -146,7 +149,7 @@ public partial class MainWindow : Window
         if (_options.Bench) await RunBenchmarkAsync();
         if (_options.TimePan is { } pans && Canvas.Scene is not null)
         {
-            File.WriteAllText(pans, await new Dev.PanTimer(Canvas, _meter, () => _install is null ? null : new SpriteCache(_install)).RunAsync(_options.Zoom ?? 32));
+            File.WriteAllText(pans, await new Dev.PanTimer(Canvas, () => _install is null ? null : new SpriteCache(_install)).RunAsync(_options.Zoom ?? 32));
             Close();
         }
         else if (_options.Flicker is { } flicker && Canvas.Scene is not null)
