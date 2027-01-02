@@ -58,6 +58,9 @@ public sealed class Settings
 
     public string? WorldName { get; set; }
 
+    /// <summary>Where captures of the canvas are saved (docs/capture.md §3); null until the user is asked.</summary>
+    public string? CaptureFolder { get; set; }
+
     public static string FilePath { get; } = AppPaths.In("settings.json");
 
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };

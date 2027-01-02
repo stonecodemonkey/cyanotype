@@ -613,6 +613,9 @@ public sealed partial class BlueprintCanvas : FrameworkElement
     /// <summary>The tool's box is done: the left button came up (world tiles; no size for a click).</summary>
     public event Action<Rect>? SelectionMade;
 
+    /// <summary>The box being dragged is gone without being used: the mouse was taken away (a dialog, Alt+Tab).</summary>
+    public event Action? SelectionDropped;
+
     /// <summary>The world point under a point of the control.</summary>
     public Point ToWorld(Point screen) => new(Origin.X + screen.X / Scale, Origin.Y + screen.Y / Scale);
 
@@ -1698,6 +1701,12 @@ public sealed partial class BlueprintCanvas : FrameworkElement
         {
             _dragPanning = false;
             if (IsMouseOver) WorldMouseMove?.Invoke(ToWorld(e.GetPosition(this))); // at rest: what is under the cursor counts again
+        }
+        if (_selecting) // taken away: a box let go of has ended before this (OnMouseUp)
+        {
+            _selecting = false;
+            SelectionBox = null;
+            SelectionDropped?.Invoke();
         }
         // Released, or taken away (another window, Alt+Tab): placing and mining stop either way.
         if (_placing)

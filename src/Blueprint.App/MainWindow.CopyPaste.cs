@@ -45,6 +45,11 @@ public partial class MainWindow
             UpdateCursorBoxes();
         };
         Canvas.SelectionMade += SelectionDone;
+        Canvas.SelectionDropped += () =>
+        {
+            _selectBox = null;
+            UpdateCursorBoxes();
+        };
     }
 
     /// <summary>Ctrl+C or Ctrl+X: the copy or cut tool in hand, in place of anything held.</summary>

@@ -47,6 +47,12 @@
                               ToolTip="The colours of a real blueprint: deep blue paper, white lines" />
                     <MenuItem x:Name="ThemeDarkItem" Header="Dark" Click="ThemeDark_Click" ToolTipService.ShowOnDisabled="True" />
                 </MenuItem>
+                <Separator />
+                <!-- docs/capture.md: pictures of the canvas, and the setting for where they go. -->
+                <MenuItem x:Name="CaptureItem" Header="Capture canvas" InputGestureText="F12" Click="Capture_Click"
+                          ToolTip="Save a picture of the canvas as it shows now. F12 also takes in what is under the cursor and in hand" />
+                <MenuItem x:Name="CaptureFolderItem" Header="Capture folder…" Click="CaptureFolder_Click" />
+                <MenuItem x:Name="OpenCaptureFolderItem" Header="Open capture folder" Click="OpenCaptureFolder_Click" />
             </MenuItem>
             <MenuItem Header="About your Factorio" Click="AboutFactorio_Click" ToolTip="The Factorio, game data and library the designer is using" />
             <MenuItem x:Name="GenerateButton" Header="Generate 20k" Click="Generate_Click" IsEnabled="False" Visibility="Collapsed"

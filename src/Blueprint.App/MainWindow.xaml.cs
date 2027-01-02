@@ -417,15 +417,7 @@ public partial class MainWindow : Window
         }
         Canvas.InvalidateVisual();
         await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
-        var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(Canvas);
-        var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(
-            (int)(shot.ActualWidth * dpi.DpiScaleX), (int)(shot.ActualHeight * dpi.DpiScaleY),
-            dpi.PixelsPerInchX, dpi.PixelsPerInchY, System.Windows.Media.PixelFormats.Pbgra32);
-        // Through a brush: rendering the canvas itself would keep its place in the window (offset by the library panel).
-        var visual = new System.Windows.Media.DrawingVisual();
-        using (var context = visual.RenderOpen())
-            context.DrawRectangle(new System.Windows.Media.VisualBrush(shot), null, new Rect(0, 0, shot.ActualWidth, shot.ActualHeight));
-        bitmap.Render(visual);
+        var bitmap = PictureOf(shot);
         var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
         encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
         using (var stream = File.Create(path)) encoder.Save(stream);
