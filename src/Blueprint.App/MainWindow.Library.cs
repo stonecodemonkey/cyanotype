@@ -749,6 +749,11 @@ public partial class MainWindow
             e.Handled = true;
             return;
         }
+        if (CaptureKey(e)) // F12 (docs/capture.md)
+        {
+            e.Handled = true;
+            return;
+        }
         if (BarKey(e))
         {
             e.Handled = true;

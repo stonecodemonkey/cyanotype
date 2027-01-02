@@ -15,6 +15,7 @@ public partial class MainWindow
     private void ViewMenu_Opened(object sender, RoutedEventArgs e)
     {
         ShowLibraryItem.IsChecked = LibraryShown; // docs/library-panel.md §1
+        ShowCaptureItems();
         bool free = !ThemePanelOpen;
         ThemeCyanotypeItem.IsChecked = Themes.Current == ThemeName.Cyanotype;
         ThemeDarkItem.IsChecked = Themes.Current == ThemeName.Dark;

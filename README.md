@@ -38,6 +38,7 @@ Features were checked by building the result in Factorio and comparing the two, 
 - **Search** the library (Ctrl+F).
 - **Planners** live in the library too. Deconstruction and upgrade planners sit in a Planners folder and work like quickbar slots: click to take one, right-click to set it up.
 - **Hide the library** (Ctrl+L) for a full-width canvas. **Close the blueprint** (Ctrl+W).
+- **Capture the canvas** (F12) as a PNG. *View ▸ Capture folder…* sets where captures are saved.
 
 ## Drawn as the game draws it
 
@@ -192,6 +193,7 @@ Your settings live in `%APPDATA%\Cyanotype`, on your PC.
 | Shift+W/A/S/D | Pan while planning rails |
 | Ctrl+F | Search the library |
 | Ctrl+L | Show or hide the library |
+| F12 | Capture the canvas as a picture |
 | Ctrl+W | Close the blueprint |
 | F2, Delete | Rename, delete in the library |
 
