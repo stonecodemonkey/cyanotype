@@ -235,7 +235,7 @@ public sealed class MachineSettings
     /// game's <c>get_max_wire_distance(quality)</c> answers). Anything else is the same at every quality.
     /// </summary>
     public PoleInfo PoleAt(PoleInfo pole, string quality) => Quality(quality) is { } q
-        ? pole with { Reach = pole.Reach + q.PoleReachBonus, SupplyArea = pole.SupplyArea > 0 ? pole.SupplyArea + q.PoleSupplyBonus : 0 }
+        ? pole with { Reach = pole.Reach + q.PoleReachBonus, SupplyArea = pole.SupplyArea > 0 ? Math.Min(pole.SupplyArea + q.PoleSupplyBonus, PowerReach.MaxReach) : 0 }
         : pole;
 
     /// <summary>A beacon's reach at a quality, in tiles: the same at every quality unless its prototype says it grows.</summary>

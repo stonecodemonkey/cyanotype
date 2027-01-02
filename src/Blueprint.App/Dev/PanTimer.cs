@@ -29,7 +29,7 @@ public sealed class PanTimer(BlueprintCanvas canvas, Func<SpriteCache?> freshSpr
         report.AppendLine($"{canvas.Scene.Items.Length:N0} entities, {b.Width:0} x {b.Height:0} tiles, view {canvas.ActualWidth:0} x {canvas.ActualHeight:0}, {scale} px a tile");
         var passes = new Dictionary<string, List<List<Frame>>>();
         var preloads = new System.Collections.Concurrent.ConcurrentQueue<long>();
-        bool zoomedOut = scale < BlueprintCanvas.SpriteMinScale;
+        bool zoomedOut = scale < BlueprintCanvas.DetailMinScale;
         for (int round = 0; round < 4; round++)
         {
             canvas.Sprites = freshSprites();
@@ -103,6 +103,7 @@ public sealed class PanTimer(BlueprintCanvas canvas, Func<SpriteCache?> freshSpr
     private static string Summary(string name, List<List<Frame>> passes)
     {
         var middle = passes.SelectMany(p => p.Skip(StartFrames)).ToList();
+        if (middle.Count == 0) return $"{name,-16} too short to time: the blueprint is hardly wider than the view\n";
         var s = new StringBuilder();
         s.AppendLine($"{name,-16} slow frames a pass: start {string.Join(' ', passes.Select(p => p.Take(StartFrames).Count(f => f.Slow)))}, "
                      + $"middle {string.Join(' ', passes.Select(p => p.Skip(StartFrames).Count(f => f.Slow)))} of {middle.Count / passes.Count}"

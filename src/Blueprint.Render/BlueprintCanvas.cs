@@ -17,20 +17,18 @@ public sealed class BlueprintCanvas : FrameworkElement
     public const double PixelsPerTile = 32;
     public const double MinScale = 0.5, MaxScale = 256;
     /// <summary>
-    /// Below this many pixels a tile (zoom 0.75) only footprints are drawn, as the game turns to
-    /// shaded squares when zoomed out. Detail costs one draw per entity, and WPF manages about
-    /// 1,500 to 2,000 image draws a frame (see docs/m0-results.md); at this zoom a dense build on
-    /// a 1920×960 view shows about 900 entities.
+    /// Below this many pixels a tile (the game's zoom 0.3) only footprints are drawn, as the game turns to shaded squares
+    /// when zoomed out: two roboports at their greatest distance are seen in detail, as there. It was 24 until 2027-01-01,
+    /// for speed; since scrolling moves what is drawn already, 28,170 buildings scroll at 10 with about one frame in 200
+    /// missed (docs/power-and-robots.md §9). Set only by --detail, to time others.
     /// </summary>
-    public const double IconMinScale = 24;
+    public static double DetailMinScale { get; set; } = 9.6;
     /// <summary>
     /// Below this, footprints are drawn without outlines, as shaded squares like the game's zoomed-out view.
     /// Outlines cost far more than fills: at 10 px/tile, outlining about 9,000 footprints dropped frames.
     /// </summary>
     public const double OutlineMinScale = 16;
     public const double GridMinScale = 16;
-    /// <summary>From this zoom, entities with sprites are drawn with them instead of footprint and icon.</summary>
-    public const double SpriteMinScale = 24;
     /// <summary>How dark shadows are: the game draws them at about half strength.</summary>
     public const double ShadowOpacity = 0.5;
     /// <summary>A quality badge's side on a building of two tiles or more, in tiles (half that on one of one tile).</summary>
@@ -277,6 +275,53 @@ public sealed class BlueprintCanvas : FrameworkElement
         return shape;
     }
 
+    /// <summary>
+    /// What poles power and roboports cover, to draw on the ground (docs/power-and-robots.md §4). Each look is one shape,
+    /// so its tint stays even where areas overlap, and green is left out where orange is: the game doesn't mix them.
+    /// </summary>
+    public IReadOnlyList<(Rect Box, AreaLook Look)> Coverage
+    {
+        set
+        {
+            if (value.SequenceEqual(_coverageOf)) return; // the same over one building: its shapes are kept
+            _coverageOf = value;
+            List<Box> Boxes(AreaLook look) => value.Where(a => a.Look == look).Select(a => new Box(a.Box.Left, a.Box.Top, a.Box.Right, a.Box.Bottom)).ToList();
+            _coverage = value.Select(a => a.Look).Distinct().Order().Select(look => (CoverageBrushes[(int)look],
+                Union(AreaCut.Without(Boxes(look), look == AreaLook.Construction ? Boxes(AreaLook.Logistic) : [])))).ToList();
+            InvalidateVisual();
+        }
+    }
+    private IReadOnlyList<(Rect Box, AreaLook Look)> _coverageOf = [];
+    private IReadOnlyList<(Brush Brush, Geometry Shape)> _coverage = [];
+
+    private static Geometry Union(List<Box> boxes)
+    {
+        var union = new StreamGeometry { FillRule = FillRule.Nonzero };
+        using (var c = union.Open())
+            foreach (var box in boxes)
+            {
+                c.BeginFigure(new Point(box.Left, box.Top), isFilled: true, isClosed: true);
+                c.LineTo(new Point(box.Right, box.Top), isStroked: false, isSmoothJoin: false);
+                c.LineTo(new Point(box.Right, box.Bottom), isStroked: false, isSmoothJoin: false);
+                c.LineTo(new Point(box.Left, box.Bottom), isStroked: false, isSmoothJoin: false);
+            }
+        union.Freeze();
+        return union;
+    }
+
+    /// <summary>The lines between joined roboports, middle to middle, in world tiles; drawn over the buildings.</summary>
+    public IReadOnlyList<(Point From, Point To)> Links
+    {
+        set
+        {
+            if (value.SequenceEqual(_links)) return;
+            _links = value;
+            InvalidateVisual();
+        }
+    }
+    private IReadOnlyList<(Point From, Point To)> _links = [];
+    private (double Scale, Pen? Edge, Pen? Middle) _linkPens;
+
     /// <summary>The pipe networks under the cursor (docs/pipe-network.md), drawn over buildings and wires, under alt mode's icons; null for none.</summary>
     public NetworkPicture? Network
     {
@@ -317,7 +362,7 @@ public sealed class BlueprintCanvas : FrameworkElement
         get => _cursorBoxes;
         set
         {
-            if (_cursorBoxes.Count == 0 && value.Count == 0) return;
+            if (value.SequenceEqual(_cursorBoxes)) return; // the cursor moved within one building: nothing to redraw
             _cursorBoxes = value;
             InvalidateVisual();
         }
@@ -429,7 +474,7 @@ public sealed class BlueprintCanvas : FrameworkElement
         get => _marks;
         set
         {
-            if (_marks.Count == 0 && value.Count == 0) return;
+            if (value.SequenceEqual(_marks)) return;
             _marks = value;
             InvalidateVisual();
         }
@@ -673,7 +718,7 @@ public sealed class BlueprintCanvas : FrameworkElement
         dc.PushTransform(world);
         // Footprints: one shape per cell and style (WPF's cost is per draw, not per rectangle).
         // Where sprites are drawn, only the entities still drawn as icons keep a footprint.
-        bool sprites = s >= SpriteMinScale && _sprites is not null;
+        bool sprites = s >= DetailMinScale && _sprites is not null;
 
         // Tiles: their art where sprites are drawn (one repeating patch per kind), else their map colour.
         // Where sprites are drawn, their edges too: the platform's underside below them, hole covers above.
@@ -692,7 +737,7 @@ public sealed class BlueprintCanvas : FrameworkElement
         if (!sprites && scene.ElevatedRailLines is { } raisedLines) dc.DrawGeometry(null, ElevatedRailLinePen(s), raisedLines);
         DrawFootprints(dc, scene, view, outlines: s >= OutlineMinScale, iconsOnly: sprites);
 
-        if (s < IconMinScale)
+        if (s < DetailMinScale)
         {
             // Zoomed out, buildings are their footprints; the hand and the tools still show, as in the game.
             // Vehicles are their map pictures, as on the game's map.
@@ -965,6 +1010,7 @@ public sealed class BlueprintCanvas : FrameworkElement
     {
         DrawGridCell(dc);
         DrawLeftOut(dc);
+        DrawLinks(dc);
         DrawCursorBoxes(dc);
         foreach (var (x, y, sprite) in _marks)
             if (_sprites?.Get(sprite) is { } image) DrawLayer(dc, image, x, y, sprite);
@@ -1043,6 +1089,27 @@ public sealed class BlueprintCanvas : FrameworkElement
         }
     }
 
+    /// <summary>
+    /// The lines between joined roboports: the game's yellow dashes with their orange edge, a dash's middle at one end.
+    /// They keep one size on screen at every zoom (the user's choice, 2027-01-01; the game's grow and shrink): the game's
+    /// size at 24 pixels a tile. Zoomed out to footprints they go, as in the game. Each line is drawn by itself: one shape with all their crossings is slow.
+    /// </summary>
+    private void DrawLinks(DrawingContext dc)
+    {
+        if (_links.Count == 0 || Scale < DetailMinScale) return;
+        if (_linkPens.Scale != Scale)
+        {
+            Pen Dashed(Brush brush, double width, double dash) => Frozen(new Pen(brush, width / Scale)
+            {
+                DashCap = PenLineCap.Flat,
+                DashStyle = new DashStyle([dash / width, (24 - dash) / width], dash / 2 / width),
+            });
+            _linkPens = (Scale, Dashed(LinkEdgeBrush, 5, 15), Dashed(LinkBrush, 2.6, 13));
+        }
+        foreach (var (from, to) in _links) dc.DrawLine(_linkPens.Edge, from, to);
+        foreach (var (from, to) in _links) dc.DrawLine(_linkPens.Middle, from, to);
+    }
+
     private static readonly (int X, int Y)[] Corners = [(1, 1), (-1, 1), (1, -1), (-1, -1)];
 
     /// <summary>The building being mined: its progress as a bar just under it (the cursor box marks the building). Drawn in world tiles.</summary>
@@ -1067,6 +1134,7 @@ public sealed class BlueprintCanvas : FrameworkElement
         foreach (var (box, layers) in _areas)
             if (box.IntersectsWith(view))
                 for (int k = 0; k < layers; k++) dc.DrawRectangle(BeaconAreaBrush, null, box);
+        foreach (var (brush, shape) in _coverage) dc.DrawGeometry(brush, null, shape);
         foreach (var (brush, shape) in _ranges) dc.DrawGeometry(brush, null, shape);
         if (_ghost?.PlacedSupply is { Count: > 0 } areas)
         {
@@ -1087,6 +1155,16 @@ public sealed class BlueprintCanvas : FrameworkElement
     private static readonly Brush WarningBrush = Frozen(new SolidColorBrush(Color.FromArgb(100, 240, 170, 20)));
     // The game's own picture for it (radius_visualisation_picture, one plain colour), at the strength measured in its window.
     private static readonly Brush BeaconAreaBrush = Frozen(new SolidColorBrush(Color.FromArgb(68, 217, 192, 55)));
+    // By AreaLook: the one plain colour of the game's construction_radius_visualization, logistic_radius_visualization and a
+    // pole's radius_visualisation_picture, at the strengths measured in its window.
+    private static readonly Brush[] CoverageBrushes =
+    [
+        Frozen(new SolidColorBrush(Color.FromArgb(90, 131, 217, 55))),
+        Frozen(new SolidColorBrush(Color.FromArgb(89, 255, 136, 0))),
+        Frozen(new SolidColorBrush(Color.FromArgb(70, 55, 85, 217))),
+    ];
+    private static readonly Brush LinkBrush = Frozen(new SolidColorBrush(Color.FromRgb(255, 255, 0)));
+    private static readonly Brush LinkEdgeBrush = Frozen(new SolidColorBrush(Color.FromRgb(255, 153, 0)));
     // The game's turret_range_visualization_color, its chart's turret_range_color as its window shows it, and its
     // artillery_range_visualization_color.
     private static readonly Brush OwnRangeBrush = Frozen(new SolidColorBrush(Color.FromArgb(38, 85, 170, 85)));

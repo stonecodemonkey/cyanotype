@@ -14,7 +14,8 @@ namespace Blueprint.App;
 /// bar where it picks up and a yellow triangle where it drops; with an inserter in hand, the same,
 /// and a white box round each building it reaches; with any other building in hand, a white box
 /// round each inserter that would reach it, with its marks. And beacons' areas (MainWindow.Beacons.cs),
-/// turrets' ranges (MainWindow.TurretRange.cs) and pipe networks (MainWindow.PipeNetwork.cs).
+/// turrets' ranges (MainWindow.TurretRange.cs), what poles power and roboports' networks (MainWindow.PowerAndRobots.cs)
+/// and pipe networks (MainWindow.PipeNetwork.cs).
 /// </summary>
 public partial class MainWindow
 {
@@ -24,6 +25,8 @@ public partial class MainWindow
         var marks = new List<(double, double, SpriteLayer)>();
         var areas = new List<(Rect, int)>();
         var ranges = new List<(TurretRange, double, double, int, RangeLook)>();
+        var coverage = new List<(Rect, AreaLook)>();
+        var links = new List<(Point, Point)>();
         int? networkAt = null;
         if (DraftOpen)
         {
@@ -31,6 +34,8 @@ public partial class MainWindow
             Canvas.CursorBoxes = boxes;
             Canvas.Marks = marks;
             Canvas.Areas = areas;
+            Canvas.Coverage = coverage;
+            Canvas.Links = links;
             ShowRanges(ranges);
             ShowNetwork(null);
             return;
@@ -80,32 +85,28 @@ public partial class MainWindow
                     if (!mining) AddCombinatorArrow(entity, marks);
                     if (!mining) AddBeaconHover(entity, scene, areas, boxes);
                     if (!mining) AddRangeHover(entity, ranges);
+                    if (!mining) AddPowerHover(index, entity, scene, coverage, boxes);
+                    if (!mining) AddRoboportHover(index, entity, coverage, links);
                     if (!mining) networkAt = index;
                 }
             }
-            else if (Canvas.Ghost?.Supply is { } supply && art.TryGetValue("electricity", out var blue))
-            {
-                // A pole in hand: what it would power, by collision box against its supply area.
-                for (int i = 0; i < scene.Items.Length && i < _history.Blueprint.Entities.Count; i++)
-                {
-                    ref readonly var it = ref scene.Items[i];
-                    if (_prototypes.Find(_history.Blueprint.Entities[i].Name) is not { Electric: true }) continue;
-                    if (it.X < supply.Right && it.X + it.W > supply.Left && it.Y < supply.Bottom && it.Y + it.H > supply.Top)
-                        boxes.Add((it.Select, blue, it.SelectAngle));
-                }
-            }
+            else if (Canvas.Ghost?.Supply is { } supply)
+                AddPoweredBoxes(new Box(supply.Left, supply.Top, supply.Right, supply.Bottom), scene, boxes); // a pole in hand: what it would power
             if (_hand is not null && _tool == Tool.None && !mining && HandAt(world) is { } held && _prototypes.Find(held.Name) is { } heldInfo)
             {
                 AddReach(held, heldInfo, scene, boxes, marks);
                 AddCombinatorArrow(held, marks);
                 AddBeaconHand(held, heldInfo, scene, Canvas.Ghost?.Replaced, areas, boxes);
                 AddRangeHand(held, heldInfo, Canvas.Ghost?.Replaced, ranges);
+                AddPowerAndRobotsHand(held, heldInfo, Canvas.Ghost?.Replaced, coverage, links);
             }
         }
         if (_refused is { } flash && _prototypes?.CursorBoxes.TryGetValue("not_allowed", out var red) == true) boxes.Add((flash.Box, red, 0.0));
         Canvas.CursorBoxes = boxes;
         Canvas.Marks = marks;
         Canvas.Areas = areas;
+        Canvas.Coverage = coverage;
+        Canvas.Links = links;
         ShowRanges(ranges);
         ShowNetwork(networkAt);
     }
