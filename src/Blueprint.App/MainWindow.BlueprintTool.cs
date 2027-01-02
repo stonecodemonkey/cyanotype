@@ -203,9 +203,7 @@ public partial class MainWindow
     {
         if (_paneFitted || _draftPane is not { ActualWidth: > 0, ActualHeight: > 0 } pane || _newDraft is not { } draft) return;
         var box = draft.Box;
-        double scale = Math.Min(BlueprintCanvas.PixelsPerTile * 2,
-            Math.Min(pane.ActualWidth / (box.Width + 4), pane.ActualHeight / (box.Height + 4)));
-        pane.CenterOn(new Point(box.X + box.Width / 2, box.Y + box.Height / 2), scale);
+        pane.CenterOn(new Point(box.X + box.Width / 2, box.Y + box.Height / 2), pane.FittingScale(new Size(box.Width, box.Height)));
         _paneFitted = true;
     }
 

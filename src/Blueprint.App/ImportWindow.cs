@@ -38,6 +38,7 @@ public sealed class ImportWindow : Window
         Title = "Import into your library";
         SetResourceReference(StyleProperty, typeof(Window)); // the theme's window style (WPF applies it only to plain Window)
         TitleBar.Use(this);
+        UseLayoutRounding = true; // the pictures' corners on whole pixels, or every tile is a little soft (docs/zoom-steps.md)
         Width = 1000;
         Height = 860;
         MinWidth = 520;
@@ -173,10 +174,7 @@ public sealed class ImportWindow : Window
     private void Fit()
     {
         if (_mine.ActualWidth <= 0 || _mine.ActualHeight <= 0) return;
-        double scale = BlueprintCanvas.PixelsPerTile * 2;
-        foreach (var canvas in new[] { _mine, _game })
-            if (canvas.Scene is { Bounds.IsEmpty: false } s)
-                scale = Math.Min(scale, Math.Min(canvas.ActualWidth / (s.Bounds.Width + 4), canvas.ActualHeight / (s.Bounds.Height + 4)));
+        double scale = Math.Min(Fitting(_mine), Fitting(_game));
         _syncing = true;
         try
         {
@@ -188,6 +186,9 @@ public sealed class ImportWindow : Window
             _syncing = false;
         }
     }
+
+    private static double Fitting(BlueprintCanvas canvas) =>
+        canvas.FittingScale(canvas.Scene is { Bounds.IsEmpty: false } s ? s.Bounds.Size : new Size(0, 0));
 
     /// <summary>The middle of a picture's blueprint, which the two pictures line up on.</summary>
     private static Point Centre(BlueprintCanvas canvas) =>

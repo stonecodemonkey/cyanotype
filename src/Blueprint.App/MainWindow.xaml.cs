@@ -614,7 +614,7 @@ public partial class MainWindow : Window
         MessageBox.Show(this, report + "\nThe report is on the clipboard.", "Benchmark");
     }
 
-    private void UpdateZoomText() => ZoomText.Text = $"zoom {Canvas.Zoom:0.##}× ({Canvas.Scale:0.#} px/tile)";
+    private void UpdateZoomText() => ZoomText.Text = $"zoom {Canvas.Zoom:0.##}× ({Canvas.ScreenPixelsPerTile:0.#} px/tile)";
 
     private void UpdateFrameText() =>
         FrameText.Text = $"frame {_meter.AverageMs,5:0.0} ms (worst {_meter.WorstMs,5:0.0})  "
