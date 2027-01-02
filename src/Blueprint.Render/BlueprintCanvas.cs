@@ -79,7 +79,9 @@ public sealed class BlueprintCanvas : FrameworkElement
     private Point _dragOrigin;
     private int _iconInvalidatePending;
     private readonly HashSet<Key> _panKeys = [];
-    private TimeSpan _lastPanFrame;
+    private ScreenClock? _panClock;
+    private long _lastPanFrame;
+    private double _panFrameSeconds = 1.0 / 60;
     private bool _panning, _panStepping;
 
     /// <summary>The view is moving under a held key: what the cursor passes over isn't being pointed at.</summary>
@@ -1577,8 +1579,9 @@ public sealed class BlueprintCanvas : FrameworkElement
         if (_panKeys.Add(key) && !_panning)
         {
             _panning = true;
-            _lastPanFrame = TimeSpan.Zero;
-            CompositionTarget.Rendering += PanFrame;
+            _lastPanFrame = 0;
+            _panFrameSeconds = ScreenClock.FrameSeconds();
+            (_panClock ??= new ScreenClock(Dispatcher, PanFrame)).Start();
         }
         return true;
     }
@@ -1596,20 +1599,20 @@ public sealed class BlueprintCanvas : FrameworkElement
     }
 
     /// <summary>Moves the view each frame while a pan key is held; stops when none is.</summary>
-    private void PanFrame(object? sender, EventArgs e)
+    private void PanFrame()
     {
         _panKeys.RemoveWhere(k => !Keyboard.IsKeyDown(k)); // a key let go while another window had focus
         if (_panKeys.Count == 0)
         {
-            CompositionTarget.Rendering -= PanFrame;
+            _panClock?.Stop();
             _panning = false;
             if (IsMouseOver) WorldMouseMove?.Invoke(ToWorld(Mouse.GetPosition(this))); // at rest: what is under the cursor counts again
             return;
         }
-        // Rendering can fire twice for one frame, and the second call is skipped.
-        var now = ((System.Windows.Media.RenderingEventArgs)e).RenderingTime;
-        if (now == _lastPanFrame) return;
-        double seconds = _lastPanFrame == TimeSpan.Zero ? 1.0 / 60 : Math.Min((now - _lastPanFrame).TotalSeconds, 0.1);
+        // By whole frames of the screen: a tick comes a little early or late, but what it draws is shown for a whole frame.
+        long now = System.Diagnostics.Stopwatch.GetTimestamp();
+        double passed = _lastPanFrame == 0 ? 0 : System.Diagnostics.Stopwatch.GetElapsedTime(_lastPanFrame, now).TotalSeconds;
+        double seconds = Math.Min(Math.Max(1, Math.Round(passed / _panFrameSeconds)) * _panFrameSeconds, 0.1);
         _lastPanFrame = now;
         int dx = 0, dy = 0;
         foreach (var key in _panKeys)
@@ -1628,9 +1631,8 @@ public sealed class BlueprintCanvas : FrameworkElement
     private int _panInterval;
 
     /// <summary>
-    /// How long a frame to move by: what the quicker of the last frames took (their lower quartile), not the latest one. WPF's frame clock catches
-    /// up in one go after a rest or a late frame (42 ms claimed where 18 had passed, in a trace), which showed as a lurch;
-    /// the frames themselves reach the screen one a refresh. A late frame then shows as a short wait, never a leap.
+    /// How long a frame to move by: what the quicker of the last frames took (their lower quartile), not the latest one:
+    /// a late frame then shows as a short wait, never a leap.
     /// </summary>
     private double PanSeconds(double interval)
     {

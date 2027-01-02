@@ -11,7 +11,7 @@ namespace Blueprint.App.Dev;
 /// cursor over the canvas's centre and the key repeating, as when a user holds it. A pass's first moments are counted
 /// apart from its middle: starting to move drops a frame or two whatever is drawn. Slow frames are listed.
 /// </summary>
-public sealed class PanTimer(BlueprintCanvas canvas, FrameMeter meter, Func<SpriteCache?> freshSprites)
+public sealed class PanTimer(BlueprintCanvas canvas, Func<SpriteCache?> freshSprites)
 {
     private sealed record Frame(double X, double Ms, double RenderMs, double PauseMs, int Gen2, int Sprites, int Images, long At)
     {
@@ -19,6 +19,7 @@ public sealed class PanTimer(BlueprintCanvas canvas, FrameMeter meter, Func<Spri
     }
 
     private const int StartFrames = 20;
+    private readonly double frame = ScreenClock.FrameSeconds();
 
     public async Task<string> RunAsync(double scale)
     {
@@ -69,6 +70,8 @@ public sealed class PanTimer(BlueprintCanvas canvas, FrameMeter meter, Func<Spri
         var frames = new List<Frame>();
         var paused = GC.GetTotalPauseDuration();
         int gen2 = GC.CollectionCount(2), sprites = canvas.Sprites?.Loaded ?? 0;
+        ScreenClock? clock = null;
+        long last = 0;
         void OnFrame(double ms)
         {
             double x = vertical ? canvas.Origin.Y + canvas.ActualHeight / 2 / canvas.Scale : canvas.Origin.X + canvas.ActualWidth / 2 / canvas.Scale;
@@ -78,15 +81,22 @@ public sealed class PanTimer(BlueprintCanvas canvas, FrameMeter meter, Func<Spri
             (paused, gen2, sprites) = (pause, g, loaded);
             if (direction > 0 ? x >= (vertical ? bounds.Bottom : bounds.Right) : x <= (vertical ? bounds.Top : bounds.Left))
             {
-                meter.Frame -= OnFrame;
+                clock!.Stop();
                 done.SetResult(frames);
                 return;
             }
             if (held && frames.Count % 2 == 0 && PresentationSource.FromVisual(canvas) is { } source) // Windows repeats a held key about 30 times a second
                 InputManager.Current.ProcessInput(new KeyEventArgs(Keyboard.PrimaryDevice, source, Environment.TickCount, Key.Right) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
-            canvas.PanStep(vertical ? 0 : direction, vertical ? direction : 0, Math.Min(ms / 1000, 0.1), held ? new Point(canvas.ActualWidth / 2, canvas.ActualHeight / 2) : null);
+            canvas.PanStep(vertical ? 0 : direction, vertical ? direction : 0, Math.Min(Math.Max(1, Math.Round(ms / 1000 / frame)) * frame, 0.1), held ? new Point(canvas.ActualWidth / 2, canvas.ActualHeight / 2) : null);
         }
-        meter.Frame += OnFrame;
+        clock = new ScreenClock(canvas.Dispatcher, () => // as a held key's own frames are timed
+        {
+            long now = System.Diagnostics.Stopwatch.GetTimestamp();
+            double ms = last == 0 ? 1000.0 / 60 : System.Diagnostics.Stopwatch.GetElapsedTime(last, now).TotalMilliseconds;
+            last = now;
+            OnFrame(ms);
+        });
+        clock.Start();
         return done.Task;
     }
 

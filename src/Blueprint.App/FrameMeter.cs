@@ -11,7 +11,8 @@ public sealed class FrameMeter : IDisposable
     private readonly Queue<(TimeSpan At, double Ms)> _recent = new();
     private TimeSpan _last = TimeSpan.MinValue;
 
-    public FrameMeter() => CompositionTarget.Rendering += OnRendering;
+    /// <summary>Starts timing. Only for development runs: it keeps WPF drawing frames when nothing changes.</summary>
+    public void Start() => CompositionTarget.Rendering += OnRendering;
 
     /// <summary>Raised once per frame, with the interval since the last frame in milliseconds.</summary>
     public event Action<double>? Frame;
