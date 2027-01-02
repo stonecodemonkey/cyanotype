@@ -312,6 +312,11 @@ public partial class MainWindow
                     Message($"{Path.GetFileNameWithoutExtension(path)}: an upgrade planner. Enter or a click takes it in hand; a right click opens its settings");
                 return;
         }
+        // The open blueprint again, after a click elsewhere: what it was last changed to is saved before its file is read.
+        // When that can't be, or it is changed while the file is read, the canvas is the newer and stays.
+        bool CanvasIsNewer() => SamePath(path, _editPath) && _history is { IsDirty: true };
+        FlushSave();
+        if (CanvasIsNewer()) return;
         BlueprintFile file;
         try
         {
@@ -324,7 +329,7 @@ public partial class MainWindow
             if (token == _showToken) Message($"{Path.GetFileName(path)}: not a blueprint string ({e.Message})");
             return;
         }
-        if (token != _showToken) return; // the user has moved on
+        if (token != _showToken || CanvasIsNewer()) return; // the user has moved on, or changed it meanwhile
         if (file.Blueprints.Count == 0)
         {
             Message($"{Path.GetFileNameWithoutExtension(path)}: nothing to draw");
@@ -427,9 +432,12 @@ public partial class MainWindow
     }
 
     /// <summary>The string for a library item: a file's own text; a book, or a folder as one, sorted (docs/sorted-library.md §2).</summary>
-    private static string StringOf(LibraryNode node) =>
-        node.IsDirectory || node.Kind == ItemKind.Book
+    private string StringOf(LibraryNode node)
+    {
+        FlushSave(); // the last edit may not be in the file yet
+        return node.IsDirectory || node.Kind == ItemKind.Book
             ? BlueprintString.Encode(Library.Library.ReadForGame(node.Path)) : File.ReadAllText(node.Path).Trim();
+    }
 
     private void LibraryTree_KeyDown(object sender, KeyEventArgs e)
     {
@@ -583,6 +591,7 @@ public partial class MainWindow
         if (SelectedNode is not { } node) return;
         try
         {
+            FlushSave();
             var json = Library.Library.ReadForGame(node.Path).ToJsonString(Library.Library.IndentedOptions);
             new JsonWindow(this, node.Name, json).Show();
         }
