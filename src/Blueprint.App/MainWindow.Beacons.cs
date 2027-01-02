@@ -36,8 +36,7 @@ public partial class MainWindow
     /// <summary>The cursor over a placed beacon: its area, and what it affects.</summary>
     private void AddBeaconHover(BlueprintEntity entity, Scene scene, List<(Rect, int)> areas, List<(Rect, CursorBox, double)> boxes)
     {
-        // Nothing at all on the cursor: no wire, item or copied settings.
-        if (_tool != Tool.None || _cursorItem is not null || _copied is not null || BeaconAreaOf(entity) is not { } area) return;
+        if (!BareCursor || BeaconAreaOf(entity) is not { } area) return;
         areas.Add((RectOf(area), 1));
         AddBeaconBoxes(area, scene, null, boxes);
     }
@@ -50,7 +49,7 @@ public partial class MainWindow
         for (int i = 0; i < scene.Items.Length && i < entities.Count; i++)
         {
             ref readonly var it = ref scene.Items[i];
-            if (BeaconAreas.Reaches(area, new Box(it.X, it.Y, it.X + it.W, it.Y + it.H)) && gone?.Contains(i) != true
+            if (BeaconAreas.Reaches(area, CollisionOf(it)) && gone?.Contains(i) != true
                 && _prototypes.Find(entities[i].Name) is { TakesBeacons: true })
                 boxes.Add((it.Select, white, it.SelectAngle));
         }

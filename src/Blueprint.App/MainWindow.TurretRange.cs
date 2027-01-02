@@ -35,8 +35,7 @@ public partial class MainWindow
     /// <summary>The cursor over a placed turret.</summary>
     private void AddRangeHover(BlueprintEntity entity, List<(TurretRange, double, double, int, RangeLook)> ranges)
     {
-        // Nothing at all on the cursor: no wire, item or copied settings (as a beacon's area).
-        if (_tool == Tool.None && _cursorItem is null && _copied is null) AddRange(entity, RangeLook.Own, ranges);
+        if (BareCursor) AddRange(entity, RangeLook.Own, ranges);
     }
 
     /// <summary>A turret in hand; <paramref name="gone"/>: the buildings it would replace or clear away.</summary>

@@ -144,6 +144,7 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (_options.Detail is { } detail) BlueprintCanvas.DetailMinScale = detail;
         if (_options.BlueprintFile is { } path) Open(File.ReadAllText(path), Path.GetFileName(path));
         if (_options.Generate is { } count || _options.Bench) Generate(_options.Generate ?? 20000);
         if (_options.Bench) await RunBenchmarkAsync();
@@ -255,11 +256,12 @@ public partial class MainWindow : Window
                 var lines = new List<string>();
                 for (int k = 0; k < _options.GhostBench; k++)
                 {
-                    _mouseWorld = new Point(from.X + k, from.Y);
+                    _mouseWorld = new Point(from.X + (_options.GhostStill ? 0.01 * (k % 2) : k), from.Y);
                     var watch = System.Diagnostics.Stopwatch.StartNew();
                     UpdateGhost();
                     double ghost = watch.Elapsed.TotalMilliseconds;
                     watch.Restart();
+                    Canvas.UpdateLayout(); // the redraw the move asked for
                     var target = new System.Windows.Media.Imaging.RenderTargetBitmap((int)Canvas.ActualWidth, (int)Canvas.ActualHeight, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
                     target.Render(Canvas);
                     lines.Add($"{_mouseWorld.Value.X} ghost {ghost:F1} ms, draw {watch.Elapsed.TotalMilliseconds:F1} ms, parts {Canvas.Ghost?.Parts.Count}");

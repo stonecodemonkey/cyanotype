@@ -96,6 +96,12 @@ public sealed record StartupOptions
     /// <summary>Dev: with --hand and --mouse, moves the cursor this many tiles east a tile at a time, timing each ghost (written beside the PNG).</summary>
     public int GhostBench { get; init; }
 
+    /// <summary>Dev: the zoom, in pixels a tile, from which buildings are drawn in detail (--detail), to time others.</summary>
+    public double? Detail { get; init; }
+
+    /// <summary>Dev: with --ghost-bench, the cursor stays on its tile instead (--ghost-still), to time one building's hover.</summary>
+    public bool GhostStill { get; init; }
+
     /// <summary>Dev: times edits on the blueprint opened and writes the report to this file (m5-plan D8 step 5b).</summary>
     public string? TimeEdits { get; init; }
 
@@ -166,6 +172,8 @@ public sealed record StartupOptions
                 case "--time-pan": o = o with { TimePan = Next() }; break;
                 case "--first-use": o = o with { FirstUse = true }; break;
                 case "--ghost-bench": o = o with { GhostBench = int.TryParse(Next(), out int steps) ? steps : 0 }; break;
+                case "--detail": o = o with { Detail = double.TryParse(Next(), System.Globalization.CultureInfo.InvariantCulture, out double least) ? least : null }; break;
+                case "--ghost-still": o = o with { GhostStill = true }; break;
                 case "--library": o = o with { LibraryFolder = Next() }; break;
                 case "--center":
                     var xy = Next()?.Split(',');
